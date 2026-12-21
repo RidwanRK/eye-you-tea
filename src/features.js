@@ -205,14 +205,17 @@ function portal(p, batch, col) {
   put(batch, 'roof', m, W - 0.2, 0.3, D - 0.2, 0, H - 0.3, 0); put(batch, 'slab', m, w + 0.4, 0.2, D - 1.1, 0, 5.4, 0);
 }
 
-// Pale brick lines that divide the plaza paving into squares.
+// White lines painted on the plaza: rows of separate rectangles with a narrow gap between them.
 function plazaGrid(poly, batch) {
-  const S = 4.65, a = 0.054, ca = Math.cos(a), sa = Math.sin(a), ox = Math.min(...poly.map(p => p[0])), oy = Math.min(...poly.map(p => p[1])), parts = [];
-  for (const dir of [0, 1]) for (let i = -3; i < 32; i++) for (let k = -3; k < 110; k++) {
-    const u = dir ? k + 0.5 : i * S, v = dir ? i * S : k + 0.5, x = ox + u * ca - v * sa, y = oy + u * sa + v * ca;
-    if (pointInPoly(x, y, poly)) parts.push(new THREE.PlaneGeometry(dir ? 1.02 : 0.2, dir ? 0.2 : 1.02).rotateX(-Math.PI / 2).rotateY(a).translate(x, dir ? 0.031 : 0.034, -y));
+  const S = 4.65, G = 0.42, w = 0.035, a = 0.054, ca = Math.cos(a), sa = Math.sin(a), ox = Math.min(...poly.map(p => p[0])), oy = Math.min(...poly.map(p => p[1])), parts = [];
+  const at = (u, v) => [ox + u * ca - v * sa, oy + u * sa + v * ca];
+  const line = (u0, v0, u1, v1) => { const [x, y] = at((u0 + u1) / 2, (v0 + v1) / 2); parts.push(new THREE.PlaneGeometry(Math.abs(u1 - u0) + w * 2, Math.abs(v1 - v0) + w * 2).rotateX(-Math.PI / 2).rotateY(a).translate(x, 0.034, -y)); };
+  for (let i = -3; i < 24; i++) for (let k = -3; k < 24; k++) {
+    const u0 = i * S + G, u1 = (i + 1) * S - G, v0 = k * S + G, v1 = (k + 1) * S - G;
+    if (![[u0, v0], [u1, v0], [u1, v1], [u0, v1]].every(q => pointInPoly(...at(...q), poly))) continue;
+    line(u0, v0, u1, v0); line(u0, v1, u1, v1); line(u0, v0, u0, v1); line(u1, v0, u1, v1);
   }
-  if (parts.length) batch.add('courtDirt', mergeGeometries(parts));
+  if (parts.length) batch.add('lines', mergeGeometries(parts));
 }
 
 function courts(list, batch, col) {
@@ -251,13 +254,15 @@ function kiosk(k, batch, col) {
   col.addCircle(k.x, k.y, 2.4);
 }
 
-// Plaza lamp: a cluster of glass globes over a ring of potted plants.
+// Plaza lamp: a tall black post with one glass globe on top and four on curved arms.
 function globeLamp(x, y, batch, col) {
-  const m = toM(x, y), ball = (px, py, pz) => batch.add('lamp', new THREE.SphereGeometry(0.2, 12, 8).translate(px, py, pz), m);
-  batch.add('dark', cylinder(0.08, 3.5, 8), m); ball(0, 3.75, 0);
-  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; batch.add('dark', box(0.6, 0.05, 0.05).translate(0.3, 3.0, 0).rotateY(a), m); ball(Math.cos(a) * 0.62, 3.2, Math.sin(a) * 0.62); }
-  for (let i = 0; i < 9; i++) { const px = Math.cos(i * 0.698) * 0.95, pz = Math.sin(i * 0.698) * 0.95; batch.add('redroof', cylinder(0.15, 0.32, 8, false, 0.2).translate(px, 0, pz), m); batch.add('hedge', new THREE.SphereGeometry(0.34, 7, 5).translate(px, 0.62, pz), m); }
-  col.addCircle(x, y, 1.2);
+  const m = toM(x, y), ball = (px, py, pz) => batch.add('lamp', new THREE.SphereGeometry(0.21, 14, 10).translate(px, py, pz), m);
+  batch.add('dark', cylinder(0.09, 4.9, 10), m); batch.add('dark', cylinder(0.17, 0.5, 10, false), m); ball(0, 5.1, 0);
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + 0.4, d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), at = (r, h) => d.clone().multiplyScalar(r).setY(h);
+    batch.add('dark', new THREE.TubeGeometry(new THREE.CatmullRomCurve3([at(0.05, 4.2), at(0.3, 4.62), at(0.62, 4.6), at(0.72, 4.4)]), 10, 0.028, 6), m); ball(d.x * 0.72, 4.18, d.z * 0.72);
+  }
+  col.addCircle(x, y, 0.22);
 }
 
 // Covered footbridge over the highway, outside the wall.

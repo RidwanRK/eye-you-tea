@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // ---------------------------------------------------------------- opening outlines
-// o = {x, y, w, h, type: 'pointed'|'round'|'rect'|'circle'|'segment'|'bowl', k, rise}  (wall-local metres, y up)
+// o = {x, y, w, h, type: 'pointed'|'round'|'rect'|'circle'|'segment'|'quarter'|'bowl', k, rise, r, stem}  (wall-local metres, y up)
 export function openingPoints(o, seg = 7) {
   const { x, y, w, h } = o, P = [];
   if (o.type === 'circle') {
@@ -20,8 +20,17 @@ export function openingPoints(o, seg = 7) {
     if (h - rise > 0.02) P.push(new THREE.Vector2(x, y));
     return P;
   }
+  if (o.type === 'quarter') { // half an arch: upright on the right, curving down to the left
+    P.push(new THREE.Vector2(x + w, y));
+    for (let i = 0; i < 12; i++) { const t = Math.PI / 2 * (1 + i / 12); P.push(new THREE.Vector2(x + w + Math.cos(t) * w, y + Math.sin(t) * h)); }
+    P.push(new THREE.Vector2(x, y));
+    return P;
+  }
   if (o.type === 'bowl') { // half circle hanging from a flat top (the mosque windows)
-    for (let i = 0; i <= 28; i++) { const t = Math.PI + (i / 28) * Math.PI; P.push(new THREE.Vector2(x + w / 2 + Math.cos(t) * w / 2, y + h + Math.sin(t) * h)); }
+    // with a stem it runs on down to the foot of the wall, `stem` metres wide
+    const c = x + w / 2, r = o.r || h, s = (o.stem || 0) / 2, turn = s ? Math.acos(s / (w / 2)) : 0;
+    const arc = (t0, t1, n) => { for (let i = 0; i <= n; i++) { const t = t0 + (i / n) * (t1 - t0); P.push(new THREE.Vector2(c + Math.cos(t) * w / 2, y + h + Math.sin(t) * r)); } };
+    if (!s) arc(Math.PI, Math.PI * 2, 28); else { arc(Math.PI, Math.PI + turn, 13); P.push(new THREE.Vector2(c - s, y), new THREE.Vector2(c + s, y)); arc(Math.PI * 2 - turn, Math.PI * 2, 13); }
     return P;
   }
   if (o.type === 'round') {

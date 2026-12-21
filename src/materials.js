@@ -117,7 +117,7 @@ export function buildMaterials() {
   M.field = macro(pbr('grass', { color: new THREE.Color(1.08, 1.12, 1.0) }), { amp: 0.08, scale: 0.05 });
   M.concrete = macro(pbr('concrete'), { amp: 0.06, scale: 0.08 });
   M.slab = macro(pbr('concrete', { side: THREE.DoubleSide, color: new THREE.Color(0.9, 0.88, 0.85) }), { amp: 0.05, scale: 0.08 });
-  M.roof = macro(pbr('concrete', { color: new THREE.Color(0.42, 0.41, 0.38) }), { amp: 0.15, scale: 0.06 });
+  M.roof = macro(pbr('concrete', { color: new THREE.Color(0.2, 0.19, 0.175) }), { amp: 0.15, scale: 0.06 });
   M.asphalt = pbr('asphalt');
   M.ground = macro(pbr('ground'), { amp: 0.18, scale: 0.02 });
   M.plaster = macro(new THREE.MeshStandardMaterial({ vertexColors: true, map: textures.concrete_c, normalMap: textures.concrete_n, roughness: 0.92 }), { amp: 0.08, scale: 0.08, dirt: 0.2 });
@@ -140,7 +140,7 @@ export function buildMaterials() {
   M.cream = new THREE.MeshStandardMaterial({ color: 0xd9d0b8, roughness: 0.6 });
   M.redroof = new THREE.MeshStandardMaterial({ color: 0x8c3428, roughness: 0.6, metalness: 0.2 });
   M.sheet = new THREE.MeshStandardMaterial({ color: 0x777a76, roughness: 0.6, metalness: 0.35, side: THREE.DoubleSide });
-  M.dome = macro(new THREE.MeshStandardMaterial({ color: 0x9a6244, roughness: 0.85 }), { amp: 0.1, scale: 0.3 });
+  M.dome = macro(new THREE.MeshStandardMaterial({ color: 0x7a4230, roughness: 0.9 }), { amp: 0.1, scale: 0.3 });
   M.court = new THREE.MeshStandardMaterial({ color: 0x17544a, roughness: 0.9 });
   M.courtDirt = new THREE.MeshStandardMaterial({ color: 0x7d7360, roughness: 0.95 });
   M.hedge = macro(new THREE.MeshStandardMaterial({ color: 0x35501a, roughness: 0.95 }), { amp: 0.35, scale: 1.4 });

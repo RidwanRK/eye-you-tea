@@ -47,7 +47,7 @@ A laptop or desktop with a browser that supports WebGL2 (Chrome, Edge, Firefox, 
 - Building names, storey counts and campus outline: IUT Students' Guides (2021-22 and 2022-23).
 - Building, pond, road and court positions checked against satellite imagery (Esri World Imagery), used as a reference only.
 - The CDS (location, opening hours): IUT Students' Guides 2023 and 2024-25; its rooms modelled by eye from photographs and a video.
-- Facades modelled by eye from photographs on Wikimedia Commons (category "Islamic University of Technology") and in IUT publications. No photographs are included.
+- Facades modelled by eye from photographs on Wikimedia Commons (category "Islamic University of Technology"), in IUT publications and The Daily Star, and from recent drone videos of the campus. No photographs are included.
 - Student character: Microsoft Rocketbox avatar library (MIT licence).
 - 3D engine: three.js (MIT licence).
 - Textures and sounds are generated in code for this project.

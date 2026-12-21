@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { wallGeometry, glassGeometry, archRing, groundSolids, edgeMatrix, box, cylinder } from './kit.js';
 import { buildCDS } from './cds.js';
+import { PLAZA } from './plaza.js';
 import { ccw, shapeFromRing, flatGeometry } from './util.js';
 
 const FH = 3.5, PARAPET = 0.9, T = 0.45;
@@ -14,7 +15,6 @@ const SIDES = {
   link: { n: linkFace, s: linkFace },
   ub: { w: hallFront, e: louvres, all: plainWall },
   academic: { n: eggcrate, s: windowPairs, e: slitEnd, w: slitEnd },
-  admin: { n: pierWall, s: pierWall, all: plainWall },
   female_hall: { all: femaleFace },
   gym: { n: lancets, s: lancets, e: lancets, all: plainWall },
   workshop: { all: workshopWall }, medical: { all: workshopWall },
@@ -27,10 +27,6 @@ const LOGGIA = {
     depth: 4.2, H: 12.0, w: { n: 8, w: 3.7, h: 10.0 }, s: { n: 5, w: 3.8, h: 10.0, to: 0.73, end: true },
     e: { n: 4, w: 3.7, h: 10.0, from: 0.25, to: 0.8, open: true },
   },
-  cafeteria: {
-    depth: 5.0, H: 11.4, s: { n: 4, w: 5.0, h: 9.8, from: 0.33, beams: true }, e: { n: 5, w: 4.6, h: 9.8, from: 0.12, beams: true },
-    w: { n: 4, w: 4.2, h: 9.8, from: 0.2, to: 0.85, open: true },
-  },
   student: { depth: 3.0, H: 4.9, rings: true, skip: 'w', s: { bay: 3.5, w: 2.7, h: 3.9, open: true, odd: 1 }, e: { bay: 3.5, w: 2.7, h: 3.9, open: true } },
 };
 
@@ -41,11 +37,10 @@ export function buildBuildings(data, batch, col) {
     if (b.kind === 'student') { const cds = buildCDS(poly, ctx); occluders.push(...cds.occluders); poly = cds.rest; block = cds.block; } // the shop takes the western part
     if (b.kind === 'arcade') { arcade(poly, ctx); continue; }
     if (b.kind === 'carport') { carport(poly, b.height, ctx); continue; }
-    if (b.kind === 'bridge') { batch.add('slab', slabBox(poly, b.height, 0.35)); continue; }
+    if (PLAZA[b.kind]) { occluders.push(...PLAZA[b.kind](poly, ctx).map(o => ({ ...o, group: b.group }))); continue; }
     if (b.kind === 'stub') stub(b, ctx);
     else if (b.kind === 'drum') drum(b, ctx);
     else if (b.kind === 'longshed') longShed(poly, b.height, ctx);
-    else if (b.kind === 'mosque') mosque(poly, b.height, ctx);
     else if (LOGGIA[b.kind]) loggia(poly, LOGGIA[b.kind], ctx);
     else walls(poly, b, ctx);
     occluders.push({ poly: block, h: b.height + PARAPET, group: b.group });
@@ -144,18 +139,6 @@ function linkFace(ctx, e, top, b) {
   wall(ctx, e, top, ops, { back: true });
 }
 
-// Administrative building: brick piers with tall window slots over a row of low arches.
-function pierWall(ctx, e, top) {
-  if (e.L < 8) return plainWall(ctx, e, top);
-  const ops = [];
-  for (const x of spread(e.L, 3.9, 1.6)) {
-    ops.push({ x: x - 1.45, y: 0.1, w: 2.9, h: 2.7, type: 'segment', rise: 0.5, dim: true });
-    for (const s of [-1, 1]) ops.push({ x: x + s * 0.62 - 0.42, y: 3.7, w: 0.84, h: top - 5.4, type: 'rect' });
-  }
-  wall(ctx, e, top, ops, { t: 0.7, glassZ: -0.6 });
-  for (let y = 5.6; y < top - 2; y += 2.2) put(ctx.batch, 'brick', e.m, e.L - 2, 0.35, 0.12, e.L / 2, y, -0.52);
-}
-
 // Female halls: columns of round windows alternating with columns of small rectangular ones.
 function femaleFace(ctx, e, top, b) {
   const ops = [];
@@ -213,7 +196,7 @@ function drum(b, { batch, col }) {
   col.addCircle(cx, cy, r);
 }
 
-// ---------------------------------------------------------------- auditorium, cafeteria, students' centre
+// ---------------------------------------------------------------- auditorium, students' centre
 function loggia(poly, S, ctx) {
   const { batch } = ctx, H = S.H, tall = H > 6, top = H + PARAPET, T2 = 0.75, all = edges(poly), n = poly.length;
   const inner = inset(poly, all.map(e => (S[e.side] ? S.depth : 0)));
@@ -231,10 +214,6 @@ function loggia(poly, S, ctx) {
       const x = x0 + (i + 0.5) * p, sill = A.open && (tall || i % 2 === (A.odd || 0)) ? 0 : 1.12;
       ops.push({ x: x - w / 2, y: sill, w, h: A.h - sill, type: 'pointed', k: tall ? 0.95 : 0.8, glass: false });
       if (sill) ops.push({ x: x - w / 2 + 0.15, y: 0.4, w: w - 0.3, h: 0.45, type: 'segment', rise: 0.45, glass: false });
-      if (A.beams) { // library floor: balcony front, a thin beam across the arch head, glass behind
-        put(batch, 'brick', e.m, w + 0.2, 1.35, 0.4, x, 6.1, -0.55); put(batch, 'brick', e.m, w + 0.2, 0.32, 0.3, x, 7.6, -0.5);
-        put(batch, 'glass', e.m, w + 0.2, 2.8, 0.05, x, 8.1, -0.85);
-      }
     }
     if (A.end) { // solid end of the auditorium front: a row of small fins, a tall slot, a projecting box
       const x = e.L * 0.84;
@@ -265,31 +244,6 @@ function loggia(poly, S, ctx) {
 function inset(poly, d) {
   const n = poly.length, ln = poly.map(([ax, ay], i) => { const [bx, by] = poly[(i + 1) % n], L = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / L, uy = (by - ay) / L; return [ax - uy * d[i], ay + ux * d[i], ux, uy]; });
   return ln.map((b, i) => { const a = ln[(i + n - 1) % n], t = ((b[0] - a[0]) * b[3] - (b[1] - a[1]) * b[2]) / (a[2] * b[3] - a[3] * b[2]); return [a[0] + a[2] * t, a[1] + a[3] * t]; });
-}
-
-// ---------------------------------------------------------------- mosque
-// A plain brick cube. South and east: a half circle hanging from a flat lintel, with a stepped grille
-// deep inside. West is the qibla wall, left blank. A low dome sits on the roof.
-function mosque(poly, H, ctx) {
-  const { batch } = ctx, top = H + PARAPET, R = 6.1, D = 1.9, yT = top - 1.5;
-  for (const e of edges(poly)) {
-    const bowl = e.side === 's' || e.side === 'e', ops = [], c = e.L / 2;
-    if (bowl) ops.push({ x: c - R, y: yT - R, w: R * 2, h: R, type: 'bowl', glass: false });
-    if (e.side !== 'w') for (const x of [c - 4, c, c + 4]) ops.push({ x: x - 0.95, y: 0.1, w: 1.9, h: 2.7, type: 'rect', dim: true });
-    wall(ctx, e, top, ops, { t: bowl ? D : T, glassZ: -0.4 }); coping(batch, e, top);
-    if (!bowl) continue;
-    put(batch, 'brick', e.m, R * 2 + 0.6, R + 0.6, 0.2, c, yT - R / 2, -D - 0.1);
-    [7.6, 6.2, 4.6, 3.0, 1.4].forEach((w, i) => {
-      const y = yT - 0.5 - i, k = Math.round(w / 0.5);
-      put(batch, 'glassDim', e.m, w, 1.0, 0.06, c, y, -D + 0.04);
-      for (let j = 0; j <= k; j++) put(batch, 'metal', e.m, 0.05, 1.0, 0.06, c - w / 2 + (j / k) * w, y, -D + 0.1);
-      for (const s of [-0.5, 0]) put(batch, 'metal', e.m, w, 0.05, 0.06, c, y + s, -D + 0.1);
-    });
-  }
-  batch.add('roof', flatGeometry([shapeFromRing(poly)], H));
-  const m = new THREE.Matrix4().makeTranslation(poly.reduce((s, p) => s + p[0], 0) / 4, H, -poly.reduce((s, p) => s + p[1], 0) / 4);
-  batch.add('brick', cylinder(5.7, 0.9, 40), m);
-  batch.add('dome', new THREE.SphereGeometry(5.6, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.55, 1).translate(0, 0.9, 0), m);
 }
 
 // ---------------------------------------------------------------- low structures
