@@ -17,6 +17,7 @@ export function buildGround(data, batch, col) {
   // paving
   const paved = data.paved.map(p => shapeFromRing(p.outer, p.holes));
   batch.add('pavers', flatGeometry(paved, 0.02));
+  batch.add('apron', flatGeometry(data.aprons.map(r => shapeFromRing(ccw(r))), 0.024)); // concrete in front of the Medical Centre and round to the laundry
   // concrete footpaths (the first runs from the south road past the courts, the others join it)
   data.paths.forEach((p, i) => batch.add('path', flatGeometry([shapeFromRing(ccw(stripRing(p.pts, p.w / 2)))], 0.046 - i * 0.004)));
   // fields

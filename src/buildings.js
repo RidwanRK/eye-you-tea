@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { wallGeometry, glassGeometry, archRing, groundSolids, edgeMatrix, box, cylinder } from './kit.js';
 import { buildCDS } from './cds.js';
 import { PLAZA } from './plaza.js';
+import { academic3 } from './north.js';
+import { medical, laundry } from './medical.js';
 import { ccw, shapeFromRing, flatGeometry } from './util.js';
 
 const FH = 3.5, PARAPET = 0.9, T = 0.45;
@@ -17,7 +19,7 @@ const SIDES = {
   academic: { n: eggcrate, s: windowPairs, e: slitEnd, w: slitEnd },
   female_hall: { all: femaleFace },
   gym: { n: lancets, s: lancets, e: lancets, all: plainWall },
-  workshop: { all: workshopWall }, medical: { all: workshopWall },
+  workshop: { all: workshopWall },
   housing: { all: houseWall }, utility: { all: smallWall }, generic: { all: smallWall },
 };
 // Deep walkways behind tall arches. Per side: n arches (or one per `bay`), their size, and the stretch
@@ -38,6 +40,8 @@ export function buildBuildings(data, batch, col) {
     if (b.kind === 'arcade') { arcade(poly, ctx, b.lattice); continue; }
     if (b.kind === 'carport') continue; // see yard.js
     if (PLAZA[b.kind]) { occluders.push(...PLAZA[b.kind](poly, ctx).map(o => ({ ...o, group: b.group }))); continue; }
+    if (b.kind === 'longshed') { occluders.push(...academic3(poly, ctx).map(o => ({ ...o, group: b.group }))); continue; }
+    if (b.kind === 'medical' || b.kind === 'laundry') { occluders.push(...(b.kind === 'medical' ? medical : laundry)(poly, ctx).map(o => ({ ...o, group: b.group }))); continue; }
     if (b.kind === 'stub') stub(b, ctx);
     else if (b.kind === 'drum') drum(b, ctx);
     else if (b.kind === 'longshed') longShed(poly, b.height, ctx);
@@ -45,7 +49,7 @@ export function buildBuildings(data, batch, col) {
     else walls(poly, b, ctx);
     occluders.push({ poly: block, h: b.height + PARAPET, group: b.group });
   }
-  for (const o of data.outside) outsideBlock(o, batch);
+  for (const o of data.outside) if (!o.flats) outsideBlock(o, batch); // the flats by the north wall are in north.js
   return occluders;
 }
 
@@ -76,7 +80,7 @@ function walls(poly, b, ctx) {
   const top = b.height + PARAPET, S = SIDES[b.kind] || SIDES.generic;
   for (const e of edges(poly)) { const f = S[e.side] || S.all; if (!f) continue; f(ctx, e, top, b); coping(ctx.batch, e, top); }
   ctx.batch.add('roof', flatGeometry([shapeFromRing(poly)], b.height));
-  if (b.kind === 'link') ctx.batch.add('slab', flatGeometry([shapeFromRing(poly)], FH - 0.4));
+  if (b.kind === 'link') { ctx.batch.add('slab', flatGeometry([shapeFromRing(poly)], FH - 0.4)); ctx.batch.add('pavers', flatGeometry([shapeFromRing(poly)], 0.04)); }
 }
 
 // ---------------------------------------------------------------- facades
@@ -165,17 +169,17 @@ function lancets(ctx, e, top) {
 // wide doors. The short ends are blank. LAB_DOOR: the door of the middle workshop that leads into the mechanical laboratory.
 export const LAB_DOOR = 17;
 function workshopWall(ctx, e, top, b) {
-  if (e.L < 6 || (b.kind === 'workshop' && e.L < 18)) return plainWall(ctx, e, top);
-  const xs = spread(e.L, 4.0), p = e.L / xs.length, tall = b.kind === 'workshop', lab = b.id === 'b511464671' && e.side === 's', ops = [];
+  if (e.L < 18) return plainWall(ctx, e, top);
+  const xs = spread(e.L, 4.0), p = e.L / xs.length, lab = b.id === 'b511464671' && e.side === 's', ops = [];
   xs.forEach((x, i) => {
-    const door = e.L > 18 && i % 5 === 2, open = lab && i === LAB_DOOR;
-    if (door) ops.push({ x: x - 1.45, y: open ? 0 : 0.1, w: 2.9, h: tall ? 3.15 : 2.9, type: 'rect', dim: true, glass: !open });
-    else if (tall) ops.push({ x: x - 1.45, y: 2.35, w: 2.9, h: 0.72, type: 'rect' });
-    if (tall) ops.push({ x: x - 1.45, y: 3.45, w: 2.9, h: 0.72, type: 'rect' }); else if (!door) ops.push({ x: x - 1.35, y: 2.35, w: 2.7, h: 0.7, type: 'rect', dim: true });
+    const door = i % 5 === 2, open = lab && i === LAB_DOOR;
+    if (door) ops.push({ x: x - 1.45, y: open ? 0 : 0.1, w: 2.9, h: 3.15, type: 'rect', dim: true, glass: !open });
+    else ops.push({ x: x - 1.45, y: 2.35, w: 2.9, h: 0.72, type: 'rect' });
+    ops.push({ x: x - 1.45, y: 3.45, w: 2.9, h: 0.72, type: 'rect' });
   });
   wall(ctx, e, top, ops);
   for (let i = 0; i <= xs.length; i++) put(ctx.batch, 'brick', e.m, 0.6, top - 1, 0.4, Math.min(e.L - 0.3, Math.max(0.3, i * p)), (top - 1) / 2, 0.19);
-  if (tall) for (const x of xs) put(ctx.batch, 'brick', e.m, p - 0.5, 0.3, 0.3, x, 3.26, 0.12);
+  for (const x of xs) put(ctx.batch, 'brick', e.m, p - 0.5, 0.3, 0.3, x, 3.26, 0.12);
   put(ctx.batch, 'brick', e.m, e.L, 1.0, 0.42, e.L / 2, top - 0.5, 0.2); put(ctx.batch, 'band', e.m, e.L, 0.12, 0.46, e.L / 2, top + 0.05, 0.22);
 }
 function houseWall(ctx, e, top, b) {
@@ -295,18 +299,6 @@ function arcade(poly, ctx, lattice) {
   }
   batch.add('slab', flatGeometry([s], H - 0.25)); batch.add('roof', flatGeometry([s], H - 0.02)); batch.add('pavers', flatGeometry([s], 0.04));
 }
-// Academic Building-3: long, one storey, under a red metal gable.
-function longShed(poly, H, ctx) {
-  const all = edges(poly), first = all.find(e => e.L > 20).i;
-  for (const e of all) wall(ctx, e, H, e.L > 20 ? spread(e.L, 4.2, 1).map((x, i) => (i % 4 === 1 ? { x: x - 0.65, y: 0.1, w: 1.3, h: 2.3, type: 'rect', dim: true } : { x: x - 0.95, y: 1.1, w: 1.9, h: 1.3, type: 'rect' })) : []);
-  const [a, b, c, d] = [0, 1, 2, 3].map(k => { const [x, y] = poly[(first + k) % 4]; return new THREE.Vector3(x, H, -y); }), o = 0.7;
-  const u = b.clone().sub(a).normalize(), v = d.clone().sub(a).normalize();
-  a.addScaledVector(u, -o).addScaledVector(v, -o); b.addScaledVector(u, o).addScaledVector(v, -o); c.addScaledVector(u, o).addScaledVector(v, o); d.addScaledVector(u, -o).addScaledVector(v, o);
-  const r0 = a.clone().add(d).multiplyScalar(0.5), r1 = b.clone().add(c).multiplyScalar(0.5); r0.y += 1.9; r1.y += 1.9;
-  const g = new THREE.BufferGeometry().setFromPoints([a, b, r1, a, r1, r0, c, d, r0, c, r0, r1, d, a, r0, b, c, r1, b, a, d, b, d, c]); g.computeVertexNormals();
-  ctx.batch.add('redroof', g);
-}
-
 // Plastered blocks of flats for the town outside the campus, one with only its concrete frame up so far.
 function outsideBlock(o, batch) {
   const poly = ccw(o.poly), H = Math.max(1, Math.round(o.height / 3.2)) * 3.2;

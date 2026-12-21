@@ -5,6 +5,7 @@ import { wallGeometry, glassGeometry, openingPoints, metricUV, edgeMatrix, box, 
 import { ccw, flatGeometry, shapeFromRing, pointInPoly } from './util.js';
 import { buildWalks, spikes, latticeArches } from './walks.js';
 import { buildYard } from './yard.js';
+import { buildNorth } from './north.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function buildFeatures(data, batch, col) {
@@ -33,6 +34,7 @@ export function buildFeatures(data, batch, col) {
   footbridge(data.footbridge, batch);
   buildWalks(data, batch, col);
   buildYard(data, batch, col);
+  buildNorth(data, batch, col);
 }
 
 const toM = (x, y, rot = 0) => new THREE.Matrix4().makeRotationY(rot).setPosition(x, 0, -y);

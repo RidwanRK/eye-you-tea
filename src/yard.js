@@ -164,7 +164,7 @@ function courtFence([nw, , se, sw], batch, col) { // wire on steel posts along t
 // ---------------------------------------------------------------- outside the walls
 // The National University: a long white block of ten floors with red panels and an open staircase in the middle.
 function nationalUniversity(batch) {
-  const m = toM(-116, 160, 0.115), H = 36;
+  const m = toM(-124, 172, 0.115), H = 34;
   for (const [x, w] of [[-19, 30], [17.5, 28]]) {
     put(batch, 'plainWhite', m, w, H, 13, x, H / 2, 0); put(batch, 'glassDim', m, w - 1, 2.6, 13.1, x, 1.7, 0);
     for (const s of [-1, 1]) { const g = new THREE.PlaneGeometry(w - 0.8, H - 3.4), uv = g.attributes.uv, n = Math.round(w / 3.4); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * n, uv.getY(i) * 9); batch.add('nuFacade', g.rotateY(s < 0 ? Math.PI : 0).translate(x, H / 2 + 1.3, s * 6.53), m); }

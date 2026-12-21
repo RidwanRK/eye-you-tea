@@ -77,7 +77,7 @@ export function latticeArches(batch, m, ops, half) {
 // A brick portal with a low arch where the garden path passes the covered corridor between the halls. Local +z looks
 // west, towards people arriving. Steel leaves stand open, the guard's booth is on their right and the sign on their left.
 function hallGate(g, batch, col) {
-  const m = toM(g.x, g.y, g.rot - Math.PI / 2), W = 6.1, H = 5.3, D = 2.7, w = 4.5, t = 0.45;
+  const m = toM(g.x, g.y, g.rot - Math.PI / 2), W = 6.1, H = 5.3, D = g.depth, w = 4.5, t = 0.45;
   for (const z of [D / 2, -D / 2 + t]) batch.add('brick', wallGeometry(W, H, t, [{ x: (W - w) / 2, y: 0, w, h: 4.15, type: 'segment', rise: 0.8, glass: false }], { back: true }), shift(m, -W / 2, 0, z));
   put(batch, 'ceil', m, w + 0.2, 0.2, D - 2 * t, 0, 4.25, 0);
   put(batch, 'band', m, W + 0.08, 0.12, D + 0.1, 0, H + 0.05, 0); put(batch, 'roof', m, W - 0.3, 0.02, D - 0.3, 0, H + 0.12, 0);

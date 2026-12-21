@@ -56,11 +56,29 @@ export const middleSign = () => canvas(1024, 164, board('#e8e6dc', '#3c4440', [[
 export const solarSign = () => canvas(1024, 144, board('#e6efe9', '#14724c', [['MPE SOLAR PARK', 0.6, 0.55, SANS]]));
 export const busSign = () => canvas(2048, 122, (g, w, h) => { g.fillStyle = '#f0f2f0'; g.fillRect(0, 0, w, h); g.fillStyle = '#20382c'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `600 ${h * 0.74}px ${SANS}`; g.fillText('ISLAMIC UNIVERSITY OF TECHNOLOGY', w / 2, h * 0.55, w * 0.96); });
 
+export const acad3Sign = () => canvas(768, 416, board('#eef0ec', '#1f3a5c', [['ACADEMIC', 0.2, 0.33, SANS], ['BUILDING-3', 0.2, 0.62, SANS]]));
+
+// The Medical Centre: its big board with the red crescent, the small plate, and the folding gate (one tile 0.24 x 0.6 m).
+export const medSign = () => canvas(1160, 280, (g, w, h) => {
+  g.fillStyle = '#0d8a4e'; g.fillRect(0, 0, w, h); g.strokeStyle = '#e9f2ec'; g.lineWidth = 5; g.strokeRect(8, 8, w - 16, h - 16);
+  g.fillStyle = '#f6f6f3'; g.fillRect(22, 36, 200, 208); g.fillStyle = '#d3202b'; g.beginPath(); g.arc(122, 140, 82, 0, 7); g.fill(); g.fillStyle = '#f6f6f3'; g.beginPath(); g.arc(150, 140, 66, 0, 7); g.fill();
+  g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `700 200px "Arial Narrow", ${SANS}`; g.fillText('IUT MEDICAL CENTRE', 238, 152, w - 262);
+});
+export const medPlate = () => canvas(520, 100, (g, w, h) => { g.fillStyle = '#17653f'; g.fillRect(0, 0, w, h); g.fillStyle = '#eef3ea'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `600 ${h * 0.58}px ${SANS}`; g.fillText('MEDICAL CENTRE', w / 2, h * 0.54, w * 0.9); });
+export const laundrySign = () => canvas(720, 158, board('#17653f', '#eef3ea', [['IUT LAUNDRY', 0.56, 0.55, SANS]]));
+export const foldGate = () => { const t = canvas(64, 160, (g, w, h) => {
+  g.strokeStyle = '#4a372d'; g.lineWidth = 7; g.beginPath(); for (const y of [0, h / 2]) { g.moveTo(0, y); g.lineTo(w, y + h / 2); g.moveTo(w, y); g.lineTo(0, y + h / 2); } g.stroke();
+  g.fillStyle = '#3a2a22'; for (const x of [0, w / 2]) g.fillRect(x, 0, 13, h);
+}, { repeat: 1 }); t.repeat.set(1 / 0.24, 1 / 0.6); return t; };
+
 // Ribbed metal sheet, a rib every 20 cm.
 export const ribs = color => canvas(64, 16, (g, w, h) => {
   g.fillStyle = color; g.fillRect(0, 0, w, h); const s = g.createLinearGradient(0, 0, w, 0);
   s.addColorStop(0, 'rgba(0,0,0,.42)'); s.addColorStop(0.3, 'rgba(255,255,255,.14)'); s.addColorStop(0.7, 'rgba(255,255,255,0)'); s.addColorStop(1, 'rgba(0,0,0,.42)'); g.fillStyle = s; g.fillRect(0, 0, w, h);
 }, { repeat: 0.2 });
+// Painted roofing sheet: colour, and the bumps that catch the sun.
+export const sheeting = color => canvas(64, 16, (g, w, h) => { g.fillStyle = color; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(40,0,0,.26)'; g.fillRect(0, 0, 14, h); }, { repeat: 0.25 });
+export const sheetBumps = () => { const t = canvas(64, 16, (g, w, h) => { g.fillStyle = 'rgb(128,128,255)'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgb(66,128,238)'; g.fillRect(12, 0, 9, h); g.fillStyle = 'rgb(190,128,238)'; g.fillRect(w - 9, 0, 9, h); }, { repeat: 0.25 }); t.colorSpace = THREE.NoColorSpace; return t; };
 // Wire fence.
 export const chainLink = () => canvas(64, 64, g => {
   g.strokeStyle = 'rgba(52,54,52,.85)'; g.lineWidth = 5; g.beginPath();

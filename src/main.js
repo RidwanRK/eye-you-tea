@@ -192,8 +192,9 @@ function buildSurfaceGrid() {
   const poly = (ring, col) => { g.beginPath(); ring.forEach((p, i) => { const [a, b] = tr(p); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath(); g.fillStyle = col; g.fill('evenodd'); };
   for (const p of data.paved) { g.beginPath(); for (const r of [p.outer, ...p.holes]) r.forEach((q, i) => { const [a, b] = tr(q); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.fillStyle = '#f00'; g.fill('evenodd'); }
   for (const c of data.courts) poly(c.slab, '#f00');
+  for (const a of data.aprons) poly(a, '#f00');
   g.strokeStyle = '#f00'; for (const p of data.paths) { g.lineWidth = p.w + 0.6; g.beginPath(); p.pts.forEach((q, i) => { const [a, b] = tr(q); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); }
-  for (const b of data.buildings) if (['arcade', 'cafeteria', 'mosque', 'academic', 'admin', 'auditorium', 'student', 'link'].includes(b.kind)) poly(b.poly, '#f00');
+  for (const b of data.buildings) if (['arcade', 'cafeteria', 'mosque', 'academic', 'admin', 'auditorium', 'student', 'link', 'longshed', 'medical', 'laundry'].includes(b.kind)) poly(b.poly, '#f00');
   surf = g.getImageData(0, 0, 700, 560).data;
 }
 function surfaceAt(x, y) {

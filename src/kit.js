@@ -164,7 +164,7 @@ export function edgeMatrix(ax, ay, bx, by, base = 0) {
 // ---------------------------------------------------------------- batching
 // Ground, paint, signs and small things that throw no shadow worth drawing.
 const FLAT = new Set(['lines', 'pane', 'tube', 'terrazzo', 'litter', 'chain', 'grass', 'field', 'ground', 'asphalt', 'pavers', 'path', 'earth', 'court', 'courtRed', 'courtEarth', 'courtDirt', 'oldSlab', 'pondFloor', 'soil',
-  'marigold', 'redflower', 'map', 'mural', 'lamp', 'led', 'glow', 'glass', 'glassDim', 'nuFacade', 'hallSign', 'mosqueSign', 'audSign', 'lakeSign', 'parkSign', 'middleSign', 'solarSign', 'busSign', 'sign']);
+  'marigold', 'redflower', 'map', 'mural', 'lamp', 'led', 'glow', 'glass', 'glassDim', 'nuFacade', 'hallSign', 'mosqueSign', 'audSign', 'lakeSign', 'parkSign', 'middleSign', 'solarSign', 'busSign', 'sign', 'acad3Sign', 'acadFloor', 'acadTrim', 'acadDoor', 'flashing', 'soffit', 'ramp', 'apron', 'medSign', 'medPlate', 'laundrySign']);
 export class Batch {
   constructor(chunk = 100) { this.chunk = chunk; this.parts = new Map(); }
   add(mat, geom, matrix) {

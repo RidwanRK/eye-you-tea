@@ -47,6 +47,8 @@ A laptop or desktop with a browser that supports WebGL2 (Chrome, Edge, Firefox, 
 - Building names, storey counts and campus outline: IUT Students' Guides (2021-22 and 2022-23).
 - Building, pond, road and court positions checked against satellite imagery (Esri World Imagery), used as a reference only.
 - The mosque, library and laboratory interiors, car sheds, workshops, building site and gate garden: modelled by eye from the same January 2026 video. Sizes are estimates, and the wall painting and signs are redrawn.
+- Academic Building-3 and the flats behind it: modelled by eye from two photographs taken from Academic Building-2, with the outline checked against satellite imagery.
+- The Medical Centre: front modelled by eye from a photograph taken from the road, with its position checked against satellite imagery. The laundry's inside follows a 2025 student film (Films by Rafid); its outside is a guess.
 - The CDS (location, opening hours): IUT Students' Guides 2023 and 2024-25; its rooms modelled by eye from photographs and a video.
 - Facades modelled by eye from photographs on Wikimedia Commons (category "Islamic University of Technology"), in IUT publications and The Daily Star, and from recent drone videos of the campus and a walking tour filmed in January 2026 (Fahim Ashab Asif Vlogs on YouTube). No photographs or video frames are included.
 - Student character: Microsoft Rocketbox avatar library (MIT licence).

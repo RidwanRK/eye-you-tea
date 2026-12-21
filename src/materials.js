@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { drawArt, drawTiles } from './cds-art.js';
 import { foliageTexture } from './trees.js';
 import {
-  parkSign, middleSign, solarSign, busSign, ribs, chainLink, litterTexture, solarCells, nuFacade, cityFacade, carpet, books, planks, magazines, libSign, allah,
+  parkSign, middleSign, solarSign, busSign, acad3Sign, medSign, medPlate, laundrySign, foldGate, ribs, sheeting, sheetBumps, chainLink, litterTexture, solarCells, nuFacade, cityFacade, carpet, books, planks, magazines, libSign, allah,
   hallSign, mosqueSign, audSign, lakeSign, lattice, mapPicture, mural } from './signs.js';
 
 const TEX = [
@@ -172,7 +172,7 @@ export function buildMaterials(data) {
   M.woodDark = new THREE.MeshStandardMaterial({ color: 0x6a3509, roughness: 0.55 });
   M.bin = new THREE.MeshStandardMaterial({ color: 0x0f8a63, roughness: 0.5 });
   M.lattice = new THREE.MeshStandardMaterial({ map: lattice(), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.6 });
-  for (const [k, t] of [['hallSign', hallSign()], ['mosqueSign', mosqueSign()], ['audSign', audSign()], ['lakeSign', lakeSign()], ['map', mapPicture(data)], ['parkSign', parkSign()], ['middleSign', middleSign()], ['solarSign', solarSign()], ['busSign', busSign()], ['mural', mural()]]) M[k] = new THREE.MeshStandardMaterial({ map: t, color: 0xd8d8d8, roughness: 0.75 });
+  for (const [k, t] of [['hallSign', hallSign()], ['mosqueSign', mosqueSign()], ['audSign', audSign()], ['lakeSign', lakeSign()], ['map', mapPicture(data)], ['parkSign', parkSign()], ['middleSign', middleSign()], ['solarSign', solarSign()], ['busSign', busSign()], ['acad3Sign', acad3Sign()], ['medSign', medSign()], ['medPlate', medPlate()], ['laundrySign', laundrySign()], ['mural', mural()]]) M[k] = new THREE.MeshStandardMaterial({ map: t, color: 0xd8d8d8, roughness: 0.75 });
   for (const [k, c] of [['redRib', '#a3231f'], ['yellowRib', '#cdb877'], ['rustRib', '#6d352a'], ['blueRib', '#2a5fa6']]) M[k] = new THREE.MeshStandardMaterial({ map: ribs(c), roughness: 0.6 });
   M.marigold = macro(new THREE.MeshStandardMaterial({ color: 0xc98a12, roughness: 0.95 }), { amp: 0.6, scale: 3 });
   M.litter = macro(new THREE.MeshStandardMaterial({ map: litterTexture(), roughness: 1 }), { amp: 0.25, scale: 0.12 });
@@ -187,6 +187,22 @@ export function buildMaterials(data) {
   M.plainWhite = new THREE.MeshStandardMaterial({ color: 0xe6e6e2, roughness: 0.85 });
   M.nuFacade = new THREE.MeshStandardMaterial({ map: nuFacade(), roughness: 0.8 });
   M.city = new THREE.MeshStandardMaterial({ map: cityFacade(), vertexColors: true, roughness: 0.85 });
+  // Academic Building-3 and the flats behind it
+  M.crimson = new THREE.MeshStandardMaterial({ map: sheeting('#a83020'), normalMap: sheetBumps(), roughness: 0.5, metalness: 0.1 });
+  M.flashing = new THREE.MeshStandardMaterial({ color: 0xb23a30, roughness: 0.5 });
+  M.acadWall = macro(new THREE.MeshStandardMaterial({ color: 0xc6b189, roughness: 0.9 }), { amp: 0.04, scale: 0.12, dirt: 0.12 });
+  M.acadTrim = new THREE.MeshStandardMaterial({ color: 0xb5a98e, roughness: 0.8 });
+  M.acadDoor = new THREE.MeshStandardMaterial({ color: 0x6b3a1c, roughness: 0.55 });
+  M.soffit = new THREE.MeshStandardMaterial({ color: 0xcfc6b2, emissive: 0xcfc2a6, emissiveIntensity: 0.22, roughness: 0.9 });
+  M.acadFloor = macro(new THREE.MeshStandardMaterial({ color: 0xbdb6a6, roughness: 0.4 }), { amp: 0.08, scale: 0.4 });
+  M.ramp = macro(pbr('concrete', { color: new THREE.Color(0.78, 0.76, 0.73) }), { amp: 0.14, scale: 0.3 });
+  M.apron = macro(pbr('concrete', { color: new THREE.Color(0.47, 0.45, 0.41) }), { amp: 0.26, scale: 0.22 });
+  M.agedRoof = macro(pbr('concrete', { color: new THREE.Color(0.42, 0.39, 0.34) }), { amp: 0.22, scale: 0.1 });
+  M.flatWall = macro(new THREE.MeshStandardMaterial({ color: 0xc3c6c8, roughness: 0.9 }), { amp: 0.05, scale: 0.1 });
+  M.bananaLeaf = macro(new THREE.MeshStandardMaterial({ color: 0x5c8a2c, roughness: 0.6, side: THREE.DoubleSide }), { amp: 0.3, scale: 1.2 });
+  M.bananaStem = new THREE.MeshStandardMaterial({ color: 0x7c8a4a, roughness: 0.8 });
+  M.foldGate = new THREE.MeshStandardMaterial({ map: foldGate(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.6 });
+  M.stepTile = new THREE.MeshStandardMaterial({ color: 0xd8d4c6, roughness: 0.35 });
   M.flag = new THREE.MeshStandardMaterial({ color: 0x0c6b45, roughness: 0.8, side: THREE.DoubleSide });
   // the shop: painted things outdoors, and indoor surfaces lit by their own lamps instead of the sky
   M.paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
