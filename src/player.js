@@ -1,23 +1,22 @@
-// Third-person controller: WASD relative to the camera, Shift to run, Space to jump,
-// mouse orbit with pointer lock (drag-to-look fallback), scroll zoom, wall-aware camera.
-// On the bike, W/S pedal and brake, A/D steer, and the camera swings in behind.
+// Your own player: turns keys and mouse into steps of the shared simulation (sim.js), draws the result
+// smoothly between steps, and moves the camera. WASD relative to the camera, Shift to run, Space to jump,
+// E for the bike, mouse orbit with pointer lock (drag-to-look fallback), scroll zoom, wall-aware camera.
 import * as THREE from 'three';
-import { clamp, lerp } from './util.js';
+import { clamp, lerp, angleTo } from './math.js';
 import { settings } from './settings.js';
+import { TICK, KEY, step, newPlayer, copyState, nearBike } from './sim.js';
 
-const WALK = 1.45, RUN = 5.0, RAD = 0.33, GRAV = 9.8, JUMP_V = Math.sqrt(2 * GRAV * 0.5);
-
-// shortest signed turn from angle a to angle b
-const angleTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+const HELD = [[KEY.FWD, 'KeyW', 'ArrowUp'], [KEY.BACK, 'KeyS', 'ArrowDown'], [KEY.LEFT, 'KeyA', 'ArrowLeft'], [KEY.RIGHT, 'KeyD', 'ArrowRight'], [KEY.RUN, 'ShiftLeft', 'ShiftRight'], [KEY.JUMP, 'Space', 'Space']];
 
 export class Player {
-  constructor(camera, col, character, dom, bike) {
-    this.camera = camera; this.col = col; this.char = character; this.dom = dom;
-    this.bike = bike; this.riding = false; this.lookIdle = 9; this.eye = new THREE.Vector3(); this.char.root.rotation.order = 'YXZ';
-    this.x = 0; this.y = 0; this.h = 0; this.vy = 0; this.heading = 0; this.speed = 0;
-    this.yaw = 0; this.pitch = 0.32; this.dist = 4.6; this.camDist = 4.6;
+  constructor(camera, world, character, dom, bike) {
+    this.camera = camera; this.world = world; this.col = world.col; this.char = character; this.dom = dom; this.bike = bike;
+    this.char.root.rotation.order = 'YXZ';
+    this.sim = newPlayer(world); this.prev = copyState(this.sim); this.acc = 0;
+    this.press = 0; this.onEvent = null;
+    this.riding = false; this.lookIdle = 9; this.eye = new THREE.Vector3();
+    this.yaw = 0; this.pitch = 0.2; this.dist = this.zoom = this.camDist = 3.3; // dist: what the wheel asks for, zoom: eased towards it, camDist: after walls
     this.keys = new Set(); this.enabled = false; this.dragLook = false; this.dragging = false;
-    this.vel = new THREE.Vector2();
     addEventListener('keydown', e => { if (this.enabled && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); this.keys.add(e.code); });
     addEventListener('keyup', e => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
@@ -27,7 +26,8 @@ export class Player {
     });
     dom.addEventListener('mousedown', () => { this.dragging = true; });
     addEventListener('mouseup', () => { this.dragging = false; });
-    dom.addEventListener('wheel', e => { if (!this.enabled) return; this.dist = clamp(this.dist + Math.sign(e.deltaY) * 0.5, 2, 8); e.preventDefault(); }, { passive: false });
+    dom.addEventListener('wheel', e => { if (!this.enabled) return; this.dist = clamp(this.dist * (e.deltaY > 0 ? 1.13 : 1 / 1.13), 1.6, 8); e.preventDefault(); }, { passive: false });
+    this.faceSpawn(); this.show(0);
   }
   look(dx, dy) {
     const k = 0.0024 * settings.sens;
@@ -35,101 +35,69 @@ export class Player {
     this.yaw -= dx * k;
     this.pitch = clamp(this.pitch + dy * k * (settings.invertY ? -1 : 1), -0.35, 1.15);
   }
-  place(x, y, heading) {
-    if (this.riding) { this.riding = false; this.bike.park(this.bike.x, this.bike.y, this.bike.heading); this.char.standUp(); }
-    this.eye.set(0, 0, 0);
-    this.x = x; this.y = y; this.h = 0; this.vy = 0; this.heading = heading; this.yaw = heading + Math.PI; this.speed = 0; this.vel.set(0, 0);
-  }
-  get nearBike() { return !this.riding && this.h < 0.02 && Math.hypot(this.x - this.bike.x, this.y - this.bike.y) < 1.7; }
-  // E: get on when close enough, get off when riding. Returns what happened.
-  toggleBike() {
-    if (this.riding) {
-      if (Math.abs(this.bike.v) > 3) return 'fast';
-      return this.getOff() ? 'off' : 'blocked';
-    }
-    if (!this.nearBike) return null;
-    const b = this.bike;
-    this.eye.set(this.x - b.x, this.y - b.y, 0);
-    this.riding = b.ridden = true; b.v = 0; b.footDown = 1; b.steer = 0;
-    this.x = b.x; this.y = b.y; this.h = 0; this.vy = 0; this.vel.set(0, 0);
-    return 'on';
-  }
-  getOff() {
-    const b = this.bike, [dx, dy] = b.dir();
-    // step off to the left, else the right, else behind: wherever there is room
-    const spot = [[-dy, dx, 0.62], [dy, -dx, 0.62], [-dx, -dy, 1.25]]
-      .find(([ax, ay, d]) => !this.col.blocked(b.x + ax * d, b.y + ay * d, RAD) && [0.35, 0.7].every(k => !this.col.blocked(b.x + ax * d * k, b.y + ay * d * k, 0.2)));
-    if (!spot) return false;
-    const ox = spot[0] * spot[2], oy = spot[1] * spot[2];
-    this.eye.set(-ox, -oy, 0); this.x = b.x + ox; this.y = b.y + oy; this.heading = b.heading; this.speed = 0; this.vel.set(0, 0);
-    this.riding = false; b.park(b.x, b.y, b.heading); this.char.standUp();
-    return true;
-  }
-  rideUpdate(dt, go, turn, sprint) {
-    const b = this.bike, h0 = b.heading;
-    b.drive(dt, go, turn, sprint, this.col);
-    this.x = b.x; this.y = b.y; this.h = 0; this.heading = b.heading; this.speed = Math.abs(b.v);
-    // the camera turns with the bike, and drifts back behind it once the mouse is left alone
-    this.lookIdle += dt; this.yaw += b.heading - h0;
-    if (this.lookIdle > 1 && b.v > 0.5) this.yaw += angleTo(this.yaw, b.heading + Math.PI) * (1 - Math.exp(-dt * 1.8));
-    this.char.root.position.copy(b.group.position); this.char.root.rotation.copy(b.group.rotation);
-    this.char.ride(dt, b);
-    this.updateCamera(dt);
-  }
-  update(dt) {
-    const k = this.keys;
-    let f = 0, r = 0;
-    if (this.enabled) {
-      if (k.has('KeyW') || k.has('ArrowUp')) f += 1;
-      if (k.has('KeyS') || k.has('ArrowDown')) f -= 1;
-      if (k.has('KeyD') || k.has('ArrowRight')) r += 1;
-      if (k.has('KeyA') || k.has('ArrowLeft')) r -= 1;
-    }
-    const running = k.has('ShiftLeft') || k.has('ShiftRight');
-    if (this.riding) return this.rideUpdate(dt, f, -r, running);
-    // camera forward on the map (map y = north = -z)
-    const fx = -Math.sin(this.yaw), fy = Math.cos(this.yaw);
-    const rx = fy, ry = -fx;
-    let mx = fx * f + rx * r, my = fy * f + ry * r;
-    const ml = Math.hypot(mx, my);
-    const target = ml > 0 ? (running ? RUN : WALK) : 0;
-    if (ml > 0) { mx /= ml; my /= ml; }
-    const grounded = this.h <= 0.0001;
-    const accel = grounded ? 10 : 2.5;
-    this.vel.x = lerp(this.vel.x, mx * target, 1 - Math.exp(-accel * dt));
-    this.vel.y = lerp(this.vel.y, my * target, 1 - Math.exp(-accel * dt));
-    let nx = this.x + this.vel.x * dt, ny = this.y + this.vel.y * dt;
-    [nx, ny] = this.col.resolve(...this.bike.keepOut(nx, ny, RAD), RAD);
-    const moved = Math.hypot(nx - this.x, ny - this.y);
-    this.speed = lerp(this.speed, dt > 0 ? moved / dt : 0, 1 - Math.exp(-dt * 12));
-    this.x = nx; this.y = ny;
-    if (ml > 0) {
-      const want = Math.atan2(mx, -my); // three.js yaw for a model facing +z
-      this.heading += angleTo(this.heading, want) * (1 - Math.exp(-dt * 10));
-    }
-    // jump
-    if (this.enabled && grounded && k.has('Space')) this.vy = JUMP_V;
-    this.vy -= GRAV * dt; this.h = Math.max(0, this.h + this.vy * dt);
-    if (this.h === 0 && this.vy < 0) this.vy = 0;
+  get nearBike() { return nearBike(this.sim); }
+  use() { this.press |= KEY.USE; }
+  respawn() { this.press |= KEY.RESPAWN; }
+  faceSpawn() { this.yaw = this.sim.heading + Math.PI; this.eye.set(0, 0, 0); this.prev = copyState(this.sim); this.camDist = this.zoom; }
 
-    const root = this.char.root;
-    root.position.set(this.x, this.h, -this.y);
-    root.rotation.set(0, this.heading, 0);
-    this.char.update(dt, this.speed, this.h > 0.02);
+  held() { let k = 0; if (this.enabled) for (const [bit, a, b] of HELD) if (this.keys.has(a) || this.keys.has(b)) k |= bit; return k; }
+
+  update(dt) {
+    this.acc = Math.min(this.acc + dt, 0.25);
+    while (this.acc >= TICK) {
+      this.acc -= TICK;
+      const keys = this.held() | this.press; this.press = 0;
+      this.prev = copyState(this.sim);
+      this.happened(step(this.sim, keys, this.yaw, this.world));
+    }
+    const h0 = this.heading;
+    this.show(dt);
+    if (this.riding) {
+      // the camera turns with the bike, and drifts back behind it once the mouse is left alone
+      this.lookIdle += dt; this.yaw += angleTo(h0, this.heading);
+      if (this.lookIdle > 1 && this.bike.v > 0.5) this.yaw += angleTo(this.yaw, this.heading + Math.PI) * (1 - Math.exp(-dt * 1.8));
+    }
     this.updateCamera(dt);
+  }
+  happened(e) {
+    if (!e) return;
+    if (e === 'respawn') this.faceSpawn();
+    if (e === 'on' || e === 'off') { this.eye.set(this.prev.x - this.sim.x, this.prev.y - this.sim.y, 0); this.prev = copyState(this.sim); } // the camera glides over
+    this.onEvent?.(e);
+  }
+  // position between the last two steps
+  pose() {
+    const p = this.prev, s = this.sim, t = this.acc / TICK;
+    return { x: lerp(p.x, s.x, t), y: lerp(p.y, s.y, t), h: lerp(p.h, s.h, t), a: p.heading + angleTo(p.heading, s.heading) * t, v: lerp(p.speed, s.speed, t) };
+  }
+  // put the student and the bike where the simulation says
+  show(dt) {
+    const q = this.pose(), s = this.sim, B = this.bike, root = this.char.root;
+    this.x = q.x; this.y = q.y; this.h = q.h; this.heading = q.a; this.speed = q.v;
+    B.ridden = s.ride; for (const k of ['v', 'steer', 'lean', 'pedalling', 'footDown']) B[k] = s.bike[k];
+    if (s.ride) {
+      B.x = this.x; B.y = this.y; B.heading = this.heading; B.roll(dt); B.sync();
+      root.position.copy(B.group.position); root.rotation.copy(B.group.rotation); this.char.ride(dt, B);
+    } else {
+      B.x = s.bike.x; B.y = s.bike.y; B.heading = s.bike.heading; B.sync();
+      if (this.riding) this.char.standUp();
+      root.position.set(this.x, this.h, -this.y); root.rotation.set(0, this.heading, 0); this.char.update(dt, this.speed, this.h > this.col.floor(this.x, this.y) + 0.05);
+    }
+    this.riding = s.ride;
   }
   updateCamera(dt) {
     this.eye.multiplyScalar(Math.exp(-dt * 7)); // glide, not jump, when getting on or off
     const hx = this.x + this.eye.x, hy = this.y + this.eye.y, hh = this.h + 1.55;
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const dx = Math.sin(this.yaw) * cp, dz = Math.cos(this.yaw) * cp; // offset in three.js space
-    const want = this.dist;
+    this.zoom = lerp(this.zoom, this.dist + (this.riding ? 0.9 : 0), 1 - Math.exp(-dt * 8)); // a little further back to fit the bike
+    const want = this.zoom;
     const cx = hx + dx * want, cy = hy - dz * want, ch = hh + sp * want;
     const clear = this.col.cameraClear(hx, hy, hh, cx, cy, ch);
     const d = Math.max(0.6, clear * want - (clear < 1 ? 0.35 : 0));
     this.camDist = d < this.camDist ? d : lerp(this.camDist, d, 1 - Math.exp(-dt * 4));
     const D = this.camDist;
-    this.camera.position.set(hx + dx * D, Math.max(0.35, hh + sp * D), -(hy) + dz * D);
-    this.camera.lookAt(hx, hh + 0.1, -hy);
+    this.camera.position.set(hx + dx * D, Math.max(0.35 + this.col.floor(hx + dx * D, hy - dz * D), hh + sp * D), -(hy) + dz * D);
+    this.camera.lookAt(hx, hh - 0.1, -hy);
   }
 }

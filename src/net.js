@@ -1,6 +1,9 @@
 // Multiplayer over free public MQTT relays: this site is static, so players pass small messages through a
 // relay instead of a game server. Two relays are used at once and repeats are dropped, so one may fail.
 // Everything that arrives comes from strangers: it is size-limited, range-checked and never used as HTML.
+import { cleanName } from './names.js';
+export { cleanName };
+
 const RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const EXPIRE = 11, MAX_PEERS = 60, HIDDEN_LIMIT = 240;
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -12,11 +15,6 @@ const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 export const room = (local ? 'dev-' : '') + (wanted || 'main');
 const BASE = `eyeyoutea/v1/${room}/`;
 
-export function cleanName(s) {
-  // drop control characters and text-direction tricks, keep the joiners Bengali needs
-  const t = (typeof s === 'string' ? s : '').normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
-  return Array.from(t).slice(0, 18).join('').trim();
-}
 
 // ---------------------------------------------------------------- a minimal MQTT 3.1.1 client (QoS 0)
 const str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };

@@ -1,5 +1,6 @@
 // Texture loading and the shared material library.
 import * as THREE from 'three';
+import { drawArt, drawTiles } from './cds-art.js';
 
 const TEX = [
   ['brick', 2, ['c', 'n', 'orm']], ['brickband', 2, ['c', 'n', 'orm']], ['pavers', 2, ['c', 'n', 'orm']],
@@ -80,6 +81,23 @@ function macro(mat, { amp = 0.12, scale = 0.035, dirt = 0 } = {}) {
   return mat;
 }
 
+// Rooms get no light of their own from the engine: dim the sky's share and add an even glow, stronger near the ceiling.
+function indoor(mat) {
+  mat.userData.macro = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUp;').replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 upp = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        upp = instanceMatrix * upp;
+      #endif
+      vUp = (modelMatrix * upp).y;`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp;')
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#ifdef USE_ENVMAP\n iblIrradiance *= 0.4; radiance *= 0.3;\n#endif')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.985, 0.95) * mix(0.25, 0.38, smoothstep(0.6, 4.2, vUp));');
+  };
+  mat.onBeforeCompile = s => mat.userData.macro(s);
+  return mat;
+}
+
 function pbr(name, extra = {}) {
   const m = new THREE.MeshStandardMaterial({
     map: textures[`${name}_c`], normalMap: textures[`${name}_n`] || null,
@@ -127,6 +145,16 @@ export function buildMaterials() {
   M.courtDirt = new THREE.MeshStandardMaterial({ color: 0x7d7360, roughness: 0.95 });
   M.hedge = macro(new THREE.MeshStandardMaterial({ color: 0x35501a, roughness: 0.95 }), { amp: 0.35, scale: 1.4 });
   M.flag = new THREE.MeshStandardMaterial({ color: 0x0c6b45, roughness: 0.8, side: THREE.DoubleSide });
+  // the shop: painted things outdoors, and indoor surfaces lit by their own lamps instead of the sky
+  M.paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
+  M.steel = new THREE.MeshStandardMaterial({ color: 0xaab0b3, roughness: 0.35, metalness: 0.6 });
+  M.pane = new THREE.MeshStandardMaterial({ color: 0xa9bcc0, roughness: 0.06, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide });
+  M.tube = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf4f8ff, emissiveIntensity: 2.2 });
+  M.paintIn = indoor(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }));
+  M.ceil = indoor(new THREE.MeshStandardMaterial({ color: 0xf1f1ee, roughness: 0.9 }));
+  M.tileWall = indoor(new THREE.MeshStandardMaterial({ map: drawTiles('wall'), roughness: 0.3 }));
+  M.terrazzo = indoor(new THREE.MeshStandardMaterial({ map: drawTiles('floor'), roughness: 0.5 }));
+  M.art = indoor(new THREE.MeshStandardMaterial({ map: drawArt(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }));
   for (const k in M) M[k].name = k;
   return M;
 }

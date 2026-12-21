@@ -1,16 +1,16 @@
-// The campus bicycle: a city bike made in code, and how it rolls, steers, leans and parks.
+// The campus bicycle: the model of a city bike, made in code. How it moves is in sim.js.
 // Bike space matches the student's: origin on the ground between the wheels, +x = left, +z = forward.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { clamp, lerp } from './util.js';
+import { clamp, lerp } from './math.js';
+import { WHEEL, GEAR, PARK_LEAN } from './sim.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
-const WHEEL = 0.34, BASE = 1.06, GEAR = 2.6, CRANK = 0.165;
+const CRANK = 0.165;
 const REAR = V(0, WHEEL, -0.5), FRONT = V(0, WHEEL, 0.56), BB = V(0, 0.285, -0.07);
 const HEAD0 = V(0, 0.64, 0.415), HEAD1 = V(0, 0.83, 0.345), SEAT = V(0, 0.8, -0.265);
 const GRIP_IN = V(0.215, 1.035, 0.262), GRIP_OUT = V(0.325, 1.03, 0.222);
-const CRUISE = 5.5, SPRINT = 9, BACK = -1.0, PARK_LEAN = 0.1;
 
 const flat = g => (g.index ? g.toNonIndexed() : g);
 function tube(a, b, r, r2 = r, n = 10) {
@@ -114,39 +114,6 @@ export class Bike {
     this.add(this.stand, { chrome: [tube(V(0, 0, 0), foot, 0.007), tube(foot, foot.clone().add(V(0.03, 0.003, 0.01)), 0.007)] });
   }
 
-  park(x, y, heading) {
-    Object.assign(this, { x, y, heading, v: 0, steer: 0.22, lean: -PARK_LEAN, pedalling: 0, footDown: 0, ridden: false });
-    this.sync();
-  }
-  // forward direction on the map (map y = north = -z)
-  dir() { return [Math.sin(this.heading), -Math.cos(this.heading)]; }
-
-  // go: -1..1 (brake/back .. pedal), turn: -1..1 (right .. left)
-  drive(dt, go, turn, sprint, col) {
-    const ease = k => 1 - Math.exp(-dt * k);
-    if (go > 0) this.v = this.v < 0 ? Math.min(0, this.v + 6 * dt) : lerp(this.v, sprint ? SPRINT : CRUISE, ease(sprint ? 0.9 : 0.75));
-    else if (go < 0) this.v = this.v > 0 ? Math.max(0, this.v - 7 * dt) : Math.max(BACK, this.v - 1.5 * dt);
-    else { this.v *= Math.exp(-dt * 0.28); this.v -= Math.sign(this.v) * Math.min(Math.abs(this.v), 0.35 * dt); }
-    // the faster you go, the less the bars turn: sideways acceleration stays rideable
-    const max = Math.min(0.62, Math.atan((BASE * 5.5) / Math.max(0.01, this.v * this.v)));
-    this.steer = lerp(this.steer, turn * max, ease(6));
-    const rate = (this.v * Math.tan(this.steer)) / BASE;
-    this.heading += rate * dt;
-    const [dx, dy] = this.dir(), wx = this.x + dx * this.v * dt, wy = this.y + dy * this.v * dt;
-    // keep both the rider and the front wheel out of walls
-    let [nx, ny] = col.resolve(wx, wy, 0.36);
-    const [fx, fy] = col.resolve(nx + dx * 0.68, ny + dy * 0.68, 0.22);
-    [nx, ny] = col.resolve(fx - dx * 0.68, fy - dy * 0.68, 0.36);
-    const along = dt > 0 ? ((nx - this.x) * dx + (ny - this.y) * dy) / dt : this.v;
-    if (Math.hypot(nx - wx, ny - wy) > 1e-4 && Math.abs(along) < Math.abs(this.v)) this.v = Math.sign(this.v) * Math.max(0, along * Math.sign(this.v));
-    this.x = nx; this.y = ny;
-
-    this.pedalling = lerp(this.pedalling, go > 0 && this.v > 0 ? 1 : 0, ease(7));
-    this.footDown = lerp(this.footDown, Math.abs(this.v) < 0.5 && go <= 0 ? 1 : 0, ease(8));
-    this.lean = lerp(this.lean, -clamp(Math.atan((this.v * rate) / 9.8), -0.42, 0.42) - this.footDown * 0.13, ease(7));
-    this.roll(dt);
-    this.sync();
-  }
   roll(dt) {
     this.spin += (this.v * dt) / WHEEL;
     this.crank += ((Math.max(0, this.v) * dt) / WHEEL / GEAR) * this.pedalling;
@@ -174,11 +141,5 @@ export class Bike {
     if (down.y > 0) down.negate();
     along.copy(fwd).multiplyScalar(Math.cos(0.5)).addScaledVector(down, Math.sin(0.5));
     palm.copy(down).multiplyScalar(Math.cos(0.5)).addScaledVector(fwd, -Math.sin(0.5));
-  }
-  // Push someone on foot out of the parked bike.
-  keepOut(x, y, rad) {
-    const [dx, dy] = this.dir(), t = clamp((x - this.x) * dx + (y - this.y) * dy, -0.7, 0.75);
-    const cx = this.x + dx * t, cy = this.y + dy * t, ex = x - cx, ey = y - cy, d = Math.hypot(ex, ey), min = rad + 0.12;
-    return d >= min || d < 1e-5 ? [x, y] : [cx + (ex / d) * min, cy + (ey / d) * min];
   }
 }

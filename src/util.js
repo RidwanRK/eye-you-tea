@@ -1,9 +1,9 @@
 // Small shared helpers. Map coordinates: x = metres east, y = metres north.
 // Three.js world: (x, height, -y).
 import * as THREE from 'three';
+import { clamp, lerp, pointInPoly } from './math.js';
+export { clamp, lerp, pointInPoly };
 
-export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = t => t * t * (3 - 2 * t);
 export const v3 = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 
@@ -18,15 +18,6 @@ export function polyArea(p) {
   return a / 2;
 }
 export const ccw = p => (polyArea(p) < 0 ? p.slice().reverse() : p);
-
-export function pointInPoly(x, y, p) {
-  let inside = false;
-  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
-    const [xi, yi] = p[i], [xj, yj] = p[j];
-    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
 
 export function distToSeg(px, py, ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy || 1;

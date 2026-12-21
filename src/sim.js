@@ -1,0 +1,117 @@
+// The movement rules: walking, jumping and cycling, in fixed steps of 1/60 s.
+// Fixed steps keep the speed the same on slow and fast computers. No drawing code here.
+// Map coordinates: x = metres east, y = metres north, h = height, angles are three.js yaw.
+import { clamp, lerp, angleTo } from './math.js';
+
+export const TICK = 1 / 60;
+// What a player can ask for in one step. USE and RESPAWN are set for a single step per key press.
+export const KEY = { FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, RUN: 16, JUMP: 32, USE: 64, RESPAWN: 128 };
+
+const WALK = 1.45, RUN = 5.0, GRAV = 9.8, JUMP_V = Math.sqrt(2 * GRAV * 0.5);
+export const RAD = 0.33; // a person on foot
+export const WHEEL = 0.34, BASE = 1.06, GEAR = 2.6, PARK_LEAN = 0.1;
+const CRUISE = 5.5, SPRINT = 12, BACK = -1.0, REACH = 1.7;
+
+// world = { col: Collision, spawn: { x, y, heading } }  (spawn.heading is a map angle, as in campus.json)
+export function newPlayer(world) {
+  const s = { x: 0, y: 0, h: 0, vx: 0, vy: 0, vz: 0, heading: 0, speed: 0, ride: false, bike: { x: 0, y: 0, heading: 0, v: 0, steer: 0, lean: 0, pedalling: 0, footDown: 0 } };
+  toSpawn(s, world); return s;
+}
+export function copyState(s) { return { ...s, bike: { ...s.bike } }; }
+
+function toSpawn(s, { spawn }) {
+  const dx = Math.cos(spawn.heading), dy = Math.sin(spawn.heading), a = Math.atan2(dx, -dy);
+  Object.assign(s, { x: spawn.x, y: spawn.y, h: 0, vx: 0, vy: 0, vz: 0, heading: a, speed: 0, ride: false });
+  // the bike waits a few steps ahead of the main entrance, to the right of the path
+  park(s.bike, spawn.x + dx * 2.6 + dy * 1.3, spawn.y + dy * 2.6 - dx * 1.3, a + 0.5);
+}
+function park(b, x, y, heading) { Object.assign(b, { x, y, heading, v: 0, steer: 0.22, lean: -PARK_LEAN, pedalling: 0, footDown: 0 }); }
+
+// forward direction on the map
+const ahead = a => [Math.sin(a), -Math.cos(a)];
+export const nearBike = s => !s.ride && s.h < 0.02 && Math.hypot(s.x - s.bike.x, s.y - s.bike.y) < REACH;
+
+// One step. Returns what happened, if anything: 'on' | 'off' | 'fast' | 'blocked' | 'respawn'.
+export function step(s, keys, yaw, world) {
+  let event = null;
+  if (keys & KEY.RESPAWN) { toSpawn(s, world); return 'respawn'; }
+  if (keys & KEY.USE) event = useBike(s, world.col);
+  const f = (keys & KEY.FWD ? 1 : 0) - (keys & KEY.BACK ? 1 : 0), r = (keys & KEY.RIGHT ? 1 : 0) - (keys & KEY.LEFT ? 1 : 0), fast = !!(keys & KEY.RUN);
+  if (s.ride) ride(s, f, -r, fast, world.col); else walk(s, f, r, yaw, fast, !!(keys & KEY.JUMP), world.col);
+  return event;
+}
+
+// E: get on when close enough, get off when riding.
+function useBike(s, col) {
+  const b = s.bike;
+  if (!s.ride) {
+    if (!nearBike(s)) return null;
+    Object.assign(s, { ride: true, x: b.x, y: b.y, h: 0, vx: 0, vy: 0, vz: 0, heading: b.heading, speed: 0 });
+    Object.assign(b, { v: 0, footDown: 1, steer: 0 });
+    return 'on';
+  }
+  if (Math.abs(b.v) > 3) return 'fast';
+  // step off to the left, else the right, else behind: wherever there is room
+  const [dx, dy] = ahead(b.heading);
+  const spot = [[-dy, dx, 0.62], [dy, -dx, 0.62], [-dx, -dy, 1.25]]
+    .find(([ax, ay, d]) => !col.blocked(b.x + ax * d, b.y + ay * d, RAD) && [0.35, 0.7].every(k => !col.blocked(b.x + ax * d * k, b.y + ay * d * k, 0.2)));
+  if (!spot) return 'blocked';
+  Object.assign(s, { ride: false, x: b.x + spot[0] * spot[2], y: b.y + spot[1] * spot[2], heading: b.heading, speed: 0, vx: 0, vy: 0 });
+  park(b, b.x, b.y, b.heading);
+  return 'off';
+}
+
+const EASE = k => 1 - Math.exp(-TICK * k);
+const E_GROUND = EASE(10), E_RUN = EASE(5.5), E_AIR = EASE(2.5), E_SPEED = EASE(12), E_TURN = EASE(10);
+
+const onGround = (s, col) => s.h <= col.floor(s.x, s.y) + 1e-4;
+
+function walk(s, f, r, yaw, running, jump, col) {
+  // camera forward on the map (map y = north = -z)
+  const fx = -Math.sin(yaw), fy = Math.cos(yaw);
+  let mx = fx * f + fy * r, my = fy * f - fx * r;
+  const ml = Math.hypot(mx, my), target = ml > 0 ? (running ? RUN : WALK) : 0;
+  if (ml > 0) { mx /= ml; my /= ml; }
+  const grounded = onGround(s, col), e = !grounded ? E_AIR : target === RUN ? E_RUN : E_GROUND; // a run builds up, a stop is quick
+  s.vx = lerp(s.vx, mx * target, e); s.vy = lerp(s.vy, my * target, e);
+  const [nx, ny] = col.resolve(...keepOut(s.bike, s.x + s.vx * TICK, s.y + s.vy * TICK), RAD);
+  s.speed = lerp(s.speed, Math.hypot(nx - s.x, ny - s.y) / TICK, E_SPEED);
+  s.x = nx; s.y = ny;
+  if (ml > 0) s.heading += angleTo(s.heading, Math.atan2(mx, -my)) * E_TURN;
+  const floor = col.floor(nx, ny);
+  if (grounded && !jump) { s.h = floor; s.vz = 0; return; } // feet stay on the ground up and down steps
+  if (grounded) s.vz = JUMP_V;
+  s.vz -= GRAV * TICK; s.h = Math.max(floor, s.h + s.vz * TICK);
+  if (s.h === floor && s.vz < 0) s.vz = 0;
+}
+// Someone on foot cannot walk through their parked bike.
+function keepOut(b, x, y) {
+  const [dx, dy] = ahead(b.heading), t = clamp((x - b.x) * dx + (y - b.y) * dy, -0.7, 0.75);
+  const cx = b.x + dx * t, cy = b.y + dy * t, ex = x - cx, ey = y - cy, d = Math.hypot(ex, ey), min = RAD + 0.12;
+  return d >= min || d < 1e-5 ? [x, y] : [cx + (ex / d) * min, cy + (ey / d) * min];
+}
+
+// go: -1..1 (brake/back .. pedal), turn: -1..1 (right .. left)
+function ride(s, go, turn, sprint, col) {
+  const b = s.bike, dt = TICK;
+  if (go > 0) b.v = b.v < 0 ? Math.min(0, b.v + 6 * dt) : lerp(b.v, sprint ? SPRINT : CRUISE, EASE(sprint ? 0.9 : 0.75));
+  else if (go < 0) b.v = b.v > 0 ? Math.max(0, b.v - 7 * dt) : Math.max(BACK, b.v - 1.5 * dt);
+  else { b.v *= Math.exp(-dt * 0.28); b.v -= Math.sign(b.v) * Math.min(Math.abs(b.v), 0.35 * dt); }
+  // the faster you go, the less the bars turn: sideways acceleration stays rideable
+  const max = Math.min(0.62, Math.atan((BASE * 5.5) / Math.max(0.01, b.v * b.v)));
+  b.steer = lerp(b.steer, turn * max, EASE(6));
+  const rate = (b.v * Math.tan(b.steer)) / BASE;
+  b.heading += rate * dt;
+  const [dx, dy] = ahead(b.heading), wx = b.x + dx * b.v * dt, wy = b.y + dy * b.v * dt;
+  // keep both the rider and the front wheel out of walls
+  let [nx, ny] = col.resolve(wx, wy, 0.36, true);
+  const [fx, fy] = col.resolve(nx + dx * 0.68, ny + dy * 0.68, 0.22, true);
+  [nx, ny] = col.resolve(fx - dx * 0.68, fy - dy * 0.68, 0.36, true);
+  const along = ((nx - b.x) * dx + (ny - b.y) * dy) / dt;
+  if (Math.hypot(nx - wx, ny - wy) > 1e-4 && Math.abs(along) < Math.abs(b.v)) b.v = Math.sign(b.v) * Math.max(0, along * Math.sign(b.v));
+  b.x = nx; b.y = ny;
+  b.pedalling = lerp(b.pedalling, go > 0 && b.v > 0 ? 1 : 0, EASE(7));
+  b.footDown = lerp(b.footDown, Math.abs(b.v) < 0.5 && go <= 0 ? 1 : 0, EASE(8));
+  b.lean = lerp(b.lean, -clamp(Math.atan((b.v * rate) / 9.8), -0.42, 0.42) - b.footDown * 0.13, EASE(7));
+  s.x = b.x; s.y = b.y; s.h = 0; s.heading = b.heading; s.speed = Math.abs(b.v);
+}

@@ -2,7 +2,8 @@
 // Each kind has its own facade per compass side, worked out from photographs of the real building.
 // Facade functions draw in wall-local metres: x along the wall, y up, z = 0 on the outer face.
 import * as THREE from 'three';
-import { wallGeometry, glassGeometry, groundSolids, edgeMatrix, box, cylinder } from './kit.js';
+import { wallGeometry, glassGeometry, archRing, groundSolids, edgeMatrix, box, cylinder } from './kit.js';
+import { buildCDS } from './cds.js';
 import { ccw, shapeFromRing, flatGeometry } from './util.js';
 
 const FH = 3.5, PARAPET = 0.9, T = 0.45;
@@ -30,13 +31,14 @@ const LOGGIA = {
     depth: 5.0, H: 11.4, s: { n: 4, w: 5.0, h: 9.8, from: 0.33, beams: true }, e: { n: 5, w: 4.6, h: 9.8, from: 0.12, beams: true },
     w: { n: 4, w: 4.2, h: 9.8, from: 0.2, to: 0.85, open: true },
   },
-  student: { depth: 3.0, H: 4.9, s: { bay: 3.5, w: 2.7, h: 3.9, open: true }, e: { bay: 3.5, w: 2.7, h: 3.9, open: true } },
+  student: { depth: 3.0, H: 4.9, rings: true, skip: 'w', s: { bay: 3.5, w: 2.7, h: 3.9, open: true, odd: 1 }, e: { bay: 3.5, w: 2.7, h: 3.9, open: true } },
 };
 
 export function buildBuildings(data, batch, col) {
   const occluders = [], ctx = { batch, col };
   for (const b of data.buildings) {
-    const poly = ccw(b.poly);
+    let poly = ccw(b.poly), block = poly;
+    if (b.kind === 'student') { const cds = buildCDS(poly, ctx); occluders.push(...cds.occluders); poly = cds.rest; block = cds.block; } // the shop takes the western part
     if (b.kind === 'arcade') { arcade(poly, ctx); continue; }
     if (b.kind === 'carport') { carport(poly, b.height, ctx); continue; }
     if (b.kind === 'bridge') { batch.add('slab', slabBox(poly, b.height, 0.35)); continue; }
@@ -46,20 +48,20 @@ export function buildBuildings(data, batch, col) {
     else if (b.kind === 'mosque') mosque(poly, b.height, ctx);
     else if (LOGGIA[b.kind]) loggia(poly, LOGGIA[b.kind], ctx);
     else walls(poly, b, ctx);
-    occluders.push({ poly, h: b.height + PARAPET, group: b.group });
+    occluders.push({ poly: block, h: b.height + PARAPET, group: b.group });
   }
   for (const o of data.outside) outsideBlock(o, batch);
   return occluders;
 }
 
 // ---------------------------------------------------------------- helpers
-function edge(a, b, i = 0) {
+export function edge(a, b, i = 0) {
   const [ax, ay] = a, [bx, by] = b, L = Math.hypot(bx - ax, by - ay), nx = (by - ay) / L, ny = -(bx - ax) / L; // outward normal
   return { ax, ay, bx, by, L, i, nx, ny, side: Math.abs(nx) > Math.abs(ny) ? (nx > 0 ? 'e' : 'w') : (ny > 0 ? 'n' : 's'), m: edgeMatrix(ax, ay, bx, by) };
 }
 const edges = poly => poly.map((p, i) => edge(p, poly[(i + 1) % poly.length], i)).filter(e => e.L >= 0.3);
 const spread = (L, bay, margin = 0) => { const n = Math.max(1, Math.round((L - 2 * margin) / bay)), p = (L - 2 * margin) / n; return Array.from({ length: n }, (_, i) => margin + (i + 0.5) * p); };
-const put = (batch, mat, m, w, h, d, x, y, z) => batch.add(mat, box(w, h, d).translate(x, y, z), m);
+export const put = (batch, mat, m, w, h, d, x, y, z) => batch.add(mat, box(w, h, d).translate(x, y, z), m);
 const slabBox = (poly, y, t) => new THREE.ExtrudeGeometry(shapeFromRing(poly), { depth: t, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y - t, 0);
 const shift = (m, x, y, z, r = 0) => m.clone().multiply(new THREE.Matrix4().makeRotationY(r).setPosition(x, y, z));
 
@@ -68,12 +70,12 @@ function solid(col, e, s0, s1, t) {
   col.addWall(e.ax + dx * s0 + e.nx * off, e.ay + dy * s0 + e.ny * off, e.ax + dx * s1 + e.nx * off, e.ay + dy * s1 + e.ny * off, t / 2);
 }
 // A brick wall with openings; those not marked glass:false get glass set back inside (dim = unlit).
-function wall({ batch, col }, e, top, ops = [], { t = T, glassZ = -0.3, back = false } = {}) {
+export function wall({ batch, col }, e, top, ops = [], { t = T, glassZ = -0.3, back = false } = {}) {
   batch.add('brick', wallGeometry(e.L, top, t, ops, { back }), e.m);
   for (const dim of [true, false]) { const g = ops.filter(o => o.glass !== false && !!o.dim === dim); if (g.length) batch.add(dim ? 'glassDim' : 'glass', glassGeometry(g, glassZ), e.m); }
   for (const [a, b] of groundSolids(e.L, ops)) solid(col, e, a, b, t);
 }
-const coping = (batch, e, top, t = T) => put(batch, 'band', e.m, e.L + 0.04, 0.12, t + 0.06, e.L / 2, top + 0.05, -t / 2 + 0.02);
+export const coping = (batch, e, top, t = T) => put(batch, 'band', e.m, e.L + 0.04, 0.12, t + 0.06, e.L / 2, top + 0.05, -t / 2 + 0.02);
 
 function walls(poly, b, ctx) {
   const top = b.height + PARAPET, S = SIDES[b.kind] || SIDES.generic;
@@ -216,6 +218,7 @@ function loggia(poly, S, ctx) {
   const { batch } = ctx, H = S.H, tall = H > 6, top = H + PARAPET, T2 = 0.75, all = edges(poly), n = poly.length;
   const inner = inset(poly, all.map(e => (S[e.side] ? S.depth : 0)));
   for (const e of all) {
+    if (S.skip === e.side) continue; // shared with the CDS, which builds it
     const A = S[e.side];
     if (!A || e.L < 5) { // closed sides: narrow slots high up, or small windows
       wall(ctx, e, top, e.L > 8 ? spread(e.L, 5, 2).map(x => (tall ? { x: x - 0.3, y: 5.2, w: 0.6, h: H - 7, type: 'rect' } : { x: x - 0.7, y: 1.6, w: 1.4, h: 1.2, type: 'rect' })) : [], { t: 0.6, back: true });
@@ -225,7 +228,7 @@ function loggia(poly, S, ctx) {
     const f0 = A.from ?? 0.02, f1 = A.to ?? 0.98, flip = e.side === 'n' || e.side === 'e', x0 = (flip ? 1 - f1 : f0) * e.L, W = (f1 - f0) * e.L;
     const k = A.n || Math.max(1, Math.round(W / A.bay)), p = W / k, w = Math.min(A.w, p - 0.7), ops = [];
     for (let i = 0; i < k; i++) {
-      const x = x0 + (i + 0.5) * p, sill = A.open && (tall || i % 2 === 0) ? 0 : 1.12;
+      const x = x0 + (i + 0.5) * p, sill = A.open && (tall || i % 2 === (A.odd || 0)) ? 0 : 1.12;
       ops.push({ x: x - w / 2, y: sill, w, h: A.h - sill, type: 'pointed', k: tall ? 0.95 : 0.8, glass: false });
       if (sill) ops.push({ x: x - w / 2 + 0.15, y: 0.4, w: w - 0.3, h: 0.45, type: 'segment', rise: 0.45, glass: false });
       if (A.beams) { // library floor: balcony front, a thin beam across the arch head, glass behind
@@ -241,6 +244,7 @@ function loggia(poly, S, ctx) {
       put(batch, 'brick', e.m, 4.6, 2.0, 0.8, x - 0.4, H - 1.6, 0.35);
     }
     wall(ctx, e, top, ops, { t: T2, back: true }); coping(batch, e, top, T2);
+    if (S.rings) for (const o of ops) batch.add('band', archRing(o), e.m);
     // cross walls behind the piers, each cut by an arch so the walkway runs through
     if (tall) for (let i = 1; i < k; i++) {
       const D = S.depth - T2;

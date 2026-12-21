@@ -23,7 +23,7 @@ export class Others {
   add(p) {
     const c = this.character.spawn(this.shirt(p.s.shirt)); c.root.rotation.order = 'YXZ'; this.group.add(c.root);
     const tag = document.createElement('div'); tag.className = 'tag'; tag.style.setProperty('--c', shirtColor(p.s.shirt)); this.layer.appendChild(tag);
-    const o = { p, c, tag, bike: null, x: p.s.x, y: p.s.y, h: p.s.h, a: p.s.a, v: 0, riding: false }; this.shown.set(p.id, o); return o;
+    const o = { p, c, tag, bike: null, x: p.s.x, y: p.s.y, h: p.s.h, up: 0, a: p.s.a, v: 0, riding: false }; this.shown.set(p.id, o); return o;
   }
   remove(id) {
     const o = this.shown.get(id); if (!o) return;
@@ -44,7 +44,9 @@ export class Others {
     // aim a little ahead along their heading, to hide the time messages take
     const tx = s.x + Math.sin(s.a) * s.v * age, ty = s.y - Math.cos(s.a) * s.v * age, gap = Math.hypot(tx - o.x, ty - o.y);
     const k = gap > 12 ? 1 : ease(9);
-    o.x += (tx - o.x) * k; o.y += (ty - o.y) * k; o.h += (s.h - o.h) * ease(14);
+    o.x += (tx - o.x) * k; o.y += (ty - o.y) * k;
+    // height above the ground is what gets smoothed, so nobody floats on their way down steps
+    const up = s.h - this.col.floor(s.x, s.y); o.up += ((up < 0.06 ? 0 : up) - o.up) * ease(14); o.h = this.col.floor(o.x, o.y) + o.up;
     o.a += Math.atan2(Math.sin(s.a - o.a), Math.cos(s.a - o.a)) * ease(10); o.v += (s.v - o.v) * ease(8);
     const root = o.c.root;
     if (s.ride) {
@@ -54,7 +56,7 @@ export class Others {
       b.roll(dt); b.sync(); root.position.copy(b.group.position); root.rotation.copy(b.group.rotation); o.c.ride(dt, b); o.riding = true;
     } else {
       if (o.riding) { o.riding = false; o.c.standUp(); this.dropBike(o); }
-      root.position.set(o.x, o.h, -o.y); root.rotation.set(0, o.a, 0); o.c.update(dt, o.v < 0.05 ? 0 : o.v, o.h > 0.02);
+      root.position.set(o.x, o.h, -o.y); root.rotation.set(0, o.a, 0); o.c.update(dt, o.v < 0.05 ? 0 : o.v, o.up > 0.02);
     }
     this.label(o, tags);
   }

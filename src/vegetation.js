@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from './util.js';
 
-function frond(L, w, droop, S = 8) {
+export function frond(L, w, droop, S = 8) {
   const pos = [], uv = [], idx = [];
   for (let j = 0; j <= S; j++) {
     const t = j / S, d = t * L, y = -droop * d * d / L;
@@ -64,10 +64,10 @@ function treeGeometries() {
   return { wood, canopy: mergeGeometries(cards) };
 }
 
-export function buildVegetation(data, M, col, density = 1) {
+// Every tree is drawn at every quality level: trunks are solid, and all players must share one campus.
+export function buildVegetation(data, M, col) {
   const group = new THREE.Group();
-  const take = (list) => list.filter((_, i) => ((i * 0.618034) % 1) < density);
-  const palms = take(data.palms), trees = take(data.trees);
+  const { palms, trees } = data;
   const pg = palmGeometries(), tg = treeGeometries();
   const mk = (g, mat, n) => { const m = new THREE.InstancedMesh(g, mat, n); m.castShadow = true; m.receiveShadow = true; group.add(m); return m; };
   const iT = mk(pg.trunk, M.trunk, palms.length), iS = mk(pg.shaft, M.crown, palms.length), iC = mk(pg.crown, M.frond, palms.length);

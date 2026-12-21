@@ -62,7 +62,10 @@ class Animator {
     // which arm is on which side (character's left = +x or -x?)
     const la = this.bones.lupperarm, ra = this.bones.rupperarm;
     this.leftSign = la && ra ? Math.sign(la.wp.x - ra.wp.x) || 1 : 1;
-    this.phase = 0; this.walkW = 0; this.runW = 0; this.air = 0; this.t = 0; this.lastStep = 0;
+    this.phase = 0; this.walkW = 0; this.runW = 0; this.air = 0; this.t = 0;
+    this.push = this.bank = this.dip = this.dipV = this.sink = this.lastSpeed = this.lastYaw = 0; this.wasAir = false;
+    const ankle = this.bones.lfoot.wp, ball = this.bones.ltoe0.wp.z - ankle.z;
+    this.foot = { up: ankle.y, toe: ball, heel: -ball * 0.4 }; // ankle height, and how far the ball and heel are from it
     this.onStep = null;
     this.q = new THREE.Quaternion(); this.tmp = new THREE.Quaternion();
     this.baseY = model.position.y;
@@ -143,61 +146,81 @@ class Animator {
     const d = B.restW.clone().invert().multiply(R).multiply(B.restW);
     B.b.quaternion.copy(B.rest).multiply(d);
   }
+  // Walking and running. Each foot follows a path that stands still on the ground while it carries weight,
+  // so it never slides, and the hips, knees and arms follow from that. `phase` runs 0..2 pi per two steps;
+  // the left heel lands at 0 and the right one at pi.
   update(dt, speed, airborne) {
     this.t += dt;
-    const ww = clamp(speed / 1.4, 0, 1), rw = clamp((speed - 1.6) / 3.2, 0, 1);
-    this.walkW = lerp(this.walkW, ww, 1 - Math.exp(-dt * 10));
-    this.runW = lerp(this.runW, rw, 1 - Math.exp(-dt * 8));
-    this.air = lerp(this.air, airborne ? 1 : 0, 1 - Math.exp(-dt * 12));
-    const stride = lerp(1.45, 2.7, this.runW);
-    const prev = this.phase;
-    this.phase += (speed * dt / stride) * Math.PI * 2;
-    if (speed < 0.05) this.phase += dt * 0.0;
-    // footstep events at each half cycle
-    if (Math.floor(prev / Math.PI) !== Math.floor(this.phase / Math.PI) && speed > 0.3 && !airborne) this.onStep && this.onStep(speed);
+    const ease = k => 1 - Math.exp(-dt * k);
+    if (this.walkW < 0.03 && speed > 0.05) this.phase = GAIT.duty * TAU; // set off with the left foot
+    const W = this.walkW = lerp(this.walkW, clamp(speed / 0.7, 0, 1), ease(speed > 0.3 ? 14 : 9));
+    const Rn = this.runW = lerp(this.runW, clamp((speed - 1.7) / 2.9, 0, 1), ease(10));
+    const A = this.air = lerp(this.air, airborne ? 1 : 0, ease(12)), mix = ([walk, run]) => lerp(walk, run, Rn);
+    const stride = speed < 1.45 ? lerp(0.75, GAIT.stride[0], speed / 1.45) : lerp(GAIT.stride[0], GAIT.stride[1], clamp((speed - 1.45) / 3.55, 0, 1));
+    const prev = this.phase; this.phase += (speed * dt / stride) * TAU;
+    if (Math.floor(prev / Math.PI) !== Math.floor(this.phase / Math.PI) && speed > 0.3 && !airborne) this.onStep?.(speed);
 
-    const W = this.walkW, Rn = this.runW, A = this.air, ph = this.phase, L = this.leftSign;
-    const s = Math.sin(ph), c = Math.cos(ph);
-    const breathe = Math.sin(this.t * 1.7) * 0.02 * (1 - W);
-    const thighAmp = W * lerp(0.42, 0.72, Rn);
-    const kneeAmp = W * lerp(0.55, 1.35, Rn);
-    const armAmp = W * lerp(0.32, 0.7, Rn);
-    const lean = Rn * 0.2 + W * 0.04;
-    // legs: forward is +z; positive X rotation swings a hanging limb backwards
-    const legs = (side, ph2) => {
-      const sw = Math.sin(ph2), kn = Math.max(0, Math.sin(ph2 + 1.2));
-      const thigh = -sw * thighAmp - A * 0.9 - (lean * 0.5 + breathe);
-      this.pose(side + 'thigh', [[AX, thigh]]);
-      this.pose(side + 'calf', [[AX, kn * kneeAmp + A * 1.4 + W * 0.08]]);
-      this.pose(side + 'foot', [[AX, -0.25 * kn * kneeAmp * 0.6 + sw * 0.15 * W - A * 0.3]]);
-    };
-    legs('l', ph); legs('r', ph + Math.PI);
-    // pelvis bob and sway
-    const bob = W * (Math.abs(c) * lerp(0.03, 0.07, Rn)) - A * 0.0;
-    this.model.position.y = this.baseY - W * lerp(0.02, 0.05, Rn) + bob;
-    this.pose('pelvis', [[AY, s * 0.08 * W], [AZ, c * 0.035 * W]]);
-    this.pose('spine', [[AX, lean * 0.5 + breathe]]);
-    this.pose('spine1', [[AX, lean * 0.35 + breathe], [AY, -s * 0.06 * W]]);
-    this.pose('spine2', [[AX, lean * 0.15], [AY, -s * 0.04 * W]]);
-    this.pose('head', [[AX, -lean * 0.5]]);
-    // Arms hang from the shoulders and swing against the leg on the same side.
+    // the body leans into a change of speed and into a turn, and the knees give when landing
+    if (dt > 0) {
+      const yaw = this.root.rotation.y, turn = Math.atan2(Math.sin(yaw - this.lastYaw), Math.cos(yaw - this.lastYaw)) / dt;
+      this.push = lerp(this.push, clamp((speed - this.lastSpeed) / dt * 0.018, -0.12, 0.14), ease(9));
+      this.bank = lerp(this.bank, clamp(speed * turn / 9.8, -0.2, 0.2), ease(7));
+      this.lastYaw = yaw; this.lastSpeed = speed;
+      if (this.wasAir && !airborne) this.dipV = 1.1;
+      this.wasAir = airborne;
+      const n = Math.ceil(dt * 120); for (let i = 0; i < n; i++) { this.dipV += (-this.dip * 190 - this.dipV * 22) * dt / n; this.dip += this.dipV * dt / n; }
+    }
+
+    const p = this.phase / TAU, g = { stride, duty: Math.min(GAIT.duty, GAIT.reach / stride), front: mix(GAIT.front), strike: mix(GAIT.strike), off: mix(GAIT.off), rise: mix(GAIT.rise), lift: mix(GAIT.lift), kick: mix(GAIT.kick) };
+    const L = this.leftSign, s = Math.sin(this.phase), c = Math.cos(this.phase), breathe = Math.sin(this.t * 1.7) * 0.02 * (1 - W);
+    const feet = [['l', L, footAt(p, g, this.foot)], ['r', -L, footAt(p + 0.5, g, this.foot)]].map(([side, sign, f]) => {
+      const rest = this.bones[side + 'foot'].wp, close = 4 * W * (1 - W) * Math.min(0.05, Math.abs(f.z) * 0.15); // feet lift a little to come together when stopping
+      const at = new THREE.Vector3(lerp(rest.x, sign * mix([0.085, 0.05]), W), rest.y + f.y * W + close, rest.z + f.z * W);
+      at.lerp(_foot.set(rest.x, rest.y + 0.2 - (sign === L ? 0 : 0.06), rest.z + (sign === L ? 0.16 : -0.2)), A); // in the air: one knee up, one leg trailing
+      return { side, sign, at, down: f.down, pitch: lerp(f.pitch * W, 0.55, A), toe: f.toe * W * (1 - A) };
+    });
+
+    // hips: highest over the standing leg when walking, lowest there when running; they swing over that leg and turn with the stride
+    const top = mix([0.31, (0.5 + g.duty) / 2]), hipTurn = -L * c * W * mix([0.085, 0.13]), hipDrop = L * Math.sin(this.phase + 0.35) * W * mix([0.05, 0.06]), G = 1 - A;
+    const hip = this.bones.pelvis.wp, sway = L * s * W * mix([0.022, 0.012]) - this.bank * 0.12;
+    let hipY = hip.y - 0.006 - W * mix([0.028, 0.055]) * G + W * G * mix([0.014, 0.032]) * Math.cos(2 * TAU * (p - top)) - this.dip;
+    let over = 0; for (const f of feet) if (f.down && A < 0.5) { // never higher than the standing leg is long
+      const leg = this.limbs[f.side + 'leg'], len = (leg.lu + leg.lf) * 0.996, dx = f.at.x - (this.bones[f.side + 'thigh'].wp.x + sway), dz = f.at.z;
+      over = Math.max(over, hipY - f.at.y - Math.sqrt(Math.max(0.2, len * len - dx * dx - dz * dz)));
+    }
+    this.sink = lerp(this.sink, Math.min(over, 0.1), ease(20)); hipY -= this.sink;
+    this.model.position.set(sway, this.baseY + hipY - hip.y, 0);
+
+    const lean = W * mix([0.03, 0.2]) + this.push + this.dip * 1.2, chest = L * c * W * mix([0.07, 0.16]), twist = (chest - hipTurn) / 3, bend = (lean + breathe) / 3, roll = (-this.bank * 0.8 - hipDrop) / 3;
+    this.pose('pelvis', [[AX, lean * 0.3], [AZ, hipDrop], [AY, hipTurn]]);
+    for (const k of ['spine', 'spine1', 'spine2']) this.pose(k, [[AX, bend * 0.7], [AZ, roll], [AY, twist]]);
+    // the eyes stay level and on the way ahead
+    this.pose('neck', [[AX, -lean * 0.3], [AZ, this.bank * 0.3], [AY, -chest * 0.5]]);
+    this.pose('head', [[AX, -lean * 0.45], [AZ, this.bank * 0.3], [AY, -chest * 0.5]]);
+
     this.root.updateMatrixWorld(true);
-    const arm = (side, sign, ph2) => {
-      const swing = Math.sin(ph2) * armAmp + Rn * 0.18 - A * 0.5; // + = backwards
-      const bend = 0.2 + W * lerp(0.12, 1.25, Rn) + Math.max(0, -Math.sin(ph2)) * armAmp * 0.45 + A * 0.5;
-      const out = 0.16 + A * 0.25 + breathe * 0.5;
-      const dU = new THREE.Vector3(sign * out, -1, 0).applyAxisAngle(AX, swing);
-      const dF = new THREE.Vector3(sign * lerp(0.03, -0.2, Rn), -1, 0).applyAxisAngle(AX, swing - bend);
-      this.aim(this.limbs[side + 'arm'], dU, dF);
-      this.bones[side + 'hand'].b.quaternion.copy(this.bones[side + 'hand'].rest);
-      this.curl(side, 0.24 + Rn * 0.5 + breathe);
+    for (const { side, sign, at, pitch, toe } of feet) {
+      const qF = this.reach(this.limbs[side + 'leg'], at, _pole.set(sign * 0.08, 0.15, 1)), foot = this.bones[side + 'foot'];
+      foot.b.quaternion.copy(qF.invert().multiply(this.tmp.setFromAxisAngle(AX, pitch)).multiply(foot.restW));
+      this.pose(side + 'toe0', [[AX, toe]]);
+    }
+    // Arms hang from the shoulders and swing against the leg on the same side; elbows bend for running.
+    const arm = (side, sign, ph) => {
+      const back = Math.cos(ph - 0.15), ahead = Math.max(0, -back); // back: 1 = arm behind, as the leg on this side lands ahead
+      const swing = W * (back * mix([0.3, 0.62]) + mix([0.02, 0.12])) - lean * 0.5 - A * 0.5; // + = backwards
+      const elbow = 0.2 + W * (mix([0.1, 1.3]) + ahead * mix([0.22, 0.2])) + A * 0.5;
+      const out = 0.15 + W * Rn * 0.06 + A * 0.25 + breathe * 0.5;
+      const dU = new THREE.Vector3(sign * out, -1, 0).applyAxisAngle(AX, swing).applyAxisAngle(AY, chest);
+      const dF = new THREE.Vector3(sign * lerp(0.05, -0.1 - ahead * 0.22, Rn * W), -1, 0).applyAxisAngle(AX, swing - elbow).applyAxisAngle(AY, chest);
+      this.aim(this.limbs[side + 'arm'], dU, dF, this.limbs[side + 'hand'], dF, _pole.set(-sign, 0, -0.35)); // palms face the body
+      this.curl(side, 0.32 + Rn * 0.42 + breathe);
     };
-    arm('l', L, ph); arm('r', -L, ph + Math.PI);
+    arm('l', L, this.phase); arm('r', -L, this.phase + Math.PI);
   }
 
   // Sit on the bike: hands on the grips, feet on the pedals, one foot down when stopped.
   ride(dt, bike) {
-    this.t += dt; this.walkW = this.runW = this.air = 0;
+    this.t += dt; this.walkW = this.runW = this.air = this.push = this.bank = this.dip = this.dipV = this.sink = this.lastSpeed = 0; this.wasAir = false; this.lastYaw = this.root.rotation.y;
     const L = this.leftSign, breathe = Math.sin(this.t * 1.9) * 0.012, down = bike.footDown;
     const hip = this.bones.pelvis.wp;
     const push = Math.sin(bike.crank) * bike.pedalling;
@@ -221,7 +244,7 @@ class Animator {
       const pole = new THREE.Vector3(sign * (0.12 + free * 0.15), 0.25, 1);
       const qF = this.reach(this.limbs[side + 'leg'], target, pole);
       const foot = this.bones[side + 'foot'];
-      foot.b.quaternion.copy(qF.invert().multiply(this.tmp.setFromAxisAngle(AX, tip)).multiply(foot.restW));
+      foot.b.quaternion.copy(qF.invert().multiply(this.tmp.setFromAxisAngle(AX, tip)).multiply(foot.restW)); this.pose(side + 'toe0', []); this.pose('neck', []);
       // hands: palm down over the grip, fingers wrapped round it
       bike.grip(sign, grip, along, palm);
       target.copy(grip).addScaledVector(along, -0.078).addScaledVector(palm, -0.032);
@@ -232,4 +255,40 @@ class Animator {
   dispose() { this.model.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
   standUp() { this.model.position.set(0, this.baseY, 0); }
 }
-const _foot = new THREE.Vector3(), _ball = new THREE.Vector3();
+const _foot = new THREE.Vector3(), _ball = new THREE.Vector3(), _pole = new THREE.Vector3();
+
+// ---------------------------------------------------------------- how a foot moves, as [walking, running]
+const TAU = Math.PI * 2;
+const GAIT = {
+  stride: [1.38, 3.2],   // metres covered by two steps
+  duty: 0.6, reach: 0.83, // part of the cycle a foot is on the ground, and the furthest the body moves over it in metres:
+                         // long strides shorten the contact, and under half the cycle both feet leave the ground
+  front: [0.29, 0.3],    // how far ahead of the hips the foot lands
+  strike: [-0.32, -0.06], // foot angle on landing (toes up is negative)
+  off: [1.0, 1.0],       // and on pushing off, heel up
+  rise: [0.5, 0.42],     // when in the ground phase the heel starts to come up
+  lift: [0.04, 0.25],   // extra height while the foot swings forward
+  kick: [0.05, 0.6],     // extra heel-up angle early in the swing
+};
+// Cubic from a to b with the given slopes.
+const hermite = (a, b, sa, sb, t) => { const u = t * t, v = u * t; return a * (2 * v - 3 * u + 1) + sa * (v - 2 * u + t) + b * (3 * u - 2 * v) + sb * (v - u); };
+
+// The foot on the ground, k = 0 landing .. 1 pushing off. It rolls over the heel, then over the ball of the foot,
+// and the point it rolls over stays put. y and z are the ankle's distance from where it is when standing.
+function planted(k, g, { up, toe, heel }) {
+  const land = clamp(1 - k / 0.16, 0, 1), rise = clamp((k - g.rise) / (1 - g.rise), 0, 1);
+  const pitch = g.strike * land * land + g.off * rise * rise, over = pitch < 0 ? heel : toe, s = Math.sin(pitch), c = Math.cos(pitch);
+  return { y: up * c + over * s - up, z: g.front - g.stride * g.duty * k + over + up * s - over * c, pitch };
+}
+// The foot at any point p of the cycle (0 = landing). Position, angle and their speeds all join up smoothly.
+function footAt(p, g, shape) {
+  p -= Math.floor(p);
+  if (p < g.duty) { const f = planted(p / g.duty, g, shape); f.down = true; f.toe = -Math.max(0, f.pitch); return f; }
+  const E = 1e-3, u = (p - g.duty) / (1 - g.duty), rate = (1 - g.duty) / g.duty / E;
+  const a = planted(1, g, shape), a0 = planted(1 - E, g, shape), b = planted(0, g, shape), b1 = planted(E, g, shape);
+  const join = (q, t, k) => hermite(a[q], b[q], (a[q] - a0[q]) * rate / k, (b1[q] - b[q]) * rate * 0.7, t), bump = u * u * (1 - u) ** 3 / 0.03456;
+  // the foot levels out early in the swing, and the toes relax as it leaves the ground
+  const pitch = join('pitch', 1 - (1 - u) ** 1.6, 1.6) + g.kick * bump, toe = -g.off * Math.max(0, 1 - u * 2.5) ** 2;
+  const clear = shape.up * Math.cos(pitch) + shape.toe * Math.sin(pitch) - shape.up + 0.085 * Math.sin(clamp(pitch + toe, 0, 1.5)) + 0.012 * bump; // ankle height that keeps the toes off the ground
+  return { y: Math.max(clear, join('y', u, 1) + g.lift * bump), z: join('z', u, 1), pitch, toe, down: false };
+}

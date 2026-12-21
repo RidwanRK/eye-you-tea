@@ -46,6 +46,23 @@ export function openingPoints(o, seg = 7) {
   return P;
 }
 
+// A course of bricks standing round the head of an arch, slightly proud of the wall.
+export function archRing(o, band = 0.23, z = 0.025) {
+  const all = openingPoints(o), P = all.length > 11 ? all.slice(1, -1) : all, n = P.length, pos = [], uv = []; // without the straight sides
+  const out = P.map((p, i) => { // a step outwards, square to the curve
+    const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], L = Math.hypot(b.x - a.x, b.y - a.y);
+    return new THREE.Vector2(p.x + ((b.y - a.y) / L) * band, p.y - ((b.x - a.x) / L) * band);
+  });
+  let s = 0;
+  for (let i = 0; i < n - 1; i++) {
+    const a = P[i], b = out[i], c = out[i + 1], d = P[i + 1], e = s + c.distanceTo(b);
+    pos.push(a.x, a.y, z, b.x, b.y, z, c.x, c.y, z, a.x, a.y, z, c.x, c.y, z, d.x, d.y, z); uv.push(s, 0, s, band, e, band, s, 0, e, band, e, 0);
+    pos.push(b.x, b.y, z, b.x, b.y, 0, c.x, c.y, 0, b.x, b.y, z, c.x, c.y, 0, c.x, c.y, z); uv.push(s, 0, s, z, e, z, s, 0, e, z, e, 0);
+    s = e;
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g;
+}
+
 // ---------------------------------------------------------------- metric UVs
 export function metricUV(g, s = 1) {
   const p = g.attributes.position, n = g.attributes.normal;
@@ -158,7 +175,8 @@ export class Batch {
       if (!g) continue;
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, materials[mat]);
-      m.castShadow = shadows && mat !== 'lines';
+      m.castShadow = shadows && !['lines', 'pane', 'tube', 'terrazzo'].includes(mat);
+      m.userData.noAO = mat === 'pane'; // clear glass
       m.receiveShadow = true;
       m.matrixAutoUpdate = false;
       group.add(m);

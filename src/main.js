@@ -11,6 +11,7 @@ import { createSky, createSun, hookMaterial } from './sky.js';
 import { Batch } from './kit.js';
 import { buildGround, buildWater } from './ground.js';
 import { buildBuildings } from './buildings.js';
+import { buildFans } from './cds.js';
 import { buildFeatures, buildLamps } from './features.js';
 import { buildVegetation } from './vegetation.js';
 import { Collision } from './collision.js';
@@ -19,6 +20,7 @@ import { Bike } from './bike.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
 import { Net, cleanName, room } from './net.js';
+import { copyState } from './sim.js';
 import { Others, SHIRTS } from './others.js';
 import { Ambience } from './audio.js';
 import { GrassField } from './grass.js';
@@ -28,9 +30,9 @@ const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
 const bar = $('bar').firstElementChild, loadTxt = $('loadtxt');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SHORT = { ab1: 'Acad 1', ab2: 'Acad 2', ab3: 'Acad 3', north_hall: 'North Hall', south_hall: 'South Hall', ub_hall: 'UB Hall', mosque: 'Mosque', cafeteria: 'Cafeteria', auditorium: 'Auditorium', admin: 'Admin', students_centre: 'Gym', female_hall: 'Female Hall', east_field: 'Field', gate5: 'Five Gates', main_gate: 'Main Gate', courts: 'Courts', tree_park: 'Tree Park' };
+const SHORT = { ab1: 'Acad 1', ab2: 'Acad 2', ab3: 'Acad 3', north_hall: 'North Hall', south_hall: 'South Hall', ub_hall: 'UB Hall', mosque: 'Mosque', cafeteria: 'Cafeteria', auditorium: 'Auditorium', admin: 'Admin', students_centre: 'Gym', cds: 'CDS', female_hall: 'Female Hall', east_field: 'Field', gate5: 'Five Gates', main_gate: 'Main Gate', courts: 'Courts', tree_park: 'Tree Park' };
 
-let grass = null;
+let grass = null, fans;
 let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, net, others;
 let presetName, preset, state = 'loading', flyT = 0, trans = null, hintTimer = 0;
 const audio = new Ambience();
@@ -87,7 +89,8 @@ async function boot() {
   buildFeatures(data, batch, col); progress(0.76); await nextFrame();
   scene.add(batch.build(M));
   scene.add(buildLamps(data, M, col));
-  vegGroup = buildVegetation(data, M, col, preset.veg); scene.add(vegGroup);
+  fans = buildFans(data, M, reduceMotion); scene.add(fans);
+  vegGroup = buildVegetation(data, M, col); scene.add(vegGroup);
   progress(0.84, 'Bringing in the student…'); await nextFrame();
   character = await loadCharacter('./models/student.gltf', M);
   scene.add(character.root);
@@ -96,13 +99,13 @@ async function boot() {
   others = new Others(scene, camera, col, character, bike, m => { csm.setupMaterial(m); m.needsUpdate = true; });
 
   buildSurfaceGrid();
-  setupQuality(true);
+  setupQuality();
   if (settings.shirt === null) { settings.shirt = Math.floor(Math.random() * SHIRTS.length); saveSettings(); }
   character.wear(others.shirt(settings.shirt));
   hud = new HUD(landmarks, camera, col);
   startNet();
-  player = new Player(camera, col, character, renderer.domElement, bike);
-  respawn();
+  player = new Player(camera, { col, spawn: data.spawn }, character, renderer.domElement, bike);
+  player.onEvent = bikeSays;
   character.onStep = speed => audio.step(surfaceAt(player.x, player.y), speed);
   wireUI();
   progress(1, 'Ready');
@@ -116,14 +119,13 @@ async function boot() {
 }
 
 // ---------------------------------------------------------------- quality
-function setupQuality(first) {
+function setupQuality() {
   if (csm) { csm.remove(); csm.dispose(); }
   csm = createSun(scene, camera, preset);
   for (const m of Object.values(M)) hookMaterial(csm, m);
   for (const r of [character.root, bike.group, others.group]) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { csm.setupMaterial(m); m.needsUpdate = true; } });
   if (water) { scene.remove(water); water.geometry.dispose(); water.material.dispose(); }
   water = buildWater(data, preset, M); water.userData.noAO = true; scene.add(water);
-  if (!first) { scene.remove(vegGroup); vegGroup = buildVegetation(data, M, new Collision(), preset.veg); scene.add(vegGroup); }
   if (grass) { scene.remove(grass.mesh); grass = null; }
   if (presetName === 'ultra') { grass = new GrassField((x, y) => surfaceAt(x, y) === 'grass' && onCampus(x, y) && !inWaterOrBuilding(x, y)); csm.setupMaterial(grass.mat); grass.mat.needsUpdate = true; scene.add(grass.mesh); }
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * preset.scale);
@@ -151,7 +153,7 @@ function setupQuality(first) {
 function applyPreset(name, why) {
   if (name === presetName) return;
   presetName = name; preset = PRESETS[name];
-  setupQuality(false);
+  setupQuality();
   if (preset.tex === '2k') loadTextures('2k'); else loadTextures('1k');
   if (why) toast(why);
 }
@@ -209,18 +211,7 @@ function audioEnv() {
 }
 
 // ---------------------------------------------------------------- screens and input
-function respawn() {
-  const s = data.spawn, dx = Math.cos(s.heading), dy = Math.sin(s.heading);
-  player.place(s.x, s.y, Math.atan2(dx, -dy));
-  parkBikeAtGate();
-}
-// the bike waits a few steps ahead of the main entrance, to the right of the path
-function parkBikeAtGate() {
-  const s = data.spawn, dx = Math.cos(s.heading), dy = Math.sin(s.heading);
-  bike.park(s.x + dx * 2.6 + dy * 1.3, s.y + dy * 2.6 - dx * 1.3, Math.atan2(dx, -dy) + 0.5);
-}
-function useBike() {
-  const r = player.toggleBike();
+function bikeSays(r) {
   if (r === 'on') toast('W pedal · S brake · A D steer · Shift faster · E get off', 5000);
   else if (r === 'fast') toast('Slow down to get off', 1800);
   else if (r === 'blocked') toast('No room to get off here', 1800);
@@ -288,7 +279,7 @@ function wireUI() {
   $('startForm').onsubmit = e => { e.preventDefault(); if (state === 'start') startGame(); };
   if (room !== 'main') { $('roomTxt').textContent = `Room: ${room}`; show('roomTxt'); }
   $('btnResume').onclick = resume;
-  $('btnRespawn').onclick = () => { respawn(); resume(); };
+  $('btnRespawn').onclick = () => { player.respawn(); resume(); };
   const open = id => () => { show(id); fillSettings(); const b = $(id).querySelector('button'); b && b.focus(); };
   for (const [b, id] of [['btnSettings', 'settings'], ['btnSettings2', 'settings'], ['btnControls', 'controls'], ['btnControls2', 'controls'], ['btnCredits', 'credits'], ['btnCredits2', 'credits']]) $(b).onclick = open(id);
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { closePanels(); (state === 'pause' ? $('btnResume') : $('btnStart')).focus(); });
@@ -305,7 +296,7 @@ function wireUI() {
   addEventListener('keydown', e => {
     if (e.code === 'Escape') { if (state === 'play' || state === 'enter') pause(); else if (state === 'pause' && !panelsOpen()) resume(); else closePanels(); }
     if (state !== 'play') return;
-    if (e.code === 'KeyE' && !e.repeat) useBike();
+    if (e.code === 'KeyE' && !e.repeat) player.use();
     if (e.code === 'KeyL') { settings.labels = !settings.labels; saveSettings(); hud.setLabels(settings.labels); toast(settings.labels ? 'Labels on' : 'Labels off', 1500); }
     if (e.code === 'KeyN') { settings.muted = !settings.muted; saveSettings(); audio.applyVolume(); toast(settings.muted ? 'Sound off' : 'Sound on', 1500); }
   });
@@ -337,18 +328,19 @@ function flyover(dt) {
 function frame() {
   renderer.info.reset();
   clock.update();
-  const dt = Math.min(clock.getDelta(), 0.05);
+  // movement follows the real clock even when frames are slow, so a weak computer is not a slow player
+  const real = Math.min(clock.getDelta(), 0.25), dt = Math.min(real, 0.05);
   if (state === 'start') flyover(dt);
   else if (state === 'enter') {
     player.updateCamera(dt);
     const to = camera.position.clone(), toQ = camera.quaternion.clone();
-    trans.t += dt / (reduceMotion ? 0.01 : 2.4);
+    trans.t += real / (reduceMotion ? 0.01 : 2.4);
     const k = clamp(trans.t, 0, 1), e = k * k * (3 - 2 * k);
     camera.position.lerpVectors(trans.from, to, e); camera.quaternion.slerpQuaternions(trans.fromQ, toQ, e);
     hud.update(player, dt);
     if (k >= 1) { state = 'play'; player.enabled = true; }
   } else if (state === 'play') {
-    player.update(dt);
+    player.update(real);
     hud.update(player, dt);
     bikePrompt();
     audio.update(dt, { ...audioEnv(), roll: player.riding ? player.speed : 0 });
@@ -357,6 +349,7 @@ function frame() {
   }
   others.update(dt, net.peers, onCampusNow());
   if (grass && player) grass.update(player.x, player.y);
+  fans.userData.turn(dt, camera.position.x, -camera.position.z);
   scene.userData.sky.position.copy(camera.position);
   csm.update();
   composer.render(dt);
@@ -364,11 +357,12 @@ function frame() {
 
 // small hook used for automated screenshots during development
 window.EYT = {
-  go(x, y, yaw, pitch = 0.3, dist = 5) { player.x = x; player.y = y; player.yaw = yaw; player.pitch = pitch; player.dist = dist; player.camDist = dist; player.heading = yaw + Math.PI; state = 'play'; player.enabled = true; show('start', false); show('hud'); player.update(0.016); },
+  warp(x, y, heading) { Object.assign(player.sim, { x, y, h: 0, vx: 0, vy: 0, vz: 0, heading: heading ?? player.sim.heading }); player.prev = copyState(player.sim); },
+  go(x, y, yaw, pitch = 0.3, dist = 5) { this.warp(x, y, yaw + Math.PI); player.yaw = yaw; player.pitch = pitch; player.dist = player.zoom = player.camDist = dist; state = 'play'; player.enabled = true; show('start', false); show('hud'); player.update(0.016); },
   view(px, py, ph, tx, ty, th) { state = 'shot'; show('start', false); show('hud', false); camera.position.set(px, ph, -py); camera.lookAt(tx, th, -ty); },
   quality: n => applyPreset(n), info: () => ({ preset: presetName, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
   walk(code, on = true) { on ? player.keys.add(code) : player.keys.delete(code); player.enabled = true; },
-  get player() { return player; }, get bike() { return bike; }, useBike, get character() { return character; }, get net() { return net; }, get others() { return others; }, get state() { return state; },
+  get player() { return player; }, get bike() { return bike; }, get character() { return character; }, get net() { return net; }, get others() { return others; }, get state() { return state; },
 };
 
 boot().catch(e => { console.error(e); message('Something went wrong while building the campus. Please reload the page.'); });
