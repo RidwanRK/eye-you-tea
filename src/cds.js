@@ -27,7 +27,7 @@ const LIME = 0xb4dc12, WHITE = 0xf2f2ee, BLUE = 0x26267c, ORANGE = 0xe8622a, MAR
 const EAST = Math.PI / 2, NORTH = Math.PI, WEST = -EAST; // turns for pictures, which face south otherwise
 
 // The plan is an L; its inner corner is where the front of the CDS meets the rest of the Students' Centre.
-function frame(poly) {
+export function frame(poly) {
   const n = poly.length, i = poly.findIndex((b, k) => { const a = poly[(k + n - 1) % n], c = poly[(k + 1) % n]; return (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) < 0; });
   const O = poly[(i + n - 2) % n], E = poly[(i + n - 1) % n], L = Math.hypot(E[0] - O[0], E[1] - O[1]), ux = (E[0] - O[0]) / L, uy = (E[1] - O[1]) / L;
   const at = (u, v) => [O[0] + ux * u - uy * v, O[1] + uy * u + ux * v];
@@ -283,6 +283,9 @@ function furniture(k) {
     pbx(ORANGE, 1.65, 0.42, 0.55, u, FL + 0.24, 10.58); pbx(ORANGE, 1.65, 1.15, 0.14, u, FL + 0.6, 10.9); for (const s of [-0.41, 0.41]) pbx(0xd4531f, 0.78, 0.08, 0.5, u + s, FL + 0.48, 10.56);
   }
   stop(0.85, 10.65, 3.95, 10.65, 0.33);
+  // packs of water and soft drinks stacked along the north wall
+  const pack = (u, y, hex, cap) => { for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) { const x = u - 0.2 + i * 0.08, v = N - 0.4 + j * 0.085; add('paintIn', tint(cylinder(0.036, 0.175, 6, true, 0.034), hex), x, FL + y, v); add('paintIn', tint(cylinder(0.034, 0.045, 6, true, 0.012), hex), x, FL + y + 0.175, v); add('paintIn', tint(cylinder(0.015, 0.025, 6, false), cap), x, FL + y + 0.22, v); } };
+  const WATER = 0xb9d3dd, COLA = 0x2a1512; [[8.35, 1], [8.87, 2], [9.39, 3], [9.91, 3], [10.43, 3], [10.95, 3]].forEach(([u, n], k) => { for (let i = 0; i < n; i++) k === 3 && i === 2 ? pack(u, i * 0.25, 0x2f8a3a, 0x1f6a2a) : k > 2 && i < 2 ? pack(u, i * 0.25, COLA, 0xb3202a) : pack(u, i * 0.25, WATER, 0x2450b0); }); stop(8.3, N - 0.28, 11, N - 0.28, 0.24);
   // potted palms by the west wall, a spiky plant inside the front door
   for (const [u, v, n, L, w, lift, seed] of [[1.5, 7.6, 11, 0.95, 0.5, 1.3, 1], [2.35, 7.45, 9, 0.75, 0.42, 1.15, 2], [10.95, 5.4, 15, 0.9, 0.22, 1.35, 3]]) {
     add('paintIn', tint(cylinder(0.17, 0.3, 16, false, 0.22), 0x6f3a2a), u, FL, v); add('dark', new THREE.CircleGeometry(0.2, 16).rotateX(-Math.PI / 2), u, FL + 0.305, v);

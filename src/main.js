@@ -24,6 +24,8 @@ import { HUD } from './hud.js';
 import { Net, cleanName, room } from './net.js';
 import { copyState } from './sim.js';
 import { Others, SHIRTS } from './others.js';
+import { Cats } from './cats.js';
+import { Fish } from './fish.js';
 import { Ambience } from './audio.js';
 import { GrassField } from './grass.js';
 import { distToPoly, distToSeg, pointInPoly, isTouchOnly, nextFrame, clamp } from './util.js';
@@ -34,7 +36,7 @@ const bar = $('bar').firstElementChild, loadTxt = $('loadtxt');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SHORT = { ab1: 'Acad 1', ab2: 'Acad 2', ab3: 'Acad 3', north_hall: 'North Hall', south_hall: 'South Hall', ub_hall: 'UB Hall', mosque: 'Mosque', cafeteria: 'Cafeteria', auditorium: 'Auditorium', admin: 'Admin', students_centre: 'Gym', cds: 'CDS', female_hall: 'Female Hall', east_field: 'Field', gate5: 'Five Gates', main_gate: 'Main Gate', courts: 'Courts', tree_park: 'Tree Park' };
 
-let grass = null, fans, rooms = [];
+let grass = null, fans, rooms = [], cats, fish;
 let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, net, others;
 let presetName, preset, state = 'loading', flyT = 0, trans = null, hintTimer = 0;
 const audio = new Ambience();
@@ -93,6 +95,7 @@ async function boot() {
   scene.add(buildLamps(data, M, col));
   fans = buildFans(data, M, reduceMotion); scene.add(fans);
   rooms = buildInteriors(data, col, M); for (const r of rooms) scene.add(r.group);
+  cats = new Cats(data, M, reduceMotion); fish = new Fish(data, M, reduceMotion); scene.add(cats.group, fish.group);
   vegGroup = buildVegetation(data, M, col); scene.add(vegGroup); scene.add(buildGarden(data, M, col));
   progress(0.84, 'Bringing in the student…'); await nextFrame();
   character = await loadCharacter('./models/student.gltf', M);
@@ -195,7 +198,7 @@ function buildSurfaceGrid() {
   for (const c of data.courts) poly(c.slab, '#f00');
   for (const a of data.aprons) poly(a, '#f00');
   g.strokeStyle = '#f00'; for (const p of data.paths) { g.lineWidth = p.w + 0.6; g.beginPath(); p.pts.forEach((q, i) => { const [a, b] = tr(q); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); }
-  for (const b of data.buildings) if (['arcade', 'cafeteria', 'mosque', 'academic', 'admin', 'auditorium', 'student', 'link', 'longshed', 'medical', 'laundry'].includes(b.kind)) poly(b.poly, '#f00');
+  for (const b of data.buildings) if (['arcade', 'cafeteria', 'mosque', 'academic', 'admin', 'auditorium', 'student', 'link', 'longshed', 'medical'].includes(b.kind)) poly(b.poly, '#f00');
   surf = g.getImageData(0, 0, 700, 560).data;
 }
 function surfaceAt(x, y) {
@@ -360,6 +363,7 @@ function frame() {
     r.group.visible = Math.hypot(camera.position.x - r.x, -camera.position.z - r.y) < r.reach && camera.position.y < 25;
     if (r.group.visible && r.spin && !reduceMotion) r.spin(dt);
   }
+  cats.update(dt, camera.position, player); fish.update(dt, camera.position, player, state === 'play');
   scene.userData.sky.position.copy(camera.position);
   csm.update();
   composer.render(dt);

@@ -51,6 +51,7 @@ export function openingPoints(o, seg = 7) {
   const cL = x + r, aApexL = Math.PI - aApexR;
   for (let i = 1; i <= seg; i++) { const a = aApexL + (i / seg) * (Math.PI - aApexL); P.push(new THREE.Vector2(cL + Math.cos(a) * r, ys + Math.sin(a) * r)); }
   P.push(new THREE.Vector2(x, y));
+  if (o.gap) { P[0].y = 0; P.push(new THREE.Vector2(o.gap, y), new THREE.Vector2(o.gap, 0)); } // the right part, from x = gap, runs on down to the ground: a way in
   void a0;
   return P;
 }
@@ -147,7 +148,7 @@ function fixSideUV(g) {
 
 // Solid stretches of a wall at ground level (for collisions): openings starting at the ground, or marked `walk`, are walk-through.
 export function groundSolids(len, openings) {
-  const gaps = openings.filter(o => (o.y <= 0.05 || o.walk) && o.type !== 'circle').map(o => [o.x + 0.05, o.x + o.w - 0.05]).sort((a, b) => a[0] - b[0]);
+  const gaps = openings.filter(o => (o.y <= 0.05 || o.walk || o.gap) && o.type !== 'circle').map(o => [(o.gap ?? o.x) + 0.05, o.x + o.w - 0.05]).sort((a, b) => a[0] - b[0]);
   const out = []; let x = 0;
   for (const [a, b] of gaps) { if (a > x + 0.01) out.push([x, a]); x = Math.max(x, b); }
   if (x < len - 0.01) out.push([x, len]);
@@ -163,7 +164,7 @@ export function edgeMatrix(ax, ay, bx, by, base = 0) {
 
 // ---------------------------------------------------------------- batching
 // Ground, paint, signs and small things that throw no shadow worth drawing.
-const FLAT = new Set(['lines', 'pane', 'tube', 'terrazzo', 'litter', 'chain', 'grass', 'field', 'ground', 'asphalt', 'pavers', 'path', 'earth', 'court', 'courtRed', 'courtSlab', 'plaza', 'board', 'boardLit', 'stain', 'blossom', 'courtDirt', 'oldSlab', 'pondFloor', 'soil',
+const FLAT = new Set(['lines', 'pane', 'tube', 'terrazzo', 'litter', 'chain', 'grass', 'field', 'ground', 'asphalt', 'pavers', 'path', 'earth', 'court', 'courtRed', 'courtSlab', 'plaza', 'board', 'boardIn', 'boardLit', 'stain', 'blossom', 'courtDirt', 'oldSlab', 'pondFloor', 'soil',
   'marigold', 'redflower', 'map', 'mural', 'lamp', 'led', 'glow', 'glass', 'glassDim', 'nuFacade', 'hallSign', 'mosqueSign', 'audSign', 'lakeSign', 'parkSign', 'middleSign', 'solarSign', 'busSign', 'sign', 'acad3Sign', 'acadFloor', 'acadTrim', 'acadDoor', 'flashing', 'soffit', 'ramp', 'apron', 'medSign', 'medPlate', 'laundrySign']);
 // Things there are only a few of: grouped over a wider area, so that they cost fewer draw calls.
 const WIDE = new Set(['board', 'boardLit', 'stain', 'blossom', 'courtDirt', 'courtSlab', 'plaza', 'greenDoor', 'redleaf', 'marigold', 'redflower', 'bin', 'mirror', 'redroof', 'steel', 'pole', 'chain', 'mesh', 'lattice', 'soil', 'cream', 'sheet', 'redsteel']);

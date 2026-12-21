@@ -7,11 +7,12 @@ import { Batch, box, cylinder, archRing, glassGeometry, edgeMatrix } from './kit
 import { frame, DOOR } from './plaza.js';
 import { ccw } from './util.js';
 import { paint, vehicle } from './vehicles.js';
+import { tableTennis, diningHall, auditoriumHall } from './rooms.js';
 
 const WHITE = 0xf2f1ec, BEIGE = 0xd9cba0, BLUE = 0x1f3f9c, OAK = 0xc08a45;
 
 // A room to furnish: boxes and pictures placed by (u, v), turned by ry; walls that stop you; fans.
-function room(poly, W, D, col) {
+export function room(poly, W, D, col) {
   const batch = new Batch(1000), f = frame(ccw(poly), W, D, { batch, col }), a = f.at(0, 0), b = f.at(W, 0), turn = Math.atan2(b[1] - a[1], b[0] - a[0]), fans = [];
   const M = (u, v, y = 0, ry = 0) => { const [x, n] = f.at(u, v); return new THREE.Matrix4().makeRotationY(turn + ry).setPosition(x, y, -n); };
   const k = {
@@ -28,7 +29,7 @@ function room(poly, W, D, col) {
   };
   return k;
 }
-function finish(k, M, u, v, reach) {
+export function finish(k, M, u, v, reach) {
   const group = k.batch.build(M, { shadows: false }), [x, y] = k.at(u, v); let spin = null;
   if (k.fans.length) {
     const parts = [cylinder(0.02, 0.5, 6).translate(0, 0.05, 0), cylinder(0.11, 0.12, 12, false).translate(0, -0.06, 0)];
@@ -42,7 +43,8 @@ function finish(k, M, u, v, reach) {
 
 export function buildInteriors(data, col, M) {
   const by = id => data.buildings.find(b => b.id === id).poly;
-  return [prayerHall(by('mos'), col, M), library(by('caf'), col, M), laboratory(by('b511464671'), col, M)];
+  return [prayerHall(by('mos'), col, M), library(by('caf'), col, M), laboratory(by('b511464671'), col, M),
+    tableTennis(col, M), diningHall(by('caf'), col, M), auditoriumHall(by('aud'), col, M)];
 }
 
 // ---------------------------------------------------------------- mosque
@@ -110,7 +112,8 @@ function library(poly, col, M) {
   for (const [u, y0, y1] of [[3.5, FL, MIDL], [6.5, F, MIDL]]) { const L = Math.hypot(N1 - N0, y1 - y0); batch.add('woodIn', box(0.08, 0.1, L).rotateX(Math.atan2(y1 - y0, N1 - N0)), k.M(u, (N0 + N1) / 2, (y0 + y1) / 2 + 0.95)); }
   slab('ceil', C, C + 0.2, 0.4, 9.6, S0 - 0.1, 39.3); for (const [u, v] of [[2.2, 29], [5, 29], [2, 35], [5, 38], [7.8, 34], [7.8, 29]]) bx('tube', u, v, C - 0.08, 0.14, 0.06, 1.2);
   art('libSign', 9.3, (L0 + L1) / 2, F + 2.75, 1.7, 0.4, -Math.PI / 2); // over the door, seen from the landing
-  // ---- reading room
+  // ---- reading room, above the dining hall
+  c.storey(3.5);
   level(F, 6.15, 33.8, 5.1, 23.5); level(F, 9.45, 38.8, 23.4, 39.2);
   for (const [mat, y] of [['terrazzo', F - 0.12], ['plank', C]]) { slab(mat, y, y + 0.12, 6.15, 33.85, 5.1, 23.5); slab(mat, y, y + 0.12, 9.45, 33.85, 23.5, 25.8); slab(mat, y, y + 0.12, 9.45, 38.8, 25.8, 39.2); }
   skin(6.25, 5.2, 33.75, 5.2, F, C); skin(33.75, 5.2, 33.75, 25.8, F, C); skin(33.75, 25.8, 38.15, 25.8, F, C); skin(38.15, 25.8, 38.15, 38.85, F, C); skin(9.55, 38.85, 38.15, 38.85, F, C); skin(6.25, 5.2, 6.25, 23.5, F, C); skin(6.25, 23.5, 9.5, 23.5, F, C);
@@ -148,7 +151,7 @@ function library(poly, col, M) {
   for (let u = 12.4; u < 37.3; u += 1.75) stack(u, 35.8, 4.6); for (let u = 10.2; u < 33; u += 1.9) stack(u, 6.85, 2.6);
   for (let u = 9; u < 33; u += 4) for (let v = 8.5; v < 25; v += 3.6) bx('tube', u, v, C - 0.05, 0.3, 0.05, 1.2); for (let u = 12; u < 38; u += 4) for (const v of [27.5, 31.2, 35]) bx('tube', u, v, C - 0.05, 0.3, 0.05, 1.2);
   for (const [u, v] of [[11, 10.5], [16.5, 12.5], [23.5, 12.5], [30.3, 9.8], [11, 17], [16.5, 19], [23.5, 19], [30.3, 20], [16.5, 26], [23.5, 26], [30.3, 26], [16, 31], [22, 32.4], [28, 32], [35, 31]]) k.fans.push(k.M(u, v, C - 0.55));
-  const wallTo = (a, b) => ({ poly: [at(...a), at(...b)], h: 12.3 });
+  c.storey(); const wallTo = (a, b) => ({ poly: [at(...a), at(...b)], h: 12.3 });
   c.addOccluders([wallTo([9.5, 23.4], [9.5, 39.2]), wallTo([6.2, 23.5], [9.5, 23.5]), wallTo([0.5, S0], [9.5, S0]), { poly: [at(6.35, S0), at(6.35, N0)], h: F }, { poly: k.ring(3.6, 6.4, N0, N1), h: 12.3 },
     ...[[6.2, 33.8, 5.1, 25.9], [9.6, 38.7, 23.4, 39.2], [0.5, 9.5, S0, 39.2]].map(r => ({ room: k.ring(...r), top: C - 0.15 }))]);
   return finish(k, M, W / 2, D / 2, 40);

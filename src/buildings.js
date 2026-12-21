@@ -6,7 +6,7 @@ import { wallGeometry, glassGeometry, archRing, groundSolids, edgeMatrix, box, c
 import { buildCDS } from './cds.js';
 import { PLAZA } from './plaza.js';
 import { academic3 } from './north.js';
-import { medical, laundry } from './medical.js';
+import { medical } from './medical.js';
 import { ccw, shapeFromRing, flatGeometry } from './util.js';
 import { paint } from './vehicles.js';
 
@@ -35,6 +35,11 @@ const LOGGIA = {
   student: { depth: 3.0, H: 4.9, rings: true, skip: 'w', s: { bay: 3.5, w: 2.7, h: 3.9, open: true, odd: 1 }, e: { bay: 3.5, w: 2.7, h: 3.9, open: true } },
 };
 
+// Inner walls of the walkways that furnished rooms stand behind (used by rooms.js), and the openings in them: [x, y, w, h].
+export const SHELL = {};
+export const TT_OPEN = [[5.6, 0.04, 2.0, 2.56], [7.6, 0, 1.35, 2.6], [8.95, 0.04, 0.95, 2.56], [12.7, 0.55, 2.5, 2.05], [16.5, 0.55, 2.5, 2.05]]; // table tennis room: glass, the door, glass, two windows
+export const AUD_DOOR = { w: 2.4, h: 2.5 }, AUD_GATE = { w: 2.0, h: 2.5 }; // auditorium: from its lobby into the hall, and the gate at the north end of the porch
+
 export function buildBuildings(data, batch, col) {
   const occluders = [], ctx = { batch, col };
   for (const b of data.buildings) {
@@ -44,7 +49,7 @@ export function buildBuildings(data, batch, col) {
     if (b.kind === 'carport') continue; // see yard.js
     if (PLAZA[b.kind]) { occluders.push(...PLAZA[b.kind](poly, ctx).map(o => ({ ...o, group: b.group }))); continue; }
     if (b.kind === 'longshed') { occluders.push(...academic3(poly, ctx).map(o => ({ ...o, group: b.group }))); continue; }
-    if (b.kind === 'medical' || b.kind === 'laundry') { occluders.push(...(b.kind === 'medical' ? medical : laundry)(poly, ctx).map(o => ({ ...o, group: b.group }))); continue; }
+    if (b.kind === 'medical') { occluders.push(...medical(poly, ctx).map(o => ({ ...o, group: b.group }))); continue; }
     if (b.kind === 'stub') stub(b, ctx);
     else if (b.kind === 'drum') drum(b, ctx);
     else if (b.kind === 'longshed') longShed(poly, b.height, ctx);
@@ -259,13 +264,15 @@ function loggia(poly, S, ctx) {
     }
     if (A.steps) entrance(ctx, e, x0, W, S.depth, top);
     // the building itself, behind the walkway
-    const q = edge(inner[e.i], inner[(e.i + 1) % n]), win = [];
-    if (A.steps) win.push({ x: x0 + 0.5, y: 0.8, w: 3.4, h: 3.0, type: 'rect' });
+    const q = edge(inner[e.i], inner[(e.i + 1) % n]), win = [], front = !tall && e.side === 's'; SHELL[tall ? `aud_${e.side}` : `stu_${e.side}`] = q;
+    if (A.steps) { q.lobby = { m: e.m.clone(), x: x0 + W + 0.15, depth: S.depth }; q.door = q.lobby.x + 1.7 - S.depth; win.push({ x: q.door - AUD_DOOR.w / 2, y: 0.75, w: AUD_DOOR.w, h: AUD_DOOR.h, type: 'rect', glass: false, walk: true }); }
+    else if (front) win.push({ x: 1.9, y: 0.1, w: 1.5, h: 2.5, type: 'rect', dim: true }, ...TT_OPEN.map(([x, y, w, h]) => ({ x, y, w, h, type: 'rect', glass: false })));
     else for (const x of spread(q.L, 4.2, 1.2)) {
       win.push({ x: x - 0.75, y: 0.1, w: 1.5, h: 2.5, type: 'rect', dim: true });
       if (tall) win.push({ x: x - 0.75, y: 3.4, w: 1.5, h: 1.7, type: 'rect' }, { x: x - 0.75, y: 6.8, w: 1.5, h: 2.4, type: 'rect' });
     }
-    wall(ctx, q, H, win, { t: 0.3, glassZ: -0.12 });
+    wall(front ? { batch, col: { addWall() {} } } : ctx, q, H, win, { t: 0.3, glassZ: -0.12 });
+    if (front) for (const [a, b] of [[0, TT_OPEN[1][0] - 0.12], [TT_OPEN[2][0] + 0.12, q.L]]) solid(ctx.col, q, a, b, 0.3); // only the door lets you through
   }
   const walkway = shapeFromRing(poly, [ccw(inner)]);
   batch.add('pavers', flatGeometry([walkway], 0.04)); batch.add('slab', flatGeometry([walkway], H - 0.3)); batch.add('roof', flatGeometry([shapeFromRing(poly)], H + 0.01));
@@ -278,7 +285,11 @@ function entrance({ batch, col }, e, x0, W, depth, top) {
   const z1 = -0.1 - (N - 1) * tread, H = N * rise;
   col.addFloor(...p(mid, 0), ...p(mid, z1), W / 2, 0, H); col.addFloor(...p(mid, z1), ...p(mid, -depth), W / 2, H);
   col.addWall(...p(x0, 0.1), ...p(x0 + W, 0.1), 0.1, 1); // no bicycles on the steps
-  for (const x of [x0, x0 + W]) { put(batch, 'brick', e.m, 0.3, top - 1.2, depth - 0.8, x, (top - 1.2) / 2, -(depth + 0.7) / 2); col.addWall(...p(x, -0.8), ...p(x, -depth), 0.15); }
+  put(batch, 'brick', e.m, 0.3, top - 1.2, depth - 0.8, x0, (top - 1.2) / 2, -(depth + 0.7) / 2); col.addWall(...p(x0, -0.8), ...p(x0, -depth), 0.15);
+  { // the north end holds the gate; rooms.js furnishes the lobby behind it
+    const L = depth - 0.75, a = (L - AUD_GATE.w) / 2, x = x0 + W; batch.add('brick', wallGeometry(L, top - 1.2, 0.3, [{ x: a, y: H, w: AUD_GATE.w, h: AUD_GATE.h, type: 'rect', glass: false }], { back: true }), shift(e.m, x + 0.15, 0, -0.75, Math.PI / 2));
+    col.addWall(...p(x, -0.8), ...p(x, -0.6 - a), 0.15); col.addWall(...p(x, -0.9 - a - AUD_GATE.w), ...p(x, -depth), 0.15);
+  }
   batch.add('mural', new THREE.PlaneGeometry(4.6, 4.6).translate(3.7, 2.75, 0.02), e.m);
   put(batch, 'brick', e.m, 4.4, 1.7, 1.1, 5.2, top - 2.4, 0.5); put(batch, 'brick', e.m, 10, 0.9, 0.9, x0 + W + 7.2, top - 1.7, 0.4);
   put(batch, 'metal', e.m, 1.5, 0.78, 0.03, x0 + W + 1.3, 2.1, 0.015); batch.add('audSign', new THREE.PlaneGeometry(1.44, 0.72).translate(x0 + W + 1.3, 2.1, 0.036), e.m);

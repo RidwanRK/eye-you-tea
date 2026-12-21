@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { drawArt, drawTiles } from './cds-art.js';
 import { foliageTexture } from './trees.js';
 import { drawBoards, stainTexture } from './details-art.js';
+import { furMaterial } from './cats.js';
+import { fishMaterials } from './fish.js';
 import {
   parkSign, middleSign, solarSign, busSign, acad3Sign, medSign, medPlate, laundrySign, foldGate, ribs, sheeting, sheetBumps, chainLink, litterTexture, solarCells, nuFacade, cityFacade, carpet, books, planks, magazines, libSign, allah,
   hallSign, mosqueSign, audSign, lakeSign, lattice, mapPicture, mural } from './signs.js';
@@ -163,7 +165,7 @@ export function buildMaterials(data) {
   M.courtSlab = macro(pbr('concrete', { color: new THREE.Color(0.6, 0.57, 0.52) }), { amp: 0.16, scale: 0.2 });
   // the plaza: older brick than the roads, blackened in patches
   M.plaza = macro(pbr('pavers', { color: new THREE.Color(0.58, 0.55, 0.47) }), { amp: 0.42, scale: 0.22 });
-  { const t = drawBoards(); M.board = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, color: 0xdcdcdc, roughness: 0.75 }); M.boardLit = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.55, alphaTest: 0.5, roughness: 0.6 }); }
+  { const t = drawBoards(); M.board = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, color: 0xdcdcdc, roughness: 0.75 }); M.boardIn = indoor(new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, roughness: 0.6 })); M.boardLit = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.55, alphaTest: 0.5, roughness: 0.6 }); }
   M.stain = new THREE.MeshStandardMaterial({ map: stainTexture(), transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.95 });
   M.blossom = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
   M.jackfruit = new THREE.MeshStandardMaterial({ color: 0x6f7a2a, roughness: 0.95 });
@@ -229,6 +231,8 @@ export function buildMaterials(data) {
   M.glow = new THREE.MeshStandardMaterial({ color: 0xdfeaf2, emissive: 0xdcebf7, emissiveIntensity: 0.75, roughness: 0.4 });
   M.led = new THREE.MeshStandardMaterial({ color: 0x0b3014, emissive: 0x28e05a, emissiveIntensity: 1.6 });
   M.screenIn = new THREE.MeshStandardMaterial({ color: 0x0f2c5c, emissive: 0x2468c8, emissiveIntensity: 0.7, roughness: 0.2 });
+  M.hallFloor = indoor(new THREE.MeshStandardMaterial({ map: M.terrazzo.map, color: 0xf0dfbc, roughness: 0.35 }));
+  M.fur = furMaterial(); { const f = fishMaterials(); M.fish = f.fish; M.leaper = f.leaper; M.ripple = f.ripple; }
   for (const k in M) M[k].name = k;
   return M;
 }

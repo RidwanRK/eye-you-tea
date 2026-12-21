@@ -81,7 +81,7 @@ export class Player {
     } else {
       B.x = s.bike.x; B.y = s.bike.y; B.heading = s.bike.heading; B.sync();
       if (this.riding) this.char.standUp();
-      root.position.set(this.x, this.h, -this.y); root.rotation.set(0, this.heading, 0); this.char.update(dt, this.speed, this.h > this.col.floor(this.x, this.y) + 0.05);
+      root.position.set(this.x, this.h, -this.y); root.rotation.set(0, this.heading, 0); this.char.update(dt, this.speed, this.h > this.col.floor(this.x, this.y, this.h) + 0.05);
     }
     this.riding = s.ride;
   }
@@ -97,7 +97,7 @@ export class Player {
     const d = Math.max(0.6, clear * want - (clear < 1 ? 0.35 : 0));
     this.camDist = d < this.camDist ? d : lerp(this.camDist, d, 1 - Math.exp(-dt * 4));
     const D = this.camDist;
-    this.camera.position.set(hx + dx * D, Math.max(0.35 + this.col.floor(hx + dx * D, hy - dz * D), hh + sp * D), -(hy) + dz * D);
+    this.camera.position.set(hx + dx * D, Math.max(0.35 + this.col.floor(hx + dx * D, hy - dz * D, this.h), hh + sp * D), -(hy) + dz * D);
     this.camera.lookAt(hx, hh - 0.1, -hy);
   }
 }

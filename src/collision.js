@@ -2,8 +2,11 @@
 // apart from a few raised floors and the steps up to them. Plus camera occlusion against walls with heights.
 import { clamp, pointInPoly } from './math.js';
 
+const STEP = 0.95;
 export class Collision {
-  constructor(cell = 8) { this.cell = cell; this.grid = new Map(); this.occ = []; this.stamp = 0; this.floors = []; this.flats = []; this.rooms = []; }
+  constructor(cell = 8) { this.cell = cell; this.grid = new Map(); this.occ = []; this.stamp = 0; this.floors = []; this.flats = []; this.rooms = []; this.lo = -Infinity; this.hi = Infinity; }
+  // What is added next only stops people whose feet are between these heights (rooms above one another); no arguments: everybody.
+  storey(lo = -Infinity, hi = Infinity) { this.lo = lo; this.hi = hi; }
   _cells(minx, miny, maxx, maxy, fn) {
     const c = this.cell;
     for (let i = Math.floor(minx / c); i <= Math.floor(maxx / c); i++)
@@ -14,24 +17,25 @@ export class Collision {
   }
   // bike: stops bicycles only (put across the foot of steps)
   addWall(ax, ay, bx, by, r, bike = 0) {
-    const it = { w: 1, ax, ay, bx, by, r, bike, s: 0 };
+    const it = { w: 1, ax, ay, bx, by, r, bike, lo: this.lo, hi: this.hi, s: 0 };
     this._put(it, Math.min(ax, bx) - r, Math.min(ay, by) - r, Math.max(ax, bx) + r, Math.max(ay, by) + r);
   }
   // Raised ground: a strip from a to b, `half` metres to each side, rising from h0 to h1 (equal for a level floor).
   addFloor(ax, ay, bx, by, half, h0, h1 = h0) { this.floors.push([ax, ay, bx, by, half, h0, h1].map(v => Math.round(v * 1e4) / 1e4)); }
   // Level floor with exactly this outline (upper storeys, where a gap at a wall would let you fall through).
   addFlat(ring, h) { const xs = ring.map(p => p[0]), ys = ring.map(p => p[1]); this.flats.push({ ring, h, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }); }
-  // height of the ground under a point
-  floor(x, y) {
-    let h = 0;
-    for (const f of this.flats) if (f.h > h && x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1 && pointInPoly(x, y, f.ring)) h = f.h;
+  // height of the ground under a point, for someone whose feet are at height `at`: floors more than a big step above
+  // them are a ceiling, not ground (the library lies over the cafeteria)
+  floor(x, y, at = Infinity) {
+    let h = 0; const most = at + STEP;
+    for (const f of this.flats) if (f.h > h && f.h <= most && x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1 && pointInPoly(x, y, f.ring)) h = f.h;
     for (const [ax, ay, bx, by, half, h0, h1] of this.floors) {
       const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = ((x - ax) * dx + (y - ay) * dy) / L;
-      if (t >= 0 && t <= 1 && Math.abs((x - ax) * dy - (y - ay) * dx) <= half * Math.sqrt(L)) h = Math.max(h, h0 + (h1 - h0) * t);
+      if (t >= 0 && t <= 1 && Math.abs((x - ax) * dy - (y - ay) * dx) <= half * Math.sqrt(L)) { const g = h0 + (h1 - h0) * t; if (g > h && g <= most) h = g; }
     }
     return h;
   }
-  addCircle(x, y, r) { const it = { w: 0, x, y, r, s: 0 }; this._put(it, x - r, y - r, x + r, y + r); }
+  addCircle(x, y, r) { const it = { w: 0, x, y, r, lo: this.lo, hi: this.hi, s: 0 }; this._put(it, x - r, y - r, x + r, y + r); }
   // What the camera cannot see through: { poly, h, from } (two points make a single wall; `from` = open below that
   // height), or { room, top } for a ceiling the camera has to stay under.
   addOccluders(list) {
@@ -47,11 +51,11 @@ export class Collision {
     this._cells(x - r, y - r, x + r, y + r, k => { const a = this.grid.get(k); if (a) for (const it of a) if (it.s !== st) { it.s = st; fn(it); } });
   }
   // Push a circle of radius rad out of everything it overlaps.
-  resolve(x, y, rad, bike = false) {
+  resolve(x, y, rad, bike = false, h = 0) {
     for (let iter = 0; iter < 4; iter++) {
       let moved = false;
       this.near(x, y, rad + 2, it => {
-        if (it.bike && !bike) return;
+        if ((it.bike && !bike) || h < it.lo || h > it.hi) return;
         let cx, cy;
         if (it.w) {
           const dx = it.bx - it.ax, dy = it.by - it.ay, L = dx * dx + dy * dy || 1;
@@ -68,8 +72,8 @@ export class Collision {
     }
     return [x, y];
   }
-  blocked(x, y, rad) { let hit = false; this.near(x, y, rad + 2, it => {
-    if (it.bike) return;
+  blocked(x, y, rad, h = 0) { let hit = false; this.near(x, y, rad + 2, it => {
+    if (it.bike || h < it.lo || h > it.hi) return;
     const cx = it.w ? null : it.x;
     if (it.w) { const dx = it.bx - it.ax, dy = it.by - it.ay, L = dx * dx + dy * dy || 1, t = clamp(((x - it.ax) * dx + (y - it.ay) * dy) / L, 0, 1);
       if (Math.hypot(x - (it.ax + dx * t), y - (it.ay + dy * t)) < rad + it.r) hit = true; }

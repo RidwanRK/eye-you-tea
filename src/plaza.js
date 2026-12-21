@@ -25,6 +25,17 @@ const move = (m, x, y, z, r = 0) => m.clone().multiply(new THREE.Matrix4().makeR
 // ---------------------------------------------------------------- cafeteria and library
 // The library door: in the stair tower's west wall, reached through the foot of the bridge arch (v along the cafeteria).
 export const DOOR = { v0: 29.2, v1: 30.9, h: 2.45 };
+// The dining hall's outer walls, and their tall windows in two tiers; towards the plaza two of them are doors that stand open.
+export const ST = { v0: 22.65, v1: 25.15 }; // the steps from the road, along the east wall
+export const cafeteriaWalls = f => ({ s: f.side(6, 5, 34, 5), e: f.side(34, 5, 34, 25.6), w: f.side(6, 23.2, 6, 5) });
+// The east wall has a wide gate as well, reached from the road by the steps beside the pond.
+export const GATE = { v0: 16.35, v1: 18.45 };
+export function cafeteriaOpenings(L, wall) {
+  const o = [], FL = 0.9, plaza = wall === 'w'; let i = 0;
+  for (let x = 2.2; x < L - 1.6; x += 4.1, i++) { const open = plaza && (i === 1 || i === 2); o.push({ x: x - 0.8, y: open ? FL : FL + 0.05, w: 1.6, h: open ? 2.55 : 2.5, type: 'rect', dim: true, open, walk: open, glass: !open }, { x: x - 0.8, y: FL + 2.8, w: 1.6, h: 1.3, type: 'rect' }); }
+  if (wall === 'e') { const x = GATE.v0 - 5, w = GATE.v1 - GATE.v0; o.push({ x, y: FL, w, h: 2.55, type: 'rect', dim: true, open: true, walk: true, glass: false }, { x, y: FL + 2.8, w, h: 1.3, type: 'rect' }); }
+  return o;
+}
 // Tall pointed arches towards the plaza and the water, the library's balcony and glass in their upper half, a raised
 // walkway behind them with steps on the plaza side, an open terrace cut out of the corner over the pond, and a
 // taller block at the north-west corner.
@@ -33,13 +44,13 @@ function cafeteria(poly, ctx) {
   const f = frame(poly, W, D, ctx), { at, side, flat, slab, level, stop, ring } = f;
 
   // one stretch of arches; x0..x1 along wall e, `open` = you can walk in from the plaza
-  const arches = (e, x0, x1, n, w, open, extra = []) => {
+  const arches = (e, x0, x1, n, w, open, extra = [], gap = 0) => { // gap: the last arch is open to the ground from there on
     const p = (x1 - x0) / n, ops = [...extra];
     for (let i = 0; i < n; i++) {
       const x = x0 + (i + 0.5) * p, y = open ? 0 : FL + 1;
-      ops.push({ x: x - w / 2, y, w, h: 9.4 - y, type: 'pointed', k: 0.95, glass: false });
-      if (!open) ops.push({ x: x - w / 2 + 0.15, y: FL + 0.12, w: w - 0.3, h: 0.55, type: 'segment', rise: 0.5, glass: false });
-      put(batch, 'brick', e.m, w + 0.3, 1.35, 0.4, x, F1 + 0.65, -0.55);                 // balcony front
+      const way = i === n - 1 ? gap : 0; ops.push({ x: x - w / 2, y, w, h: 9.4 - y, type: 'pointed', k: 0.95, glass: false, gap: way || undefined });
+      if (!open) ops.push({ x: x - w / 2 + 0.15, y: FL + 0.12, w: way ? way - x + w / 2 - 0.5 : w - 0.3, h: 0.55, type: 'segment', rise: way ? 0.4 : 0.5, glass: false });
+      put(batch, 'brick', e.m, w + 0.3, 1.6, 0.4, x, F1 + 0.525, -0.55);                 // balcony front, down over the edge of the floor
       const bow = new THREE.Shape(); bow.absarc(0, -w, Math.hypot(w, w / 2 + 0.2), Math.PI / 2 - 0.5, Math.PI / 2 + 0.5); bow.absarc(0, -w - 0.3, Math.hypot(w, w / 2 + 0.2), Math.PI / 2 + 0.5, Math.PI / 2 - 0.5, true);
       batch.add('brick', new THREE.ExtrudeGeometry(bow, { depth: 0.3, bevelEnabled: false }), move(e.m, x, 7.35, -0.75)); // thin curved beam above it
       put(batch, 'glass', e.m, w + 0.3, 3.0, 0.05, x, 8.3, -0.95);
@@ -53,7 +64,7 @@ function cafeteria(poly, ctx) {
   // over the terrace two big quarter arches meet at the inner corner and swing down to the outer ones
   for (const [e, x, w, flip] of [[side(32.5, 0, 32.5, 5.5), 0.5, 4.5, false], [side(32.5, 5.5, 39, 5.5), 0.5, 5.4, true]]) { wall(ctx, e, top, [{ x, y: 0, w, h: 5.3, type: 'quarter', flip, glass: false }], { t: 0.5, back: true }); coping(batch, e, top, 0.5); }
   for (const e of [side(32.5, 0, 39, 0), side(39, 0, 39, 5.5)]) { wall(ctx, e, FL + 1, [{ x: 0.7, y: FL + 0.12, w: e.L - 1.4, h: 0.55, type: 'segment', rise: 0.5, glass: false }], { t: 0.4, back: true }); coping(batch, e, FL + 1, 0.4); } // terrace parapet
-  arches(side(39, 5.5, 39, D), 0.4, 20, 4, 4.2, false);
+  arches(side(39, 5.5, 39, D), 0.4, 20, 4, 4.2, false, [], ST.v0 - 5.5);
   { // north: a long strip of fins under the roof, two small boxes, a tall narrow window in the corner block
     const e = side(39, D, 9.5, D); wall(ctx, e, top, [{ x: 1.4, y: 7.7, w: 20, h: 1.7, type: 'rect', dim: true }], { t: 0.6, glassZ: -0.35 }); coping(batch, e, top, 0.6);
     for (let x = 1.4; x < 21.5; x += 0.72) put(batch, 'brick', e.m, 0.2, 1.7, 0.7, x, 8.55, 0.02);
@@ -66,22 +77,28 @@ function cafeteria(poly, ctx) {
   { const e = side(0, 28, 9.5, 28); put(batch, 'brick', e.m, 7.4, 2.0, 1.3, 5.6, 13.4, 0.6); }
 
   // ---- behind the arches
-  const doors = L => { const o = []; for (let x = 2.2; x < L - 1.6; x += 4.1) o.push({ x: x - 0.8, y: FL + 0.05, w: 1.6, h: 2.5, type: 'rect', dim: true }, { x: x - 0.8, y: FL + 2.8, w: 1.6, h: 1.0, type: 'rect' }); return o; };
-  for (const e of [side(6, 5, 34, 5), side(34, 5, 34, 25.6), side(6, 23.2, 6, 5)]) wall(ctx, e, H, doors(e.L), { t: 0.3, glassZ: -0.12 });
+  for (const [k, e] of Object.entries(cafeteriaWalls(f))) wall(ctx, e, H, cafeteriaOpenings(e.L, k), { t: 0.3, glassZ: -0.12 });
   for (const e of [side(34, 25.6, 39, 25.6), side(0, 23.2, 6, 23.2)]) wall(ctx, e, H, [], { t: 0.3 });
   const walkways = [[3.9, 32.5, 0.6, 5], [32.4, 38.7, 0.3, 5.6], [34, 38.4, 5.4, 25.6], [3.9, 6, 4.9, 23.2]];
   for (const r of walkways) { slab('pavers', 0, FL, ...r); level(FL, ...r); }
   level(FL, 32, 38.9, 0.1, 5.7); level(FL, 33.9, 38.9, 5, 25.7); // reach under the walls, so doorways have no gap
   for (let i = 0; i < 4; i++) slab('band', FL * i / 5, FL * (i + 1) / 5, 2.1 + i * 0.36, 3.95, 0.6, 23.2); // five steps up from the plaza
   { const [a, b] = [at(2.1, 11.9), at(3.9, 11.9)]; col.addFloor(...a, ...b, 11.3, 0, FL); }
-  flat('pavers', 0.04, 0.6, 2.2, 0.6, 23.2);
+  flat('pavers', 0.04, -0.6, 2.2, 0.6, 23.2);
+  { // steps up from the road through the last arch, between low brick cheeks
+    const { v0, v1 } = ST, n = 4, run = 0.34, u1 = 39 + n * run, mid = (v0 + v1) / 2, half = (v1 - v0) / 2; slab('pavers', 0, FL, 38.2, 39.02, v0, v1); level(FL, 38.2, 39.02, v0 - 0.1, v1 + 0.1);
+    for (let i = 0; i < n; i++) slab('band', 0, FL * (n - i) / (n + 1), 39 + i * run, 39 + (i + 1) * run, v0, v1);
+    { const [a, b] = [at(u1 + 0.05, mid), at(39, mid)]; col.addFloor(...a, ...b, half, 0, FL); } stop(u1 + 0.1, v0, u1 + 0.1, v1, 0.1, 1);
+    for (const [a, b] of [[v0 - 0.3, v0], [v1, v1 + 0.3]]) { slab('brick', 0, FL * 0.72, 39, u1 + 0.06, a, b); slab('band', FL * 0.72, FL * 0.72 + 0.08, 38.98, u1 + 0.1, a - 0.03, b + 0.03); stop(39.1, (a + b) / 2, u1, (a + b) / 2, 0.16); }
+  }
   stop(2.4, 0.55, 5.8, 0.55); stop(2.0, 0.6, 2.0, 23.2, 0.1, 1); // the platform seen through the half arch; no bicycles on the steps
   for (const r of [[0.7, 32.4, 0.7, 5], [33.9, 38.4, 5.6, 25.6], [0.7, 6, 5, 23.2]]) { slab('slab', F1 - 0.2, F1, ...r); flat('slab', H - 0.3, ...r); }
   const roofLine = [at(0, 0), at(32.5, 0), at(32.5, 5.5), at(39, 5.5), at(39, D), at(0, D)];
   batch.add('roof', flatGeometry([shapeFromRing(roofLine)], H)); flat('roof', 14.8, 0, 9.5, 28, D);
 
   return [
-    { poly: [at(6, 5), at(34, 5), at(34, 25.6), at(39, 25.6), at(39, D), at(0, D), at(0, 23.2), at(6, 23.2)], h: top }, { poly: roofLine, h: top, from: F1 }, { poly: [at(5.7, 0), at(10.6, 0)], h: F1 }, { poly: ring(0, 9.5, 28, D), h: TOWER, from: 11 },
+    // the dining hall's walls (its doors are left open) and what lies north of it
+    ...[[[6, 5], [34, 5]], [[34, 5], [34, GATE.v0]], [[34, GATE.v1], [34, 25.6]], [[34, 25.6], [39, 25.6]], [[39, 25.6], [39, D]], [[39, D], [0, D]], [[0, D], [0, 23.2]], [[0, 23.2], [6, 23.2]], [[6, 23.2], [6, 17.75]], [[6, 16.1], [6, 13.7]], [[6, 12.1], [6, 5]]].map(([a, b]) => ({ poly: [at(...a), at(...b)], h: top })), { poly: roofLine, h: top, from: F1 }, { poly: [at(5.7, 0), at(10.6, 0)], h: F1 }, { poly: ring(0, 9.5, 28, D), h: TOWER, from: 11 },
     { room: ring(0, 32.5, 0, 5), top: F1 - 0.25 }, { room: ring(34, 39, 5.5, 25.6), top: F1 - 0.25 }, { room: ring(0, 6, 5, 23.2), top: F1 - 0.25 },
   ];
 }

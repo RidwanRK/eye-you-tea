@@ -64,7 +64,7 @@ function useBike(s, col) {
 const EASE = k => 1 - Math.exp(-TICK * k);
 const E_GROUND = EASE(10), E_RUN = EASE(5.5), E_AIR = EASE(2.5), E_SPEED = EASE(12), E_TURN = EASE(10);
 
-const onGround = (s, col) => s.h <= col.floor(s.x, s.y) + 1e-4;
+const onGround = (s, col) => s.h <= col.floor(s.x, s.y, s.h) + 1e-4;
 
 function walk(s, f, r, yaw, running, jump, col) {
   // camera forward on the map (map y = north = -z)
@@ -74,11 +74,11 @@ function walk(s, f, r, yaw, running, jump, col) {
   if (ml > 0) { mx /= ml; my /= ml; }
   const grounded = onGround(s, col), e = !grounded ? E_AIR : target === RUN ? E_RUN : E_GROUND; // a run builds up, a stop is quick
   s.vx = lerp(s.vx, mx * target, e); s.vy = lerp(s.vy, my * target, e);
-  const [nx, ny] = col.resolve(...keepOut(s.bike, s.x + s.vx * TICK, s.y + s.vy * TICK), RAD);
+  const [nx, ny] = col.resolve(...keepOut(s.bike, s.x + s.vx * TICK, s.y + s.vy * TICK), RAD, false, s.h);
   s.speed = lerp(s.speed, Math.hypot(nx - s.x, ny - s.y) / TICK, E_SPEED);
   s.x = nx; s.y = ny;
   if (ml > 0) s.heading += angleTo(s.heading, Math.atan2(mx, -my)) * E_TURN;
-  const floor = col.floor(nx, ny);
+  const floor = col.floor(nx, ny, s.h);
   if (grounded && !jump) { s.h = floor; s.vz = 0; return; } // feet stay on the ground up and down steps
   if (grounded) s.vz = JUMP_V;
   s.vz -= GRAV * TICK; s.h = Math.max(floor, s.h + s.vz * TICK);

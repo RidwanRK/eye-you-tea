@@ -46,7 +46,7 @@ export class Others {
     const k = gap > 12 ? 1 : ease(9);
     o.x += (tx - o.x) * k; o.y += (ty - o.y) * k;
     // height above the ground is what gets smoothed, so nobody floats on their way down steps
-    const up = s.h - this.col.floor(s.x, s.y); o.up += ((up < 0.06 ? 0 : up) - o.up) * ease(14); o.h = this.col.floor(o.x, o.y) + o.up;
+    const up = s.h - this.col.floor(s.x, s.y, s.h); o.up += ((up < 0.06 ? 0 : up) - o.up) * ease(14); o.h = this.col.floor(o.x, o.y, s.h) + o.up;
     o.a += Math.atan2(Math.sin(s.a - o.a), Math.cos(s.a - o.a)) * ease(10); o.v += (s.v - o.v) * ease(8);
     const root = o.c.root;
     if (s.ride) {

@@ -112,7 +112,7 @@ function mosqueBits(poly, minaret, { batch, col }) {
 }
 function waterline(poly, ctx) { // white salts along the foot of the walls that stand in the pond
   const f = frame(poly, 39, 39.5, ctx);
-  for (const [e, x0, x1, z] of [[f.side(0, 0, 32.5, 0), 6.5, 32.5, 0.03], [f.side(32.5, 0, 39, 0), 0, 6.5, 0.03], [f.side(39, 0, 39, 5.5), 0, 5.5, 0.03], [f.side(39, 5.5, 39, 39.5), 0, 20, 0.03]]) stain(ctx.batch, e.m, x0, Math.min(x1, e.L), 0.0, 0.95, z, 5);
+  for (const [e, x0, x1, z] of [[f.side(0, 0, 32.5, 0), 6.5, 32.5, 0.03], [f.side(32.5, 0, 39, 0), 0, 6.5, 0.03], [f.side(39, 0, 39, 5.5), 0, 5.5, 0.03], [f.side(39, 5.5, 39, 39.5), 0, 16.8, 0.03]]) stain(ctx.batch, e.m, x0, Math.min(x1, e.L), 0.0, 0.95, z, 5);
 }
 export function stain(batch, m, x0, x1, y0, y1, z, tile) { const g = new THREE.PlaneGeometry(x1 - x0, y1 - y0).toNonIndexed(), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (x1 - x0) / tile + x0 / tile); batch.add('stain', g.translate((x0 + x1) / 2, (y0 + y1) / 2, z), m); }
 function gatePlates(g, { batch, col }) { // on the first slab, either side of the arch
