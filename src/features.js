@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { wallGeometry, glassGeometry, openingPoints, metricUV, edgeMatrix, box, cylinder } from './kit.js';
 import { ccw, flatGeometry, shapeFromRing, pointInPoly } from './util.js';
+import { buildWalks, spikes, latticeArches } from './walks.js';
+import { buildYard } from './yard.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function buildFeatures(data, batch, col) {
@@ -26,7 +28,11 @@ export function buildFeatures(data, batch, col) {
   for (const [x, y] of data.flags) { const m = toM(x, y); batch.add('lines', cylinder(0.05, 8.5, 8), m); put(batch, 'flag', m, 1.5, 0.9, 0.02, 0.78, 7.9, 0); col.addCircle(x, y, 0.15); }
   for (const line of data.kerbs) polyline(line, (m, L) => put(batch, 'band', m, L + 0.1, 0.13, 0.22, L / 2, 0.065, 0));
   for (const line of data.hedges) polyline(line, (m, L, a, b) => { put(batch, 'hedge', m, L, 0.75, 0.9, L / 2, 0.375, 0); col.addWall(...a, ...b, 0.4); });
+  // short white posts along the footpath in front of the gym
+  for (const line of data.posts) polyline(line, (m, L, a, b) => { const n = Math.round(L / 2.6); for (let i = 0; i <= n; i++) { const t = i / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; put(batch, 'cream', m, 0.14, 0.9, 0.14, t * L, 0.45, 0); col.addCircle(x, y, 0.1); } });
   footbridge(data.footbridge, batch);
+  buildWalks(data, batch, col);
+  buildYard(data, batch, col);
 }
 
 const toM = (x, y, rot = 0) => new THREE.Matrix4().makeRotationY(rot).setPosition(x, 0, -y);
@@ -178,6 +184,7 @@ function screen(m, L, a, b, batch, col) {
   const H = 4.1, t = 0.45, n = Math.max(1, Math.round(L / 5.6)), p = L / n, w = p - 0.85, ops = [];
   for (let i = 0; i < n; i++) { const x = (i + 0.5) * p - w / 2; ops.push({ x, y: 1.35, w, h: 2.2, type: 'segment', rise: 0.8, glass: false }, { x: x + 0.1, y: 0.3, w: w - 0.2, h: 0.55, type: 'segment', rise: 0.55, glass: false }); }
   batch.add('brick', wallGeometry(L, H, t, ops, { back: true }).translate(0, 0, t / 2), m); put(batch, 'band', m, L, 0.1, t + 0.08, L / 2, H + 0.04, 0);
+  latticeArches(batch, m, ops.filter((_, i) => i % 2), t / 2); spikes(batch, m, L, 1.35);
   col.addWall(...a, ...b, 0.3);
 }
 // Roadside pond wall: waist-high brick piers with a shallow arch between each pair.
@@ -186,6 +193,7 @@ function parapet(m, L, a, b, batch, col) {
   for (let i = 0; i < n; i++) ops.push({ x: (i + 0.5) * p - w / 2, y: 0.06, w, h: 0.68, type: 'segment', rise: 0.66, glass: false });
   batch.add('brick', wallGeometry(L, H, t, ops, { back: true }).translate(0, 0, t / 2), m); put(batch, 'band', m, L + 0.1, 0.1, t + 0.06, L / 2, H + 0.04, 0);
   for (let i = 0; i <= n; i++) put(batch, 'brick', m, 0.62, H + 0.02, t + 0.16, i * p, (H + 0.02) / 2, 0);
+  latticeArches(batch, m, ops, t / 2); spikes(batch, m, L, H + 0.08);
   col.addWall(...a, ...b, 0.3);
 }
 // Sloping brick bank from the foot of a pond wall down into the water.
@@ -218,28 +226,56 @@ function plazaGrid(poly, batch) {
   if (parts.length) batch.add('lines', mergeGeometries(parts));
 }
 
+// The two courts by the highway wall, after photographs and satellite images: green paint straight on an old
+// concrete slab (tennis, north) and on bare ground (basketball, south, with three filled red circles).
 function courts(list, batch, col) {
   for (const c of list) {
-    batch.add('courtDirt', flatGeometry([shapeFromRing(ccw(c.slab))], 0.03));
-    const m = toM(c.c[0], c.c[1], c.rot), w = c.w, l = c.l, y = 0.055, W = 0.03;
+    const basket = c.kind === 'basket', slab = ccw(c.slab), m = toM(c.c[0], c.c[1], c.rot), w = c.w, l = c.l, W = 0.03, y = 0.056;
+    batch.add(basket ? 'courtEarth' : 'oldSlab', flatGeometry([shapeFromRing(slab)], 0.03));
     const flat = (mat, x0, z0, x1, z1, h) => batch.add(mat, new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, h, (z0 + z1) / 2), m);
-    flat('court', -w / 2 - 1, -l / 2 - 1.2, w / 2 + 1, l / 2 + 1.2, 0.042);
+    const ring = (mat, r0, r1, z, h, from = 0, len = Math.PI * 2) => batch.add(mat, new THREE.RingGeometry(r0, r1, 40, 1, from, len).rotateX(-Math.PI / 2).translate(0, h, z), m);
     const hl = (x0, x1, z) => flat('lines', x0, z - W, x1, z + W, y), vl = (x, z0, z1) => flat('lines', x - W, z0, x + W, z1, y);
+    flat('court', -w / 2 - 0.08, -l / 2 - 0.08, w / 2 + 0.08, l / 2 + 0.08, 0.042);
     for (const s of [-1, 1]) { hl(-w / 2, w / 2, s * l / 2); vl(s * w / 2, -l / 2, l / 2); }
-    if (c.kind === 'tennis') {
-      for (const s of [-1, 1]) { vl(s * 4.115, -l / 2, l / 2); hl(-4.115, 4.115, s * 6.4); put(batch, 'metal', m, 0.09, 1.1, 0.09, s * 6.3, 0.55, 0); }
-      vl(0, -6.4, 6.4); put(batch, 'dark', m, 12.6, 0.85, 0.02, 0, 0.5, 0); put(batch, 'lines', m, 12.6, 0.08, 0.04, 0, 0.95, 0);
-      wallLocal(col, m, -6.3, 0, 6.3, 0, 0.1); continue;
-    }
-    hl(-w / 2, w / 2, 0);
-    for (const z of [0, -l / 2 + 5.8, l / 2 - 5.8]) batch.add('lines', new THREE.RingGeometry(1.8 - W, 1.8 + W, 32).rotateX(-Math.PI / 2).translate(0, y, z), m);
-    for (const s of [-1, 1]) {
-      const e = s * l / 2;
-      for (const x of [-2.45, 2.45]) vl(x, s > 0 ? e - 5.8 : e, s > 0 ? e : e + 5.8);
-      hl(-2.45, 2.45, e - s * 5.8);
-      put(batch, 'metal', m, 0.16, 3.6, 0.16, 0, 1.8, e + s * 0.7); put(batch, 'metal', m, 0.1, 0.1, 1.6, 0, 3.3, e - s * 0.1); put(batch, 'lines', m, 1.8, 1.05, 0.05, 0, 3.4, e - s * 0.9);
-      batch.add('redroof', new THREE.TorusGeometry(0.23, 0.02, 6, 20).rotateX(Math.PI / 2).translate(0, 3.05, e - s * 1.2), m); wallLocal(col, m, 0, e + s * 0.7, 0, e + s * 0.71, 0.2);
-    }
+    if (!basket) polyline([c.slab[1], c.slab[2]], (k, L) => put(batch, 'cream', k, L, 0.16, 0.14, L / 2, 0.08, 0)); // pale kerb on the highway side
+    if (basket) basketball(m, w, l, { hl, vl, ring, y, W }, batch, col); else tennis(m, l, { hl, vl }, batch, col);
+  }
+}
+// Tennis: the net is 1.07 m high at the posts and dips to 0.91 m at the strap in the middle.
+function tennis(m, l, { hl, vl }, batch, col) {
+  const P = 6.4, top = x => 0.914 + 0.156 * Math.abs(x) / P;
+  for (const s of [-1, 1]) {
+    vl(s * 4.115, -l / 2, l / 2); hl(-4.115, 4.115, s * 6.4);
+    batch.add('dark', cylinder(0.045, 1.12, 12), shift(m, s * P, 0, 0));
+    const net = new THREE.Shape([[0, 0.06], [s * P, 0.06], [s * P, top(P)], [0, top(0)]].map(p => new THREE.Vector2(...p)));
+    batch.add('mesh', new THREE.ShapeGeometry(net), m);
+    const tape = Math.atan2(top(P) - top(0), P); batch.add('lines', box(P, 0.07, 0.03).rotateZ(s * tape).translate(s * P / 2, (top(0) + top(P)) / 2, 0), m);
+  }
+  vl(0, -6.4, 6.4); put(batch, 'lines', m, 0.05, 0.9, 0.035, 0, 0.45, 0);
+  wallLocal(col, m, -P, 0, P, 0, 0.08);
+}
+function basketball(m, w, l, { hl, vl, ring, y, W }, batch, col) {
+  const key = 5.8, rim = 1.575, R = 6.25;
+  hl(-w / 2, w / 2, 0);
+  for (const z of [0, key - l / 2, l / 2 - key]) { ring('courtRed', 0, 1.8, z, 0.049); ring('lines', 1.8 - W, 1.8 + W, z, y); }
+  for (const s of [-1, 1]) {
+    const e = s * l / 2, vs = (x, len) => vl(x, Math.min(e, e - s * len), Math.max(e, e - s * len)), o = shift(m, 0, 0, e, s > 0 ? 0 : Math.PI); // o: +z away from the court
+    for (const x of [-2.45, 2.45]) vs(x, key);
+    hl(-2.45, 2.45, e - s * key);
+    for (const x of [-R, R]) vs(x, rim);
+    ring('lines', R - W, R + W, e - s * rim, y, s > 0 ? 0 : Math.PI, Math.PI); // three-point line
+    // hoop: post behind the baseline, two arms, a board that is white in front and black behind
+    batch.add('dark', cylinder(0.09, 3.75, 12).translate(0, 0, 0.7), o); batch.add('dark', cylinder(0.22, 0.1, 14).translate(0, 0.03, 0.7), o);
+    for (const h of [3.15, 3.65]) put(batch, 'dark', o, 0.07, 0.07, 1.9, 0, h, -0.25);
+    put(batch, 'dark', o, 1.86, 1.11, 0.05, 0, 3.42, -1.18); put(batch, 'lines', o, 1.78, 1.03, 0.02, 0, 3.42, -1.212);
+    for (const x of [-0.3, 0.3]) put(batch, 'dark', o, 0.04, 0.45, 0.01, x, 3.3, -1.226);
+    for (const h of [3.08, 3.52]) put(batch, 'dark', o, 0.64, 0.04, 0.01, 0, h, -1.226);
+    batch.add('redroof', new THREE.TorusGeometry(0.23, 0.015, 8, 24).rotateX(Math.PI / 2).translate(0, 3.05, -rim), o); put(batch, 'redroof', o, 0.12, 0.05, 0.14, 0, 3.05, -1.28);
+    batch.add('mesh', metricUV(new THREE.CylinderGeometry(0.225, 0.14, 0.42, 16, 1, true)).translate(0, 2.83, -rim), o);
+    wallLocal(col, o, 0, 0.7, 0, 0.71, 0.14);
+    // low white bench on the highway side
+    put(batch, 'cream', m, 0.45, 0.1, 1.7, 9.3, 0.42, s * 7.2); for (const z of [-0.6, 0.6]) put(batch, 'cream', m, 0.38, 0.38, 0.16, 9.3, 0.19, s * 7.2 + z);
+    wallLocal(col, m, 9.3, s * 7.2 - 0.7, 9.3, s * 7.2 + 0.7, 0.24);
   }
 }
 

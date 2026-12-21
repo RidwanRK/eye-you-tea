@@ -3,7 +3,7 @@
 import { clamp, pointInPoly } from './math.js';
 
 export class Collision {
-  constructor(cell = 8) { this.cell = cell; this.grid = new Map(); this.occ = []; this.stamp = 0; this.floors = []; this.rooms = []; }
+  constructor(cell = 8) { this.cell = cell; this.grid = new Map(); this.occ = []; this.stamp = 0; this.floors = []; this.flats = []; this.rooms = []; }
   _cells(minx, miny, maxx, maxy, fn) {
     const c = this.cell;
     for (let i = Math.floor(minx / c); i <= Math.floor(maxx / c); i++)
@@ -19,9 +19,12 @@ export class Collision {
   }
   // Raised ground: a strip from a to b, `half` metres to each side, rising from h0 to h1 (equal for a level floor).
   addFloor(ax, ay, bx, by, half, h0, h1 = h0) { this.floors.push([ax, ay, bx, by, half, h0, h1].map(v => Math.round(v * 1e4) / 1e4)); }
+  // Level floor with exactly this outline (upper storeys, where a gap at a wall would let you fall through).
+  addFlat(ring, h) { const xs = ring.map(p => p[0]), ys = ring.map(p => p[1]); this.flats.push({ ring, h, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }); }
   // height of the ground under a point
   floor(x, y) {
     let h = 0;
+    for (const f of this.flats) if (f.h > h && x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1 && pointInPoly(x, y, f.ring)) h = f.h;
     for (const [ax, ay, bx, by, half, h0, h1] of this.floors) {
       const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = ((x - ax) * dx + (y - ay) * dy) / L;
       if (t >= 0 && t <= 1 && Math.abs((x - ax) * dy - (y - ay) * dx) <= half * Math.sqrt(L)) h = Math.max(h, h0 + (h1 - h0) * t);

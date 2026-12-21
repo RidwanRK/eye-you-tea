@@ -12,6 +12,7 @@ import { Batch } from './kit.js';
 import { buildGround, buildWater } from './ground.js';
 import { buildBuildings } from './buildings.js';
 import { buildFans } from './cds.js';
+import { buildInteriors } from './interiors.js';
 import { buildFeatures, buildLamps } from './features.js';
 import { buildVegetation } from './vegetation.js';
 import { Collision } from './collision.js';
@@ -32,7 +33,7 @@ const bar = $('bar').firstElementChild, loadTxt = $('loadtxt');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SHORT = { ab1: 'Acad 1', ab2: 'Acad 2', ab3: 'Acad 3', north_hall: 'North Hall', south_hall: 'South Hall', ub_hall: 'UB Hall', mosque: 'Mosque', cafeteria: 'Cafeteria', auditorium: 'Auditorium', admin: 'Admin', students_centre: 'Gym', cds: 'CDS', female_hall: 'Female Hall', east_field: 'Field', gate5: 'Five Gates', main_gate: 'Main Gate', courts: 'Courts', tree_park: 'Tree Park' };
 
-let grass = null, fans;
+let grass = null, fans, rooms = [];
 let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, net, others;
 let presetName, preset, state = 'loading', flyT = 0, trans = null, hintTimer = 0;
 const audio = new Ambience();
@@ -76,7 +77,7 @@ async function boot() {
   for (const l of landmarks) { l.short = SHORT[l.id]; l.mini = !!SHORT[l.id]; }
   progress(0.1, 'Loading textures…');
   await loadTextures('1k', f => progress(0.1 + f * 0.4));
-  buildMaterials();
+  buildMaterials(data);
   progress(0.52, 'Building campus…'); await nextFrame();
 
   const { sky } = createSky(renderer, scene);
@@ -90,6 +91,7 @@ async function boot() {
   scene.add(batch.build(M));
   scene.add(buildLamps(data, M, col));
   fans = buildFans(data, M, reduceMotion); scene.add(fans);
+  rooms = buildInteriors(data, col, M); for (const r of rooms) scene.add(r.group);
   vegGroup = buildVegetation(data, M, col); scene.add(vegGroup);
   progress(0.84, 'Bringing in the student…'); await nextFrame();
   character = await loadCharacter('./models/student.gltf', M);
@@ -189,6 +191,8 @@ function buildSurfaceGrid() {
   const tr = ([x, y]) => [x + 330, 260 - y];
   const poly = (ring, col) => { g.beginPath(); ring.forEach((p, i) => { const [a, b] = tr(p); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath(); g.fillStyle = col; g.fill('evenodd'); };
   for (const p of data.paved) { g.beginPath(); for (const r of [p.outer, ...p.holes]) r.forEach((q, i) => { const [a, b] = tr(q); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.fillStyle = '#f00'; g.fill('evenodd'); }
+  for (const c of data.courts) poly(c.slab, '#f00');
+  g.strokeStyle = '#f00'; for (const p of data.paths) { g.lineWidth = p.w + 0.6; g.beginPath(); p.pts.forEach((q, i) => { const [a, b] = tr(q); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); }
   for (const b of data.buildings) if (['arcade', 'cafeteria', 'mosque', 'academic', 'admin', 'auditorium', 'student', 'link'].includes(b.kind)) poly(b.poly, '#f00');
   surf = g.getImageData(0, 0, 700, 560).data;
 }
@@ -350,6 +354,10 @@ function frame() {
   others.update(dt, net.peers, onCampusNow());
   if (grass && player) grass.update(player.x, player.y);
   fans.userData.turn(dt, camera.position.x, -camera.position.z);
+  for (const r of rooms) { // furnished rooms are drawn, and their fans turn, only when you are close by
+    r.group.visible = Math.hypot(camera.position.x - r.x, -camera.position.z - r.y) < r.reach && camera.position.y < 25;
+    if (r.group.visible && r.spin && !reduceMotion) r.spin(dt);
+  }
   scene.userData.sky.position.copy(camera.position);
   csm.update();
   composer.render(dt);

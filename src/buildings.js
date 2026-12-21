@@ -25,7 +25,7 @@ const SIDES = {
 const LOGGIA = {
   auditorium: {
     depth: 4.2, H: 12.0, w: { n: 8, w: 3.7, h: 10.0 }, s: { n: 5, w: 3.8, h: 10.0, to: 0.73, end: true },
-    e: { n: 4, w: 3.7, h: 10.0, from: 0.25, to: 0.8, open: true },
+    e: { n: 3, w: 3.9, h: 9.6, from: 0.44, to: 0.81, open: true, steps: true },
   },
   student: { depth: 3.0, H: 4.9, rings: true, skip: 'w', s: { bay: 3.5, w: 2.7, h: 3.9, open: true, odd: 1 }, e: { bay: 3.5, w: 2.7, h: 3.9, open: true } },
 };
@@ -35,8 +35,8 @@ export function buildBuildings(data, batch, col) {
   for (const b of data.buildings) {
     let poly = ccw(b.poly), block = poly;
     if (b.kind === 'student') { const cds = buildCDS(poly, ctx); occluders.push(...cds.occluders); poly = cds.rest; block = cds.block; } // the shop takes the western part
-    if (b.kind === 'arcade') { arcade(poly, ctx); continue; }
-    if (b.kind === 'carport') { carport(poly, b.height, ctx); continue; }
+    if (b.kind === 'arcade') { arcade(poly, ctx, b.lattice); continue; }
+    if (b.kind === 'carport') continue; // see yard.js
     if (PLAZA[b.kind]) { occluders.push(...PLAZA[b.kind](poly, ctx).map(o => ({ ...o, group: b.group }))); continue; }
     if (b.kind === 'stub') stub(b, ctx);
     else if (b.kind === 'drum') drum(b, ctx);
@@ -118,8 +118,14 @@ function grid(ctx, e, top, floors, { cell, depth, end, rows = 2, fin = 0.26, gro
   }
   solid(col, e, 0, e.L, depth);
 }
-function eggcrate(ctx, e, top, b) { const hall = b.kind === 'hall'; grid(ctx, e, top, b.floors, { cell: hall ? 1.32 : 1.5, depth: 0.95, end: hall ? 0.7 : 1.6 }); }
-function windowPairs(ctx, e, top, b) { grid(ctx, e, top, b.floors, { cell: 1.45, depth: 0.8, end: 1.0, fin: 0.3, group: 2 }); }
+function eggcrate(ctx, e, top, b) { const hall = b.kind === 'hall'; grid(ctx, e, top, b.floors, { cell: hall ? 1.32 : 1.5, depth: 0.95, end: hall ? 0.7 : 1.6 }); if (!hall) coolers(ctx, e, b); }
+function windowPairs(ctx, e, top, b) { grid(ctx, e, top, b.floors, { cell: 1.45, depth: 0.8, end: 1.0, fin: 0.3, group: 2 }); coolers(ctx, e, b); }
+function coolers({ batch }, e, b) { // white air conditioners standing in about a sixth of the cells
+  for (let f = 0; f < b.floors; f++) for (let x = 2.4, i = 0; x < e.L - 2.4; x += 1.47, i++) {
+    if ((i * 7 + f * 5 + (i * f) % 4) % 6) continue;
+    put(batch, 'cream', e.m, 0.85, 0.6, 0.34, x, f * FH + 1.35, 0.16); put(batch, 'dark', e.m, 0.42, 0.42, 0.01, x - 0.12, f * FH + 1.35, 0.335);
+  }
+}
 function louvres(ctx, e, top, b) { grid(ctx, e, top, b.floors, { cell: 2.6, depth: 1.5, end: 1.2, rows: 1, fin: 0.4 }); }
 
 // Academic building ends: blank brick with one tall open slot, floor slabs showing.
@@ -155,13 +161,22 @@ function lancets(ctx, e, top) {
   for (const x of xs) for (const y of [2.5, 3.6]) { put(ctx.batch, 'glassDim', m, 1.5, 0.75, 0.05, x, y, -D + 0.03); put(ctx.batch, 'band', m, 1.7, 0.12, 0.16, x, y - 0.45, -D + 0.08); }
 }
 
-// Workshops: low brick piers under a deep lintel, strip windows, a few wide doors.
-function workshopWall(ctx, e, top) {
-  if (e.L < 6) return plainWall(ctx, e, top);
-  const xs = spread(e.L, 4.0), p = e.L / xs.length;
-  wall(ctx, e, top, xs.map((x, i) => (e.L > 18 && i % 5 === 2 ? { x: x - 1.3, y: 0.1, w: 2.6, h: 2.9, type: 'rect', dim: true } : { x: x - 1.35, y: 2.35, w: 2.7, h: 0.7, type: 'rect', dim: true })));
-  for (let i = 0; i <= xs.length; i++) put(ctx.batch, 'brick', e.m, 0.6, top - 1, 0.36, Math.min(e.L - 0.3, Math.max(0.3, i * p)), (top - 1) / 2, 0.17);
-  put(ctx.batch, 'brick', e.m, e.L, 1.0, 0.38, e.L / 2, top - 0.5, 0.18); put(ctx.batch, 'band', e.m, e.L, 0.12, 0.42, e.L / 2, top + 0.05, 0.2);
+// Workshops: brick piers under a deep lintel, two strips of windows high up with a brick ledge between them, and a few
+// wide doors. The short ends are blank. LAB_DOOR: the door of the middle workshop that leads into the mechanical laboratory.
+export const LAB_DOOR = 17;
+function workshopWall(ctx, e, top, b) {
+  if (e.L < 6 || (b.kind === 'workshop' && e.L < 18)) return plainWall(ctx, e, top);
+  const xs = spread(e.L, 4.0), p = e.L / xs.length, tall = b.kind === 'workshop', lab = b.id === 'b511464671' && e.side === 's', ops = [];
+  xs.forEach((x, i) => {
+    const door = e.L > 18 && i % 5 === 2, open = lab && i === LAB_DOOR;
+    if (door) ops.push({ x: x - 1.45, y: open ? 0 : 0.1, w: 2.9, h: tall ? 3.15 : 2.9, type: 'rect', dim: true, glass: !open });
+    else if (tall) ops.push({ x: x - 1.45, y: 2.35, w: 2.9, h: 0.72, type: 'rect' });
+    if (tall) ops.push({ x: x - 1.45, y: 3.45, w: 2.9, h: 0.72, type: 'rect' }); else if (!door) ops.push({ x: x - 1.35, y: 2.35, w: 2.7, h: 0.7, type: 'rect', dim: true });
+  });
+  wall(ctx, e, top, ops);
+  for (let i = 0; i <= xs.length; i++) put(ctx.batch, 'brick', e.m, 0.6, top - 1, 0.4, Math.min(e.L - 0.3, Math.max(0.3, i * p)), (top - 1) / 2, 0.19);
+  if (tall) for (const x of xs) put(ctx.batch, 'brick', e.m, p - 0.5, 0.3, 0.3, x, 3.26, 0.12);
+  put(ctx.batch, 'brick', e.m, e.L, 1.0, 0.42, e.L / 2, top - 0.5, 0.2); put(ctx.batch, 'band', e.m, e.L, 0.12, 0.46, e.L / 2, top + 0.05, 0.22);
 }
 function houseWall(ctx, e, top, b) {
   const ops = []; if (e.L > 3) for (const x of spread(e.L, 3.2, 0.8)) for (let f = 0; f < b.floors; f++) ops.push({ x: x - 0.6, y: f * FH + 1, w: 1.2, h: 1.4, type: 'rect' });
@@ -229,9 +244,11 @@ function loggia(poly, S, ctx) {
       const D = S.depth - T2;
       batch.add('brick', wallGeometry(D, H - 0.3, 0.4, [{ x: 0.25, y: 0, w: D - 0.5, h: 5.4, type: 'pointed', k: 0.9, glass: false }], { back: true }), shift(e.m, x0 + i * p + 0.2, 0, -T2, Math.PI / 2));
     }
+    if (A.steps) entrance(ctx, e, x0, W, S.depth, top);
     // the building itself, behind the walkway
     const q = edge(inner[e.i], inner[(e.i + 1) % n]), win = [];
-    for (const x of spread(q.L, 4.2, 1.2)) {
+    if (A.steps) win.push({ x: x0 + 0.5, y: 0.8, w: 3.4, h: 3.0, type: 'rect' });
+    else for (const x of spread(q.L, 4.2, 1.2)) {
       win.push({ x: x - 0.75, y: 0.1, w: 1.5, h: 2.5, type: 'rect', dim: true });
       if (tall) win.push({ x: x - 0.75, y: 3.4, w: 1.5, h: 1.7, type: 'rect' }, { x: x - 0.75, y: 6.8, w: 1.5, h: 2.4, type: 'rect' });
     }
@@ -239,6 +256,24 @@ function loggia(poly, S, ctx) {
   }
   const walkway = shapeFromRing(poly, [ccw(inner)]);
   batch.add('pavers', flatGeometry([walkway], 0.04)); batch.add('slab', flatGeometry([walkway], H - 0.3)); batch.add('roof', flatGeometry([shapeFromRing(poly)], H + 0.01));
+}
+// Auditorium entrance on the plaza: five steps up between the piers, a painting on the south end of the wall and
+// brick boxes hanging high on both sides of the arches.
+function entrance({ batch, col }, e, x0, W, depth, top) {
+  const N = 5, rise = 0.15, tread = 0.32, p = (x, z) => { const v = new THREE.Vector3(x, 0, z).applyMatrix4(e.m); return [v.x, -v.z]; }, mid = x0 + W / 2;
+  for (let i = 0; i < N; i++) { const z = -0.1 - i * tread; put(batch, i === N - 1 ? 'pavers' : 'band', e.m, W, rise, depth + z, mid, rise * (i + 0.5), (z - depth) / 2); }
+  const z1 = -0.1 - (N - 1) * tread, H = N * rise;
+  col.addFloor(...p(mid, 0), ...p(mid, z1), W / 2, 0, H); col.addFloor(...p(mid, z1), ...p(mid, -depth), W / 2, H);
+  col.addWall(...p(x0, 0.1), ...p(x0 + W, 0.1), 0.1, 1); // no bicycles on the steps
+  for (const x of [x0, x0 + W]) { put(batch, 'brick', e.m, 0.3, top - 1.2, depth - 0.8, x, (top - 1.2) / 2, -(depth + 0.7) / 2); col.addWall(...p(x, -0.8), ...p(x, -depth), 0.15); }
+  batch.add('mural', new THREE.PlaneGeometry(4.6, 4.6).translate(3.7, 2.75, 0.02), e.m);
+  put(batch, 'brick', e.m, 4.4, 1.7, 1.1, 5.2, top - 2.4, 0.5); put(batch, 'brick', e.m, 10, 0.9, 0.9, x0 + W + 7.2, top - 1.7, 0.4);
+  put(batch, 'metal', e.m, 1.5, 0.78, 0.03, x0 + W + 1.3, 2.1, 0.015); batch.add('audSign', new THREE.PlaneGeometry(1.44, 0.72).translate(x0 + W + 1.3, 2.1, 0.036), e.m);
+  for (const x of [x0 + 5.0, x0 + 9.9, x0 + W + 9]) bin(batch, col, e.m, x, 0.5);
+}
+export function bin(batch, col, m, x, z) { // green wheeled bin
+  put(batch, 'bin', m, 0.5, 0.85, 0.52, x, 0.5, z); put(batch, 'bin', m, 0.58, 0.07, 0.62, x, 0.96, z);
+  const v = new THREE.Vector3(x, 0, z).applyMatrix4(m); col.addCircle(v.x, -v.z, 0.32);
 }
 // Move each wall line inwards by its own distance and intersect neighbours (works for L-shaped plans too).
 function inset(poly, d) {
@@ -248,21 +283,17 @@ function inset(poly, d) {
 
 // ---------------------------------------------------------------- low structures
 // Covered corridors between the academic buildings and the halls: arches on both sides, flat roof.
-function arcade(poly, ctx) {
+function arcade(poly, ctx, lattice) {
   const { batch } = ctx, H = 3.7, s = shapeFromRing(poly);
   for (const e of edges(poly)) {
     if (e.L < 6) continue; // ends stay open
+    if (lattice === e.side) { // windows with steel lattice instead of open arches
+      const ops = spread(e.L, 2.7, 0.5).map(x => ({ x: x - 0.95, y: 0.75, w: 1.9, h: 1.95, type: 'segment', rise: 0.6, glass: false }));
+      wall(ctx, e, H, ops, { back: true }); batch.add('lattice', glassGeometry(ops, -T / 2), e.m); coping(batch, e, H); continue;
+    }
     wall(ctx, e, H, spread(e.L, 3.0, 0.4).map(x => ({ x: x - 1.12, y: 0, w: 2.24, h: 3.0, type: 'pointed', k: 0.6, glass: false })), { back: true }); coping(batch, e, H);
   }
   batch.add('slab', flatGeometry([s], H - 0.25)); batch.add('roof', flatGeometry([s], H - 0.02)); batch.add('pavers', flatGeometry([s], 0.04));
-}
-// Car shed west of the administrative building: red sheet roof on steel posts.
-function carport(poly, H, { batch, col }) {
-  batch.add('redroof', slabBox(poly, H, 0.12));
-  for (const e of edges(poly)) if (e.L > 18) for (let k = 0; k <= 5; k++) {
-    const t = 0.03 + k * 0.188, x = e.ax + (e.bx - e.ax) * t - e.nx * 0.4, y = e.ay + (e.by - e.ay) * t - e.ny * 0.4;
-    batch.add('metal', cylinder(0.07, H, 8), new THREE.Matrix4().makeTranslation(x, 0, -y)); col.addCircle(x, y, 0.12);
-  }
 }
 // Academic Building-3: long, one storey, under a red metal gable.
 function longShed(poly, H, ctx) {
@@ -276,16 +307,20 @@ function longShed(poly, H, ctx) {
   ctx.batch.add('redroof', g);
 }
 
-// Simple plastered blocks for the neighbourhood outside the campus.
+// Plastered blocks of flats for the town outside the campus, one with only its concrete frame up so far.
 function outsideBlock(o, batch) {
-  const poly = ccw(o.poly);
-  const g = new THREE.ExtrudeGeometry(shapeFromRing(poly), { depth: o.height, bevelEnabled: false });
-  g.rotateX(-Math.PI / 2);
-  const tints = [[0.86, 0.82, 0.74], [0.78, 0.8, 0.82], [0.9, 0.86, 0.78], [0.74, 0.7, 0.66], [0.84, 0.78, 0.7]];
-  const tint = tints[Math.abs(hashStr(o.id)) % tints.length];
-  const cols = new Float32Array(g.attributes.position.count * 3);
-  for (let i = 0; i < cols.length; i += 3) cols.set(tint, i);
-  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-  batch.add('plaster', g);
+  const poly = ccw(o.poly), H = Math.max(1, Math.round(o.height / 3.2)) * 3.2;
+  if (o.frame) { // floors and columns, no walls yet
+    for (let y = 3.2; y <= H + 0.1; y += 3.2) batch.add('concrete', slabBox(poly, y, 0.25));
+    for (const e of edges(poly)) { const n = Math.max(1, Math.round(e.L / 4.5)); for (let i = 0; i < n; i++) put(batch, 'concrete', e.m, 0.4, H + 1.4, 0.4, 0.2 + i * e.L / n, (H + 1.4) / 2, -0.3); }
+    return;
+  }
+  const tints = [[0.86, 0.82, 0.74], [0.8, 0.82, 0.84], [0.92, 0.88, 0.8], [0.74, 0.7, 0.66], [0.84, 0.76, 0.68]], tint = o.tint || tints[Math.abs(hashStr(o.id)) % tints.length];
+  for (const e of edges(poly)) { // whole windows only: fit the tiles to the wall
+    const n = Math.max(1, Math.round(e.L / 3.2)), g = new THREE.PlaneGeometry(e.L, H).translate(e.L / 2, H / 2, 0).toNonIndexed(), uv = g.attributes.uv, c = new Float32Array(uv.count * 3);
+    for (let i = 0; i < uv.count; i++) { uv.setXY(i, uv.getX(i) * n * 3.2, uv.getY(i) * H); c.set(tint, i * 3); }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); batch.add('city', g, e.m); put(batch, 'concrete', e.m, e.L, 0.8, 0.15, e.L / 2, H + 0.4, -0.08);
+  }
+  batch.add('roof', flatGeometry([shapeFromRing(poly)], H));
 }
 const hashStr = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return h; };

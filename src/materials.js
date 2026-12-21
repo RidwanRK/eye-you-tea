@@ -1,6 +1,10 @@
 // Texture loading and the shared material library.
 import * as THREE from 'three';
 import { drawArt, drawTiles } from './cds-art.js';
+import { foliageTexture } from './trees.js';
+import {
+  parkSign, middleSign, solarSign, busSign, ribs, chainLink, litterTexture, solarCells, nuFacade, cityFacade, carpet, books, planks, magazines, libSign, allah,
+  hallSign, mosqueSign, audSign, lakeSign, lattice, mapPicture, mural } from './signs.js';
 
 const TEX = [
   ['brick', 2, ['c', 'n', 'orm']], ['brickband', 2, ['c', 'n', 'orm']], ['pavers', 2, ['c', 'n', 'orm']],
@@ -50,6 +54,13 @@ function signTexture() {
   g.font = '600 96px Georgia, "Times New Roman", serif'; g.fillText('ISLAMIC UNIVERSITY OF TECHNOLOGY', 768, 84, 1480);
   g.font = '700 112px "Nirmala UI", "Noto Sans Bengali", "Bangla Sangam MN", sans-serif'; g.fillText('ইসলামিক ইউনিভার্সিটি অব টেকনোলজী', 768, 204, 1440);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+// Knotted sports net, one 5 cm mesh per tile.
+function netTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d'); g.fillStyle = '#d8d6cc'; g.fillRect(0, 0, 32, 5); g.fillRect(0, 0, 5, 32);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(20, 20); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
 // Low-frequency colour variation in world space breaks up texture repetition;
@@ -108,11 +119,11 @@ function pbr(name, extra = {}) {
   return m;
 }
 
-export function buildMaterials() {
+export function buildMaterials(data) {
   M.brick = macro(pbr('brick', { normalScale: new THREE.Vector2(0.9, 0.9) }), { amp: 0.07, scale: 0.05, dirt: 0.25 });
   M.band = macro(pbr('brickband'), { amp: 0.06, scale: 0.05, dirt: 0.2 });
-  M.brick.color.set(0xf0c4a4); M.band.color.set(0xf0c4a4); // deeper, warmer brick in full sun
-  M.pavers = macro(pbr('pavers'), { amp: 0.1, scale: 0.04 });
+  M.brick.color.set(0xd3a596); M.band.color.set(0xd3a596); // the deep red of the real brick, measured from the 2026 video
+  M.pavers = macro(pbr('pavers', { color: new THREE.Color(1.15, 1.32, 1.18) }), { amp: 0.1, scale: 0.04 });
   M.grass = macro(pbr('grass'), { amp: 0.16, scale: 0.03 });
   M.field = macro(pbr('grass', { color: new THREE.Color(1.08, 1.12, 1.0) }), { amp: 0.08, scale: 0.05 });
   M.concrete = macro(pbr('concrete'), { amp: 0.06, scale: 0.08 });
@@ -129,11 +140,12 @@ export function buildMaterials() {
   M.crown = new THREE.MeshStandardMaterial({ color: 0x5d7a3a, roughness: 0.8 });
   M.frond = new THREE.MeshStandardMaterial({ map: textures.frond, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.75 });
   M.leaves = new THREE.MeshStandardMaterial({ map: textures.leaves, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 });
-  M.bark = new THREE.MeshStandardMaterial({ color: 0x6e5d4b, roughness: 0.95, normalMap: textures.trunk_n });
+  M.foliage = new THREE.MeshStandardMaterial({ map: foliageTexture(), vertexColors: true, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 1, envMapIntensity: 0.7 });
+  M.bark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, normalMap: textures.trunk_n });
   M.metal = new THREE.MeshStandardMaterial({ color: 0x2e3133, roughness: 0.45, metalness: 0.7 });
   M.lamp = new THREE.MeshStandardMaterial({ color: 0xfff4dc, emissive: 0xfff0d0, emissiveIntensity: 0.25, roughness: 0.3 });
   M.lines = new THREE.MeshStandardMaterial({ color: 0xf2f2ec, roughness: 0.8 });
-  M.waterLow = new THREE.MeshStandardMaterial({ color: 0x2a3d36, roughness: 0.06, metalness: 0.0, normalMap: textures.water_n, envMapIntensity: 1.4 });
+  M.waterLow = new THREE.MeshStandardMaterial({ color: 0x4c5222, roughness: 0.06, metalness: 0.0, normalMap: textures.water_n, envMapIntensity: 1.4 });
   M.waterLow.normalScale.set(0.25, 0.25);
   M.render = macro(new THREE.MeshStandardMaterial({ color: 0xb3a998, roughness: 0.9 }), { amp: 0.08, scale: 0.25 });
   M.sign = new THREE.MeshStandardMaterial({ map: signTexture(), roughness: 0.7 });
@@ -141,9 +153,40 @@ export function buildMaterials() {
   M.redroof = new THREE.MeshStandardMaterial({ color: 0x8c3428, roughness: 0.6, metalness: 0.2 });
   M.sheet = new THREE.MeshStandardMaterial({ color: 0x777a76, roughness: 0.6, metalness: 0.35, side: THREE.DoubleSide });
   M.dome = macro(new THREE.MeshStandardMaterial({ color: 0x7a4230, roughness: 0.9 }), { amp: 0.1, scale: 0.3 });
-  M.court = new THREE.MeshStandardMaterial({ color: 0x17544a, roughness: 0.9 });
+  M.court = macro(new THREE.MeshStandardMaterial({ color: 0x1a6a5a, roughness: 0.85 }), { amp: 0.16, scale: 0.12 });
+  M.courtRed = macro(new THREE.MeshStandardMaterial({ color: 0x96203a, roughness: 0.85 }), { amp: 0.12, scale: 0.3 });
+  M.path = macro(pbr('concrete', { color: new THREE.Color(0.66, 0.6, 0.5) }), { amp: 0.12, scale: 0.15 });
+  M.oldSlab = macro(pbr('concrete', { color: new THREE.Color(0.58, 0.49, 0.42) }), { amp: 0.3, scale: 0.2 });
+  M.mesh = new THREE.MeshStandardMaterial({ map: netTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 });
   M.courtDirt = new THREE.MeshStandardMaterial({ color: 0x7d7360, roughness: 0.95 });
+  M.courtEarth = macro(new THREE.MeshStandardMaterial({ color: 0x59452f, roughness: 0.95 }), { amp: 0.25, scale: 0.12 });
   M.hedge = macro(new THREE.MeshStandardMaterial({ color: 0x35501a, roughness: 0.95 }), { amp: 0.35, scale: 1.4 });
+  M.redleaf = macro(new THREE.MeshStandardMaterial({ color: 0x45141c, roughness: 0.95 }), { amp: 0.4, scale: 2 });
+  M.redflower = macro(new THREE.MeshStandardMaterial({ color: 0xb0221f, roughness: 0.95 }), { amp: 0.5, scale: 2.5 });
+  M.soil = new THREE.MeshStandardMaterial({ color: 0x5a4531, roughness: 1 });
+  M.pole = new THREE.MeshStandardMaterial({ color: 0x51443b, roughness: 0.6, metalness: 0.3 });
+  M.redsteel = new THREE.MeshStandardMaterial({ color: 0xc03a28, roughness: 0.55 });
+  M.yellow = new THREE.MeshStandardMaterial({ color: 0xd9a81e, roughness: 0.8 });
+  M.booth = new THREE.MeshStandardMaterial({ color: 0x6b1f19, roughness: 0.6 });
+  M.wood = new THREE.MeshStandardMaterial({ color: 0x8f4f14, roughness: 0.5 });
+  M.woodDark = new THREE.MeshStandardMaterial({ color: 0x6a3509, roughness: 0.55 });
+  M.bin = new THREE.MeshStandardMaterial({ color: 0x0f8a63, roughness: 0.5 });
+  M.lattice = new THREE.MeshStandardMaterial({ map: lattice(), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.6 });
+  for (const [k, t] of [['hallSign', hallSign()], ['mosqueSign', mosqueSign()], ['audSign', audSign()], ['lakeSign', lakeSign()], ['map', mapPicture(data)], ['parkSign', parkSign()], ['middleSign', middleSign()], ['solarSign', solarSign()], ['busSign', busSign()], ['mural', mural()]]) M[k] = new THREE.MeshStandardMaterial({ map: t, color: 0xd8d8d8, roughness: 0.75 });
+  for (const [k, c] of [['redRib', '#a3231f'], ['yellowRib', '#cdb877'], ['rustRib', '#6d352a'], ['blueRib', '#2a5fa6']]) M[k] = new THREE.MeshStandardMaterial({ map: ribs(c), roughness: 0.6 });
+  M.marigold = macro(new THREE.MeshStandardMaterial({ color: 0xc98a12, roughness: 0.95 }), { amp: 0.6, scale: 3 });
+  M.litter = macro(new THREE.MeshStandardMaterial({ map: litterTexture(), roughness: 1 }), { amp: 0.25, scale: 0.12 });
+  M.earth = macro(pbr('ground', { color: new THREE.Color(1.15, 0.98, 0.8) }), { amp: 0.3, scale: 0.12 });
+  M.car = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.15, envMapIntensity: 0.9 });
+  M.carGlass = new THREE.MeshStandardMaterial({ color: 0x11171a, roughness: 0.08, envMapIntensity: 1.2 });
+  M.tyre = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.95 });
+  M.greenDoor = new THREE.MeshStandardMaterial({ color: 0x1c5a3a, roughness: 0.6 });
+  M.solar = new THREE.MeshStandardMaterial({ map: solarCells(), roughness: 0.25 });
+  M.mirror = new THREE.MeshStandardMaterial({ color: 0xbfc9cc, roughness: 0.15, metalness: 0.6, side: THREE.DoubleSide });
+  M.chain = new THREE.MeshStandardMaterial({ map: chainLink(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.7 });
+  M.plainWhite = new THREE.MeshStandardMaterial({ color: 0xe6e6e2, roughness: 0.85 });
+  M.nuFacade = new THREE.MeshStandardMaterial({ map: nuFacade(), roughness: 0.8 });
+  M.city = new THREE.MeshStandardMaterial({ map: cityFacade(), vertexColors: true, roughness: 0.85 });
   M.flag = new THREE.MeshStandardMaterial({ color: 0x0c6b45, roughness: 0.8, side: THREE.DoubleSide });
   // the shop: painted things outdoors, and indoor surfaces lit by their own lamps instead of the sky
   M.paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
@@ -155,6 +198,14 @@ export function buildMaterials() {
   M.tileWall = indoor(new THREE.MeshStandardMaterial({ map: drawTiles('wall'), roughness: 0.3 }));
   M.terrazzo = indoor(new THREE.MeshStandardMaterial({ map: drawTiles('floor'), roughness: 0.5 }));
   M.art = indoor(new THREE.MeshStandardMaterial({ map: drawArt(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }));
+  M.roof.shadowSide = THREE.DoubleSide; // flat roofs are single sheets: without this the sun shines through them into the rooms
+  // the mosque, the library and the laboratory
+  { const c = carpet(); c.repeat.set(1 / 1.25, 1 / 0.8); M.carpet = indoor(new THREE.MeshStandardMaterial({ map: c, roughness: 0.95 })); }
+  for (const [k, t, r] of [['books', books(), 0.8], ['woodIn', planks([31, 58, 42], 5, 1.1), 0.45], ['plank', planks([27, 46, 36], 9, 1.3), 0.5], ['magazines', magazines(), 0.6], ['libSign', libSign(), 0.6], ['allah', allah(), 0.8]]) M[k] = indoor(new THREE.MeshStandardMaterial({ map: t, roughness: r }));
+  M.brickIn = indoor(pbr('brick', { color: new THREE.Color(0xb08072) }));
+  M.glow = new THREE.MeshStandardMaterial({ color: 0xdfeaf2, emissive: 0xdcebf7, emissiveIntensity: 0.75, roughness: 0.4 });
+  M.led = new THREE.MeshStandardMaterial({ color: 0x0b3014, emissive: 0x28e05a, emissiveIntensity: 1.6 });
+  M.screenIn = new THREE.MeshStandardMaterial({ color: 0x0f2c5c, emissive: 0x2468c8, emissiveIntensity: 0.7, roughness: 0.2 });
   for (const k in M) M[k].name = k;
   return M;
 }

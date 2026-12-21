@@ -65,6 +65,16 @@ export function shapeFromRing(ring, holes = []) {
   return s;
 }
 
+// Outline of a strip along a line of points, from `a` metres on its left to `b` metres on its right, corners mitred.
+export function stripRing(pts, a, b = a) {
+  const n = pts.length, dir = i => { const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], L = Math.hypot(x1 - x0, y1 - y0); return [(x1 - x0) / L, (y1 - y0) / L]; };
+  const off = d => pts.map(([x, y], i) => {
+    const [ux, uy] = dir(Math.max(0, i - 1)), [vx, vy] = dir(Math.min(n - 2, i)), mx = -uy - vy, my = ux + vx, k = d * 2 / (mx * mx + my * my);
+    return [x + mx * k, y + my * k];
+  });
+  return [...off(a), ...off(-b).reverse()];
+}
+
 // Flat ground geometry from map rings, lying at height h, UVs in metres.
 export function flatGeometry(shapes, h = 0) {
   const g = new THREE.ShapeGeometry(shapes, 1);

@@ -1,7 +1,7 @@
 // Ground: outside land, campus lawn, brick paving, sports fields, ponds, roads.
 import * as THREE from 'three';
 import { Water } from 'three/addons/objects/Water.js';
-import { shapeFromRing, flatGeometry, ccw } from './util.js';
+import { shapeFromRing, flatGeometry, ccw, stripRing } from './util.js';
 import { box } from './kit.js';
 import { textures } from './materials.js';
 import { sunDir } from './sky.js';
@@ -17,6 +17,8 @@ export function buildGround(data, batch, col) {
   // paving
   const paved = data.paved.map(p => shapeFromRing(p.outer, p.holes));
   batch.add('pavers', flatGeometry(paved, 0.02));
+  // concrete footpaths (the first runs from the south road past the courts, the others join it)
+  data.paths.forEach((p, i) => batch.add('path', flatGeometry([shapeFromRing(ccw(stripRing(p.pts, p.w / 2)))], 0.046 - i * 0.004)));
   // fields
   for (const f of data.fields) batch.add('field', flatGeometry([shapeFromRing(f)], 0.025));
   batch.add('ground', flatGeometry([shapeFromRing(data.bare)], 0.032)); // worn patch on the second field
@@ -46,8 +48,10 @@ export function buildWater(data, preset, M) {
   if (preset.water > 0) {
     mesh = new Water(g, {
       textureWidth: preset.water, textureHeight: preset.water, waterNormals: textures.water_n,
-      sunDirection: sunDir.clone(), sunColor: 0xfff2dd, waterColor: 0x24401f, distortionScale: 0.4, fog: true,
+      sunDirection: sunDir.clone(), sunColor: 0xfff2dd, waterColor: 0x666a2a, distortionScale: 0.25, fog: true,
     });
+    // still, green pond water: its own colour shows through the reflection at every angle
+    mesh.material.fragmentShader = mesh.material.fragmentShader.replace('vec3 outgoingLight = albedo;', 'vec3 outgoingLight = mix( albedo, waterColor * 1.1, 0.6 );');
     mesh.material.uniforms.size.value = 3.0;
     mesh.material.uniforms.alpha.value = 1.0;
   } else {

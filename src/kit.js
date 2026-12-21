@@ -88,10 +88,10 @@ export function metricUV(g, s = 1) {
 
 export function box(w, h, d) { return metricUV(new THREE.BoxGeometry(w, h, d).toNonIndexed()); }
 
-export function cylinder(r, h, n = 24, open = true, r2 = r) {
-  const g = new THREE.CylinderGeometry(r2, r, h, n, 1, open).toNonIndexed();
+export function cylinder(r, h, n = 24, open = true, r2 = r, from = 0, arc = Math.PI * 2) {
+  const g = new THREE.CylinderGeometry(r2, r, h, n, 1, open, from, arc).toNonIndexed();
   const uv = g.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.PI * 2 * r, uv.getY(i) * h);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * arc * r, uv.getY(i) * h);
   g.translate(0, h / 2, 0);
   return g;
 }
@@ -145,9 +145,9 @@ function fixSideUV(g) {
   }
 }
 
-// Solid stretches of a wall at ground level (for collisions): openings starting at the ground are walk-through.
+// Solid stretches of a wall at ground level (for collisions): openings starting at the ground, or marked `walk`, are walk-through.
 export function groundSolids(len, openings) {
-  const gaps = openings.filter(o => o.y <= 0.05 && o.type !== 'circle').map(o => [o.x + 0.05, o.x + o.w - 0.05]).sort((a, b) => a[0] - b[0]);
+  const gaps = openings.filter(o => (o.y <= 0.05 || o.walk) && o.type !== 'circle').map(o => [o.x + 0.05, o.x + o.w - 0.05]).sort((a, b) => a[0] - b[0]);
   const out = []; let x = 0;
   for (const [a, b] of gaps) { if (a > x + 0.01) out.push([x, a]); x = Math.max(x, b); }
   if (x < len - 0.01) out.push([x, len]);
@@ -162,6 +162,9 @@ export function edgeMatrix(ax, ay, bx, by, base = 0) {
 }
 
 // ---------------------------------------------------------------- batching
+// Ground, paint, signs and small things that throw no shadow worth drawing.
+const FLAT = new Set(['lines', 'pane', 'tube', 'terrazzo', 'litter', 'chain', 'grass', 'field', 'ground', 'asphalt', 'pavers', 'path', 'earth', 'court', 'courtRed', 'courtEarth', 'courtDirt', 'oldSlab', 'pondFloor', 'soil',
+  'marigold', 'redflower', 'map', 'mural', 'lamp', 'led', 'glow', 'glass', 'glassDim', 'nuFacade', 'hallSign', 'mosqueSign', 'audSign', 'lakeSign', 'parkSign', 'middleSign', 'solarSign', 'busSign', 'sign']);
 export class Batch {
   constructor(chunk = 100) { this.chunk = chunk; this.parts = new Map(); }
   add(mat, geom, matrix) {
@@ -184,8 +187,8 @@ export class Batch {
       if (!g) continue;
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, materials[mat]);
-      m.castShadow = shadows && !['lines', 'pane', 'tube', 'terrazzo'].includes(mat);
-      m.userData.noAO = mat === 'pane'; // clear glass
+      m.castShadow = shadows && !FLAT.has(mat);
+      m.userData.noAO = mat === 'pane' || mat === 'chain'; // clear glass, wire
       m.receiveShadow = true;
       m.matrixAutoUpdate = false;
       group.add(m);

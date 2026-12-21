@@ -1,6 +1,7 @@
 // Royal palms with white-painted trunks and broadleaf trees, drawn as instanced meshes.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { TREES, BUSH, MAST } from './trees.js';
 import { rng } from './util.js';
 
 export function frond(L, w, droop, S = 8) {
@@ -43,55 +44,52 @@ function palmGeometries() {
   return { trunk, shaft, crown: mergeGeometries(fronds) };
 }
 
-function treeGeometries() {
-  const trunk = new THREE.CylinderGeometry(0.13, 0.26, 4.2, 9, 3, true); trunk.translate(0, 2.1, 0);
-  const b1 = new THREE.CylinderGeometry(0.05, 0.1, 1.6, 6, 1, true); b1.rotateZ(0.55); b1.translate(-0.4, 4.5, 0);
-  const b2 = new THREE.CylinderGeometry(0.05, 0.1, 1.5, 6, 1, true); b2.rotateX(-0.55); b2.translate(0, 4.4, 0.4);
-  const wood = mergeGeometries([trunk.toNonIndexed(), b1.toNonIndexed(), b2.toNonIndexed()]);
-  const cards = [];
-  const r = rng(9);
-  for (let i = 0; i < 18; i++) {
-    const c = new THREE.PlaneGeometry(4.8, 4.8);
-    const dir = new THREE.Vector3(r() - 0.5, (r() - 0.45) * 0.9, r() - 0.5).normalize();
-    const pos = dir.clone().multiplyScalar(1.7).add(new THREE.Vector3(0, 5.9, 0));
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
-    c.applyQuaternion(q); c.rotateY(0); c.translate(pos.x, pos.y, pos.z);
-    // normals point away from the canopy centre for soft, rounded lighting
-    const pp = c.attributes.position, nn = c.attributes.normal;
-    for (let k = 0; k < pp.count; k++) { const v = new THREE.Vector3(pp.getX(k), pp.getY(k) - 5.9, pp.getZ(k)).normalize(); nn.setXYZ(k, v.x, v.y, v.z); }
-    cards.push(c.toNonIndexed());
+// Coconut palm: a thin trunk that leans and curves, white at the foot, with long hanging fronds.
+function coconutGeometries() {
+  const H = 9.6, lean = 1.9, curve = new THREE.CatmullRomCurve3([[0, 0], [0.12, 1.4], [0.6, 4], [1.25, 7], [lean, H]].map(([x, y]) => new THREE.Vector3(x, y, 0)));
+  const trunk = new THREE.TubeGeometry(curve, 12, 0.15, 9), uv = trunk.attributes.uv; // the tube's texture runs along it: turn it upright
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i));
+  const fronds = [], r = rng(11);
+  for (let i = 0; i < 20; i++) {
+    const tier = i % 4, f = frond(4.1 + r() * 0.8, 1.9, [0.45, 0.8, 1.0, 0.7][tier]);
+    f.rotateZ(THREE.MathUtils.degToRad([55, 28, 2, -38][tier]) + (r() - 0.5) * 0.25); f.rotateY((i / 20) * Math.PI * 2 * 1.618 + r() * 0.3); f.translate(lean, H, 0); fronds.push(f);
   }
-  return { wood, canopy: mergeGeometries(cards) };
+  return { trunk, crown: mergeGeometries(fronds) };
 }
 
 // Every tree is drawn at every quality level: trunks are solid, and all players must share one campus.
 export function buildVegetation(data, M, col) {
   const group = new THREE.Group();
-  const { palms, trees } = data;
-  const pg = palmGeometries(), tg = treeGeometries();
+  const { trees, shrubs, masts } = data, palms = data.palms.filter(p => p[2] >= 0.85), nuts = data.palms.filter(p => p[2] < 0.85); // the small ones are the coconut palms between the halls
+  const pg = palmGeometries();
   const mk = (g, mat, n) => { const m = new THREE.InstancedMesh(g, mat, n); m.castShadow = true; m.receiveShadow = true; group.add(m); return m; };
   const iT = mk(pg.trunk, M.trunk, palms.length), iS = mk(pg.shaft, M.crown, palms.length), iC = mk(pg.crown, M.frond, palms.length);
   iC.userData.noAO = true;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
-  // scale below 0.85 = the short coconut palms between the halls
   palms.forEach(([x, y, k], i) => {
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (i * 2.399) % 6.283);
-    s.set(k, k < 0.85 ? k * 0.75 : 0.9 + 0.2 * k, k); p.set(x, 0, -y);
+    s.set(k, 0.9 + 0.2 * k, k); p.set(x, 0, -y);
     m.compose(p, q, s); iT.setMatrixAt(i, m); iS.setMatrixAt(i, m); iC.setMatrixAt(i, m);
     col.addCircle(x, y, 0.3 * k);
   });
-  const iW = mk(tg.wood, M.bark, trees.length), iL = mk(tg.canopy, M.leaves, trees.length);
-  iL.userData.noAO = true;
-  trees.forEach(([x, y, k, kind], i) => {
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (i * 1.731) % 6.283);
-    const sc = kind === 1 ? k * 0.8 : k;
-    s.set(sc, sc * (0.9 + 0.25 * ((i * 0.37) % 1)), sc); p.set(x, 0, -y);
-    m.compose(p, q, s); iW.setMatrixAt(i, m); iL.setMatrixAt(i, m);
-    col.addCircle(x, y, 0.35 * sc);
+  const cg = coconutGeometries(), cT = mk(cg.trunk, M.trunk, nuts.length), cC = mk(cg.crown, M.frond, nuts.length); cC.userData.noAO = true;
+  nuts.forEach(([x, y, k], i) => {
+    const h = 0.8 + (k - 0.6) * 1.6; q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (i * 2.399) % 6.283);
+    m.compose(p.set(x, 0, -y), q, s.set(1, h, 1)); cT.setMatrixAt(i, m); cC.setMatrixAt(i, m); col.addCircle(x, y, 0.22);
   });
-  // gentle colour variation per tree
-  const cv = new THREE.Color();
-  trees.forEach((_, i) => { cv.setHSL(0.24 + ((i * 0.13) % 0.08), 0.35, 0.42 + ((i * 0.29) % 0.16)); iL.setColorAt(i, cv.multiplyScalar(2.1)); });
+  // broadleaf trees: [x, y, scale, kind], see TREES; every tree has its own turn, height and shade of green
+  const cv = new THREE.Color(), green = (mesh, i, n, k = 1) => mesh.setColorAt(i, cv.setHSL(0.2 + ((n * 0.13) % 0.075), 0.3 + ((n * 0.41) % 0.2), 0.36 + ((n * 0.29) % 0.14)).multiplyScalar(0.72 * k));
+  TREES().forEach((g, kind) => {
+    const list = trees.filter(t => t[3] === kind); if (!list.length) return;
+    const iW = mk(g.wood, M.bark, list.length), iL = mk(g.canopy, M.foliage, list.length); iL.userData.noAO = true;
+    list.forEach(([x, y, k], i) => {
+      const n = Math.abs(Math.round(x * 7 + y * 13)); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (n * 1.731) % 6.283);
+      m.compose(p.set(x, 0, -y), q, s.set(k, k * (0.9 + 0.25 * ((n * 0.37) % 1)), k)); iW.setMatrixAt(i, m); iL.setMatrixAt(i, m); green(iL, i, n); col.addCircle(x, y, [0.32, 0.3, 0.36, 0.24, 0.5][kind] * k);
+    });
+  });
+  const iB = mk(BUSH(), M.foliage, shrubs.length), iM = mk(MAST(), M.foliage, masts.length); iB.userData.noAO = iM.userData.noAO = true;
+  shrubs.forEach(([x, y, r, h = 1], i) => { m.makeRotationY(i * 1.9).scale(s.set(r * 1.7, r * 1.7 * h, r * 1.7)).setPosition(x, 0, -y); iB.setMatrixAt(i, m); green(iB, i, i * 3 + 1); col.addCircle(x, y, r * 0.7); });
+  masts.forEach(([x, y, k], i) => { m.makeRotationY(i * 2.1).scale(s.set(k, k, k)).setPosition(x, 0, -y); iM.setMatrixAt(i, m); green(iM, i, i + 2, 0.8); col.addCircle(x, y, 0.45); });
   palms.forEach((_, i) => { cv.setRGB(0.9 + ((i * 0.31) % 0.2), 0.95 + ((i * 0.17) % 0.1), 0.85 + ((i * 0.23) % 0.2)); iC.setColorAt(i, cv); });
   return group;
 }
