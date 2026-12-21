@@ -18,8 +18,9 @@ export function buildGround(data, batch, col) {
   const paved = data.paved.map(p => shapeFromRing(p.outer, p.holes));
   batch.add('pavers', flatGeometry(paved, 0.02));
   batch.add('apron', flatGeometry(data.aprons.map(r => shapeFromRing(ccw(r))), 0.024)); // concrete in front of the Medical Centre and round to the laundry
-  // concrete footpaths (the first runs from the south road past the courts, the others join it)
-  data.paths.forEach((p, i) => batch.add('path', flatGeometry([shapeFromRing(ccw(stripRing(p.pts, p.w / 2)))], 0.046 - i * 0.004)));
+  // brick footpaths (the first runs from the south road past the courts, the others join it)
+  data.paths.forEach((p, i) => batch.add('pavers', flatGeometry([shapeFromRing(ccw(stripRing(p.pts, p.w / 2)))], 0.046 - i * 0.004)));
+  { const [a, b] = data.paths[0].pts.slice(-2), t = 0.47, c = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; batch.add('path', flatGeometry([shapeFromRing(ccw(stripRing([c, b], data.paths[0].w / 2)))], 0.05)); } // the last stretch is concrete
   // fields
   for (const f of data.fields) batch.add('field', flatGeometry([shapeFromRing(f)], 0.025));
   batch.add('ground', flatGeometry([shapeFromRing(data.bare)], 0.032)); // worn patch on the second field
@@ -97,9 +98,5 @@ function fieldLines(p, batch) {
     const a0 = (i / 40) * Math.PI * 2, a1 = ((i + 1) / 40) * Math.PI * 2;
     line(Math.cos(a0) * 9.15, Math.sin(a0) * 9.15, Math.cos(a1) * 9.15, Math.sin(a1) * 9.15);
   }
-  // goals
-  for (const s of [-1, 1]) {
-    for (const z of [-3.66, 3.66]) { const p = box(0.12, 2.44, 0.12); p.translate(s * W / 2, 1.22 - y, z); batch.add('lines', p, m); }
-    const bar = box(0.12, 0.12, 7.44); bar.translate(s * W / 2, 2.44 - y, 0); batch.add('lines', bar, m);
-  }
+  // the goals are in sports.js
 }

@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { wallGeometry, archRing, cylinder, openingPoints, metricUV } from './kit.js';
 import { wall, coping, edge, put } from './buildings.js';
 import { shapeFromRing, flatGeometry } from './util.js';
+import { ADMIN_FLOOR } from './details.js';
 
 // poly = [SW, SE, NE, NW]; the real footprints are not quite square, so points are blended between the corners
 export function frame([sw, se, ne, nw], W, D, { batch, col }) {
@@ -49,7 +50,8 @@ function cafeteria(poly, ctx) {
 
   // ---- outside
   arches(side(0, 0, 32.5, 0), 10.6, 32.3, 4, 4.75, false, [{ x: 1.05, y: 0, w: 4.6, h: 4.6, type: 'quarter', glass: false }]); // the half arch faces the plaza
-  for (const [e, x, w] of [[side(32.5, 0, 32.5, 5.5), 0.95, 3.6], [side(32.5, 5.5, 39, 5.5), 1.3, 3.9]]) { wall(ctx, e, top, [{ x, y: 0, w, h: 5.2, type: 'pointed', k: 0.85, glass: false }], { t: 0.5, back: true }); coping(batch, e, top, 0.5); }
+  // over the terrace two big quarter arches meet at the inner corner and swing down to the outer ones
+  for (const [e, x, w, flip] of [[side(32.5, 0, 32.5, 5.5), 0.5, 4.5, false], [side(32.5, 5.5, 39, 5.5), 0.5, 5.4, true]]) { wall(ctx, e, top, [{ x, y: 0, w, h: 5.3, type: 'quarter', flip, glass: false }], { t: 0.5, back: true }); coping(batch, e, top, 0.5); }
   for (const e of [side(32.5, 0, 39, 0), side(39, 0, 39, 5.5)]) { wall(ctx, e, FL + 1, [{ x: 0.7, y: FL + 0.12, w: e.L - 1.4, h: 0.55, type: 'segment', rise: 0.5, glass: false }], { t: 0.4, back: true }); coping(batch, e, FL + 1, 0.4); } // terrace parapet
   arches(side(39, 5.5, 39, D), 0.4, 20, 4, 4.2, false);
   { // north: a long strip of fins under the roof, two small boxes, a tall narrow window in the corner block
@@ -115,7 +117,8 @@ function admin(poly, ctx) {
   const core = [side(C0, V0, C1, V0), side(C1, V0, C1, V1), side(C1, V1, C0, V1), side(C0, V1, C0, V0)];
   core.forEach((e, i) => wall(ctx, e, CEIL, i % 2 ? [] : [{ x: e.L / 2 - 0.9, y: 0.08, w: 1.8, h: 2.4, type: 'rect', dim: true }], { t: 0.25, glassZ: -0.1 }));
   { const e = side(E, D, E, 0); wall(ctx, e, CEIL, [], { t: 0.25 }); }
-  slab('ceil', CEIL, CEIL + 0.2, U, E, 0.4, D - 0.4); flat('pavers', 0.04, U, E, 0.4, D - 0.4);
+  slab('ceil', CEIL, CEIL + 0.2, U, E, 0.4, D - 0.4); slab('pavers', 0, ADMIN_FLOOR, U, E, 0.36, D - 0.36); slab('band', 0, ADMIN_FLOOR / 2, U, E, 0.04, D - 0.04); // two shallow steps up from both sides
+  { const [a, b] = [at((U + E) / 2, 0), at((U + E) / 2, 0.55)], [c, d] = [at((U + E) / 2, D), at((U + E) / 2, D - 0.55)], h = (E - U) / 2; ctx.col.addFloor(...a, ...b, h, 0, ADMIN_FLOOR); ctx.col.addFloor(...c, ...d, h, 0, ADMIN_FLOOR); ctx.col.addFloor(...b, ...d, h, ADMIN_FLOOR); }
 
   // west block: small framed windows either side of a tall dark slot with the side entrance, boxes hung from the top
   const small = (e, list) => { for (const [x, y] of list) for (const s of [-1, 1]) put(batch, 'brick', e.m, 0.22, 1.5, 0.35, x + s * 0.5, y + 0.6, 0.14); return list.map(([x, y]) => ({ x: x - 0.4, y, w: 0.8, h: 1.2, type: 'rect', dim: true })); };

@@ -15,6 +15,7 @@ import { buildFans } from './cds.js';
 import { buildInteriors } from './interiors.js';
 import { buildFeatures, buildLamps } from './features.js';
 import { buildVegetation } from './vegetation.js';
+import { buildGarden } from './garden.js';
 import { Collision } from './collision.js';
 import { loadCharacter } from './character.js';
 import { Bike } from './bike.js';
@@ -92,7 +93,7 @@ async function boot() {
   scene.add(buildLamps(data, M, col));
   fans = buildFans(data, M, reduceMotion); scene.add(fans);
   rooms = buildInteriors(data, col, M); for (const r of rooms) scene.add(r.group);
-  vegGroup = buildVegetation(data, M, col); scene.add(vegGroup);
+  vegGroup = buildVegetation(data, M, col); scene.add(vegGroup); scene.add(buildGarden(data, M, col));
   progress(0.84, 'Bringing in the student…'); await nextFrame();
   character = await loadCharacter('./models/student.gltf', M);
   scene.add(character.root);

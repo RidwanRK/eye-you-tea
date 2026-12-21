@@ -20,11 +20,11 @@ export function openingPoints(o, seg = 7) {
     if (h - rise > 0.02) P.push(new THREE.Vector2(x, y));
     return P;
   }
-  if (o.type === 'quarter') { // half an arch: upright on the right, curving down to the left
+  if (o.type === 'quarter') { // half an arch: upright on the right, curving down to the left (flip: the other way round)
     P.push(new THREE.Vector2(x + w, y));
     for (let i = 0; i < 12; i++) { const t = Math.PI / 2 * (1 + i / 12); P.push(new THREE.Vector2(x + w + Math.cos(t) * w, y + Math.sin(t) * h)); }
     P.push(new THREE.Vector2(x, y));
-    return P;
+    return o.flip ? P.map(p => new THREE.Vector2(2 * x + w - p.x, p.y)).reverse() : P;
   }
   if (o.type === 'bowl') { // half circle hanging from a flat top (the mosque windows)
     // with a stem it runs on down to the foot of the wall, `stem` metres wide
@@ -163,8 +163,10 @@ export function edgeMatrix(ax, ay, bx, by, base = 0) {
 
 // ---------------------------------------------------------------- batching
 // Ground, paint, signs and small things that throw no shadow worth drawing.
-const FLAT = new Set(['lines', 'pane', 'tube', 'terrazzo', 'litter', 'chain', 'grass', 'field', 'ground', 'asphalt', 'pavers', 'path', 'earth', 'court', 'courtRed', 'courtEarth', 'courtDirt', 'oldSlab', 'pondFloor', 'soil',
+const FLAT = new Set(['lines', 'pane', 'tube', 'terrazzo', 'litter', 'chain', 'grass', 'field', 'ground', 'asphalt', 'pavers', 'path', 'earth', 'court', 'courtRed', 'courtSlab', 'plaza', 'board', 'boardLit', 'stain', 'blossom', 'courtDirt', 'oldSlab', 'pondFloor', 'soil',
   'marigold', 'redflower', 'map', 'mural', 'lamp', 'led', 'glow', 'glass', 'glassDim', 'nuFacade', 'hallSign', 'mosqueSign', 'audSign', 'lakeSign', 'parkSign', 'middleSign', 'solarSign', 'busSign', 'sign', 'acad3Sign', 'acadFloor', 'acadTrim', 'acadDoor', 'flashing', 'soffit', 'ramp', 'apron', 'medSign', 'medPlate', 'laundrySign']);
+// Things there are only a few of: grouped over a wider area, so that they cost fewer draw calls.
+const WIDE = new Set(['board', 'boardLit', 'stain', 'blossom', 'courtDirt', 'courtSlab', 'plaza', 'greenDoor', 'redleaf', 'marigold', 'redflower', 'bin', 'mirror', 'redroof', 'steel', 'pole', 'chain', 'mesh', 'lattice', 'soil', 'cream', 'sheet', 'redsteel']);
 export class Batch {
   constructor(chunk = 100) { this.chunk = chunk; this.parts = new Map(); }
   add(mat, geom, matrix) {
@@ -175,7 +177,7 @@ export class Batch {
     if (!g.attributes.uv) metricUV(g);
     g.computeBoundingBox();
     const c = g.boundingBox.getCenter(new THREE.Vector3());
-    const key = `${mat}|${Math.floor(c.x / this.chunk)}|${Math.floor(c.z / this.chunk)}`;
+    const size = WIDE.has(mat) ? this.chunk * 3 : this.chunk, key = `${mat}|${Math.floor(c.x / size)}|${Math.floor(c.z / size)}`;
     if (!this.parts.has(key)) this.parts.set(key, []);
     this.parts.get(key).push(g);
   }
@@ -188,7 +190,7 @@ export class Batch {
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, materials[mat]);
       m.castShadow = shadows && !FLAT.has(mat);
-      m.userData.noAO = mat === 'pane' || mat === 'chain'; // clear glass, wire
+      m.userData.noAO = mat === 'pane' || mat === 'chain' || mat === 'stain'; // clear glass, wire
       m.receiveShadow = true;
       m.matrixAutoUpdate = false;
       group.add(m);

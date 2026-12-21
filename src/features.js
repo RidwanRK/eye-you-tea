@@ -6,12 +6,15 @@ import { ccw, flatGeometry, shapeFromRing, pointInPoly } from './util.js';
 import { buildWalks, spikes, latticeArches } from './walks.js';
 import { buildYard } from './yard.js';
 import { buildNorth } from './north.js';
+import { buildSports } from './sports.js';
+import { buildBeds } from './garden.js';
+import { buildDetails } from './details.js';
+import { boardPicture } from './details-art.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function buildFeatures(data, batch, col) {
   boundaryWall(data, batch, col);
   mainGate(data.mainGate, batch, col);
-  oldGate(data.oldGate, batch, col);
   fiveGate(data.gate5, batch, col);
   minaret(data.minaret, batch, col);
   for (const s of data.screens) polyline(s, (m, L, a, b) => { screen(m, L, a, b, batch, col); bank(m, L, a, b, data.water, batch); });
@@ -22,19 +25,22 @@ export function buildFeatures(data, batch, col) {
     batch.add('roof', new THREE.CircleGeometry(2.75, 32).rotateX(-Math.PI / 2).translate(0, 3.98, 0), m); col.addCircle(x, y, 2.75);
   }
   portal(data.portal, batch, col);
-  plazaGrid(data.plaza, batch);
+  batch.add('plaza', flatGeometry([shapeFromRing(ccw(data.plaza))], 0.03));
+  plazaGrid(data.plaza, data.buildings.find(b => b.kind === 'mosque').poly, batch);
   courts(data.courts, batch, col);
   kiosk(data.kiosk, batch, col);
   for (const [x, y] of data.globes) globeLamp(x, y, batch, col);
-  for (const [x, y] of data.flags) { const m = toM(x, y); batch.add('lines', cylinder(0.05, 8.5, 8), m); put(batch, 'flag', m, 1.5, 0.9, 0.02, 0.78, 7.9, 0); col.addCircle(x, y, 0.15); }
+  data.flags.forEach(([x, y], i) => { const m = toM(x, y); batch.add('lines', cylinder(0.05, 8.5, 8), m); batch.add('board', boardPicture(['flagOIC', 'flagBD', 'flagIUT'][i % 3], 1.5, 0.95).translate(0.8, 7.9, 0), m); col.addCircle(x, y, 0.15); });
   for (const line of data.kerbs) polyline(line, (m, L) => put(batch, 'band', m, L + 0.1, 0.13, 0.22, L / 2, 0.065, 0));
   for (const line of data.hedges) polyline(line, (m, L, a, b) => { put(batch, 'hedge', m, L, 0.75, 0.9, L / 2, 0.375, 0); col.addWall(...a, ...b, 0.4); });
   // short white posts along the footpath in front of the gym
   for (const line of data.posts) polyline(line, (m, L, a, b) => { const n = Math.round(L / 2.6); for (let i = 0; i <= n; i++) { const t = i / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; put(batch, 'cream', m, 0.14, 0.9, 0.14, t * L, 0.45, 0); col.addCircle(x, y, 0.1); } });
-  footbridge(data.footbridge, batch);
   buildWalks(data, batch, col);
   buildYard(data, batch, col);
   buildNorth(data, batch, col);
+  buildSports(data, batch, col);
+  buildBeds(data, batch, col);
+  buildDetails(data, batch, col);
 }
 
 const toM = (x, y, rot = 0) => new THREE.Matrix4().makeRotationY(rot).setPosition(x, 0, -y);
@@ -112,9 +118,8 @@ function mainGate(g, batch, col) {
       wallLocal(col, e, -W / 2 + 0.4, -0.4, W / 2 - 0.4, -0.4, 0.42);
     } else for (const s of [-1, 1]) wallLocal(col, e, s * 3.45, -0.35, s * (W / 2 - 0.4), -0.35, 0.55);
   }
-  // emblem plates either side of the street arch
-  const kite = new THREE.Shape([[0, -0.62], [0.22, -0.5], [0.17, -0.38], [0.36, -0.12], [0.36, 0.22], [0.2, 0.5], [0, 0.68], [-0.2, 0.5], [-0.36, 0.22], [-0.36, -0.12], [-0.17, -0.38], [-0.22, -0.5]].map(p => new THREE.Vector2(...p)));
-  for (const s of [-1, 1]) batch.add('cream', metricUV(new THREE.ExtrudeGeometry(kite, { depth: 0.08, bevelEnabled: false })), shift(o, s * 4.35, 7.55, zf));
+  // emblems either side of the street arch: the crest on the left, the round one of the OIC on the right
+  for (const d of [0.03, 0.055, 0.08]) { batch.add('board', boardPicture('crest', 0.92), shift(o, -4.5, 7.5, zf + d)); batch.add('board', boardPicture('globe', 1.0), shift(o, 4.5, 7.5, zf + d)); }
   // flared eaves: an upturned pyramid, flat on top
   const flare = new THREE.CylinderGeometry((W / 2 + 1.95) * Math.SQRT2, (W / 2 + 0.06) * Math.SQRT2, 1.6, 4, 1).rotateY(Math.PI / 4).toNonIndexed(); flare.computeVertexNormals();
   batch.add('render', metricUV(flare).translate(0, H + 0.8, 0), m); put(batch, 'render', m, W + 4.0, 0.12, W + 4.0, 0, H + 1.63, 0);
@@ -131,7 +136,7 @@ function mainGate(g, batch, col) {
     // name board standing on the street edge of the canopy
     const L = 8.0, xm = s * (4.55 + L / 2);
     put(batch, 'dark', o, L + 0.08, 1.52, 0.14, xm, yc + 1.02, -0.5);
-    batch.add('sign', new THREE.PlaneGeometry(L, 1.45), shift(o, xm, yc + 1.02, -0.42));
+    batch.add(s < 0 ? 'sign' : 'board', s < 0 ? new THREE.PlaneGeometry(L, 1.45) : boardPicture('gate2', L, 1.45), shift(o, xm, yc + 1.02, -0.42)); // English and Bengali, then Arabic and French
     // street wall below it: panels between piers, sloped brick base, and a return to the gatehouse
     const x0 = 4.75, len = out + 0.6 - x0, wm = shift(o, s > 0 ? x0 : -x0 - len, 0, 0);
     batch.add('brick', wallGeometry(len, 2.35, 0.35, [], { back: true }).translate(0, -0.2, 0), wm); put(batch, 'band', wm, len + 0.06, 0.12, 0.5, len / 2, 2.2, -0.17); put(batch, 'band', wm, len, 0.5, 0.02, len / 2, 0.25, 0.005);
@@ -143,13 +148,6 @@ function mainGate(g, batch, col) {
   }
   // low steel gate across the road (the campus ends here)
   batch.add('metal', bars(5.5, 1.5), shift(o, 0, 0, zf - 0.45)); wallLocal(col, o, -3, zf - 0.45, 3, zf - 0.45, 0.35);
-}
-
-// The older gate on the highway, at the end of the hall road.
-function oldGate(g, batch, col) {
-  const m = toM(g.x, g.y, g.rot);
-  for (const s of [-1, 1]) { put(batch, 'brick', m, 1.1, 3.4, 1.1, s * (g.half - 0.5), 1.7, 0); put(batch, 'band', m, 1.3, 0.2, 1.3, s * (g.half - 0.5), 3.5, 0); }
-  batch.add('metal', bars(g.half * 2 - 2.1, 2.3), m); wallLocal(col, m, -g.half, 0, g.half, 0, 0.4);
 }
 
 // Five Fundamentals Gate, after photographs: five equal brick slabs across the walkway, almost as wide as
@@ -215,25 +213,40 @@ function portal(p, batch, col) {
   put(batch, 'roof', m, W - 0.2, 0.3, D - 0.2, 0, H - 0.3, 0); put(batch, 'slab', m, w + 0.4, 0.2, D - 1.1, 0, 5.4, 0);
 }
 
-// White lines painted on the plaza: rows of separate rectangles with a narrow gap between them.
-function plazaGrid(poly, batch) {
-  const S = 4.65, G = 0.42, w = 0.035, a = 0.054, ca = Math.cos(a), sa = Math.sin(a), ox = Math.min(...poly.map(p => p[0])), oy = Math.min(...poly.map(p => p[1])), parts = [];
-  const at = (u, v) => [ox + u * ca - v * sa, oy + u * sa + v * ca];
-  const line = (u0, v0, u1, v1) => { const [x, y] = at((u0 + u1) / 2, (v0 + v1) / 2); parts.push(new THREE.PlaneGeometry(Math.abs(u1 - u0) + w * 2, Math.abs(v1 - v0) + w * 2).rotateX(-Math.PI / 2).rotateY(a).translate(x, 0.034, -y)); };
+// White lines painted on the plaza: rows of separate squares with a gap between them. Where a wall or a pond comes in the
+// way the square is cut to follow it. A small drain cover lies in every fourth square.
+function clip(ring, [px, py, nx, ny]) { // the part of a ring on the side of the line that (nx, ny) points to
+  const out = [], d = p => (p[0] - px) * nx + (p[1] - py) * ny;
+  ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length], a = d(p), b = d(q); if (a >= 0) out.push(p); if (a * b < 0) { const t = a / (a - b); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } });
+  return out;
+}
+const ringArea = r => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+const sideLines = (ring, off) => ring.map(([x, y], i) => { const [u, v] = ring[(i + 1) % ring.length], L = Math.hypot(u - x, v - y), nx = (v - y) / L, ny = -(u - x) / L; return [x + nx * off, y + ny * off, nx, ny]; }); // lines moved outwards from an anticlockwise ring
+function plazaGrid(poly, mosque, batch) {
+  const S = 4.65, G = 0.42, w = 0.05, a = 0.054, ca = Math.cos(a), sa = Math.sin(a), ox = Math.min(...poly.map(p => p[0])), oy = Math.min(...poly.map(p => p[1])), parts = [], drains = [];
+  const at = (u, v) => [ox + u * ca - v * sa, oy + u * sa + v * ca], walls = sideLines(ccw(mosque), 0.55), ring = ccw(poly), edge = sideLines(ring, -0.6); // the plaza's own edge, moved in
+  const line = (p, q) => { const L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L > 0.05) parts.push(new THREE.PlaneGeometry(L + w, w).rotateX(-Math.PI / 2).rotateY(Math.atan2(q[1] - p[1], q[0] - p[0])).translate((p[0] + q[0]) / 2, 0.047, -(p[1] + q[1]) / 2)); };
   for (let i = -3; i < 24; i++) for (let k = -3; k < 24; k++) {
-    const u0 = i * S + G, u1 = (i + 1) * S - G, v0 = k * S + G, v1 = (k + 1) * S - G;
-    if (![[u0, v0], [u1, v0], [u1, v1], [u0, v1]].every(q => pointInPoly(...at(...q), poly))) continue;
-    line(u0, v0, u1, v0); line(u0, v1, u1, v1); line(u0, v0, u0, v1); line(u1, v0, u1, v1);
+    const u0 = i * S + G, u1 = (i + 1) * S - G, v0 = k * S + G, v1 = (k + 1) * S - G, full = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(q => at(...q)), mid = at((u0 + u1) / 2, (v0 + v1) / 2);
+    let box = full;
+    // cut at every edge of the plaza that passes through this square
+    ring.forEach((p, n) => { const q = ring[(n + 1) % ring.length], [ex, ey, nx, ny] = edge[n], L = Math.hypot(q[0] - p[0], q[1] - p[1]), s = ((mid[0] - p[0]) * (q[0] - p[0]) + (mid[1] - p[1]) * (q[1] - p[1])) / L, d = (mid[0] - ex) * nx + (mid[1] - ey) * ny; if (s > -1.5 && s < L + 1.5 && d > -3 && d < 3) box = clip(box, [ex, ey, -nx, -ny]); });
+    if (box.length < 3 || !box.every(q => pointInPoly(...q.map((c, j) => c * 0.96 + mid[j] * 0.04), poly) || pointInPoly(...q, poly))) continue;
+    // the mosque takes a bite: keep the largest piece that lies outside one of its walls
+    if (!box.every(q => walls.some(([x, y, nx, ny]) => (q[0] - x) * nx + (q[1] - y) * ny > 0)) || pointInPoly(...mid, mosque)) box = walls.map(l => clip(box, l)).reduce((m, r) => (r.length > 2 && ringArea(r) > ringArea(m) ? r : m), []);
+    if (box.length < 3 || ringArea(box) < 1.6) continue;
+    box.forEach((p, n) => line(p, box[(n + 1) % box.length]));
+    if (i % 2 === 0 && k % 2 === 0 && box === full) drains.push(new THREE.PlaneGeometry(0.42, 0.42).rotateX(-Math.PI / 2).rotateY(a).translate(mid[0], 0.046, -mid[1]));
   }
-  if (parts.length) batch.add('lines', mergeGeometries(parts));
+  if (parts.length) batch.add('lines', mergeGeometries(parts)); if (drains.length) batch.add('dark', mergeGeometries(drains));
 }
 
-// The two courts by the highway wall, after photographs and satellite images: green paint straight on an old
-// concrete slab (tennis, north) and on bare ground (basketball, south, with three filled red circles).
+// The two courts by the highway wall, after photographs and satellite images: green paint straight on old
+// concrete slabs (tennis, north; basketball, south, with three filled red circles).
 function courts(list, batch, col) {
   for (const c of list) {
     const basket = c.kind === 'basket', slab = ccw(c.slab), m = toM(c.c[0], c.c[1], c.rot), w = c.w, l = c.l, W = 0.03, y = 0.056;
-    batch.add(basket ? 'courtEarth' : 'oldSlab', flatGeometry([shapeFromRing(slab)], 0.03));
+    batch.add(basket ? 'courtSlab' : 'oldSlab', flatGeometry([shapeFromRing(slab)], 0.03));
     const flat = (mat, x0, z0, x1, z1, h) => batch.add(mat, new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, h, (z0 + z1) / 2), m);
     const ring = (mat, r0, r1, z, h, from = 0, len = Math.PI * 2) => batch.add(mat, new THREE.RingGeometry(r0, r1, 40, 1, from, len).rotateX(-Math.PI / 2).translate(0, h, z), m);
     const hl = (x0, x1, z) => flat('lines', x0, z - W, x1, z + W, y), vl = (x, z0, z1) => flat('lines', x - W, z0, x + W, z1, y);
@@ -301,14 +314,6 @@ function globeLamp(x, y, batch, col) {
     batch.add('dark', new THREE.TubeGeometry(new THREE.CatmullRomCurve3([at(0.05, 4.2), at(0.3, 4.62), at(0.62, 4.6), at(0.72, 4.4)]), 10, 0.028, 6), m); ball(d.x * 0.72, 4.18, d.z * 0.72);
   }
   col.addCircle(x, y, 0.22);
-}
-
-// Covered footbridge over the highway, outside the wall.
-function footbridge(f, batch) {
-  const L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]), m = edgeMatrix(...f.a, ...f.b);
-  put(batch, 'concrete', m, L, 0.5, 4.2, L / 2, 6.2, 0); put(batch, 'redroof', m, L, 0.15, 5.2, L / 2, 9.2, 0);
-  for (const z of [-2, 2]) { put(batch, 'metal', m, L, 1.1, 0.06, L / 2, 7.0, z); for (let x = 0.5; x < L; x += 4) put(batch, 'metal', m, 0.1, 2.8, 0.1, x, 7.8, z); }
-  for (const x of [1, L / 2, L - 1]) put(batch, 'concrete', m, 0.9, 6, 2.4, x, 3, 0);
 }
 
 // Street lamps (instanced): pole + arm in one mesh, lamp heads in another. The arm reaches over the road.

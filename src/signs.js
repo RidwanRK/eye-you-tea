@@ -1,5 +1,6 @@
 // Pictures drawn in code for signs and wall art seen on the walk, so no photographs are needed.
 import * as THREE from 'three';
+import { crest, globe } from './details-art.js';
 
 function canvas(w, h, draw, { repeat = 0 } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
@@ -27,12 +28,21 @@ export const lattice = () => canvas(128, 128, g => {
   g.moveTo(64, 0); g.lineTo(64, 128); g.stroke();
 }, { repeat: 0.9 });
 
-// The board by the main road: a simple plan of the campus drawn from the map data.
-export const mapPicture = data => canvas(1024, 474, (g, w, h) => {
-  g.fillStyle = '#e9ebe2'; g.fillRect(0, 0, w, h);
-  const xs = data.boundary.map(p => p[0]), ys = data.boundary.map(p => p[1]), x0 = Math.min(...xs), y1 = Math.max(...ys), k = Math.min((w - 40) / (Math.max(...xs) - x0), (h - 30) / (y1 - Math.min(...ys)));
-  const ox = (w - k * (Math.max(...xs) - x0)) / 2, path = (r, c) => { g.beginPath(); r.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](ox + (x - x0) * k, 15 + (y1 - y) * k)); g.closePath(); g.fillStyle = c; g.fill(); };
-  path(data.boundary, '#8fb573'); for (const f of data.fields) path(f, '#b4d18c'); path(data.treePark, '#5f9152'); for (const p of data.water) path(p, '#6fa9c9'); for (const b of data.buildings) if (b.poly) path(b.poly, '#a8432f');
+// The board by the main road: title, emblems, a plan with south at the top (as on the real one) and the numbered list.
+const PLACES = [['IUT Main Gate', [268, -64]], ['Five Fundamentals', [94, -58]], ['IUT Mosque', [38, -32]], ['Auditorium', [-5, -17]], ['Cafeteria/Library', [75, 17]], ['Administrative Building', [21, 24]], ['Indoor Sports Ground', [190, 38]], ['CDS/Student Center', [142, 36]], ['Male Common Facility Building', [211, 113]], ['South Hall of Residence', [85, 75], [135, 79], [184, 82]], ['North Hall of Residence', [80, 130], [130, 134], [179, 137]], ['1st Academic Building', [16, 69]], ['Car Parking Area', [13, 92]], ['2nd Academic Building', [13, 121]], ['Southern Workshop', [-74, 56]], ['Middle Workshop', [-74, 84]], ['Northern Workshop', [-77, 112]], ['3rd Academic Building', [-76, 131]], ['Electrical Substation', [-68, 31]], ['VC Residence', [-83, -107]], ['Female Hall of Residence', [-145, -90], [-132, -124]], ['F Type Bungalow', [-125, -66]], ['D Type Building', [-135, -27]], ['Medical Center/Laundry', [-207, 88]], ['New Male Hall (Under Construction)', [-145, 102]], ['Studio Apartments (Proposed)', [-150, 40]], ['New Academic Building (Proposed)', [-10, -110]]];
+export const mapPicture = data => canvas(1400, 844, (g, w, h) => {
+  g.fillStyle = '#eef0ec'; g.fillRect(0, 0, w, h); g.fillStyle = '#23302a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 44px ${SERIF}`; g.fillText('ISLAMIC UNIVERSITY OF TECHNOLOGY (IUT)', w / 2, 66, 960); g.fillText('BOARD BAZAR, GAZIPUR', w / 2, 118, 700);
+  crest(g, 130, 88, 140); globe(g, w - 130, 88, 62);
+  const X = 40, Y = 178, W = 900, H = 630, xs = data.boundary.map(p => p[0]), ys = data.boundary.map(p => p[1]), x1 = Math.max(...xs), y0 = Math.min(...ys), k = Math.min((W - 110) / (x1 - Math.min(...xs)), (H - 70) / (Math.max(...ys) - y0)), at = ([x, y]) => [X + 80 + (x1 - x) * k, Y + 40 + (y - y0) * k];
+  g.save(); g.beginPath(); g.rect(X, Y, W, H); g.clip(); g.fillStyle = '#5d625c'; g.fillRect(X, Y, W, H);
+  for (const o of data.outside) { const [px, py] = at(o.poly[0]); g.fillStyle = '#8b8c86'; g.fillRect(px - 8, py - 7, 16, 14); }
+  const path = (r, c) => { g.beginPath(); r.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...at(p))); g.closePath(); g.fillStyle = c; g.fill(); }, line = (pts, c, t) => { g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](...at(p))); g.strokeStyle = c; g.lineWidth = t; g.stroke(); };
+  line(data.roads[0].pts, '#1c1d1e', 46); path(data.boundary, '#8fd02a'); for (const p of data.paved) { g.beginPath(); for (const r of [p.outer, ...p.holes]) r.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...at(q))); g.fillStyle = '#efc7a6'; g.fill('evenodd'); }
+  for (const f of data.fields) path(f, '#2f5a26'); path(data.plaza, '#6b2a20'); for (const p of data.water) path(p, '#2a6fb8'); for (const c of data.courts) path(c.slab, '#9aa09e'); g.fillStyle = '#2f6a1c'; for (const t of data.trees) if (t[3] === 3) { const [px, py] = at(t); g.beginPath(); g.arc(px, py, 5, 0, 7); g.fill(); }
+  for (const b of data.buildings) if (b.poly) path(b.poly, b.kind === 'longshed' || b.kind === 'carport' ? '#b01c22' : '#a2432f'); path(data.site, 'rgba(162,67,47,.55)'); line([...data.boundary, data.boundary[0]], '#f4f4f0', 5);
+  g.font = `600 17px ${SANS}`; g.fillStyle = '#fff'; PLACES.forEach(([, ...spots], i) => spots.forEach(p => { const [px, py] = at(p); g.fillText(i + 1, px, py); })); g.font = `600 15px ${SANS}`; for (const [t, p] of [['CENTRAL FIELD', [184, -36]], ['SOUTHERN FIELD', [45, -103]], ['LAKE', [60, -62]], ['LAKE', [105, -10]], ['LAKE', [-8, -56]]]) g.fillText(t, ...at(p)); g.restore();
+  g.textAlign = 'left'; g.fillStyle = '#23302a'; g.font = `500 19.5px ${SANS}`; PLACES.forEach(([s], i) => g.fillText(`${i + 1}. ${s}`, 966, 190 + i * 23.6, 330));
+  g.save(); g.translate(1330, 440); g.fillStyle = '#23302a'; for (let i = 0; i < 4; i++) { g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(0, -42); g.lineTo(8, -8); g.lineTo(0, 0); g.lineTo(-8, -8); g.fill(); } g.textAlign = 'center'; g.font = `700 18px ${SERIF}`; for (const [t, x, y] of [['S', 0, -56], ['N', 0, 58], ['E', -56, 2], ['W', 56, 2]]) g.fillText(t, x, y); g.restore();
 });
 
 // The painting on the auditorium wall: rings of pen strokes in white and gold on black. Only the idea of the real

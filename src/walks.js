@@ -26,7 +26,7 @@ export function buildWalks(data, batch, col) {
   }
 }
 
-function bed({ pts: [a, b], w, h, mat }, batch, col) {
+export function bed({ pts: [a, b], w, h, mat }, batch, col) {
   const flowers = ['marigold', 'redflower', 'redleaf'].includes(mat) ? mat : null; if (flowers && mat !== 'redleaf') mat = 'hedge';
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]), m = edgeMatrix(...a, ...b), r = Math.min(w, h) * 0.32;
   // clipped plants: straight sides with rounded shoulders
@@ -48,7 +48,7 @@ function planter(x, y, r, batch, col) {
   col.addCircle(x, y, r);
 }
 
-function speedBump({ a, b }, batch) {
+export function speedBump({ a, b }, batch) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]), m = edgeMatrix(...a, ...b), n = Math.round(L / 0.55);
   for (let i = 0; i < n; i++) put(batch, i % 2 ? 'dark' : 'yellow', m, L / n, 0.05, 0.4, (i + 0.5) * L / n, 0.045, 0);
 }
@@ -56,7 +56,7 @@ function speedBump({ a, b }, batch) {
 function mapBoard({ x, y, rot }, batch, col) { // faces the road
   const m = toM(x, y, rot + Math.PI);
   put(batch, 'brick', m, 3.6, 2.3, 0.35, 0, 1.15, 0); put(batch, 'band', m, 3.7, 0.1, 0.45, 0, 2.33, 0);
-  put(batch, 'cream', m, 2.3, 1.15, 0.05, 0, 1.4, 0.19); picture(batch, 'map', m, 2.16, 1.0, 0, 1.4, 0.222);
+  put(batch, 'greenDoor', m, 2.74, 1.7, 0.05, 0, 1.28, 0.19); picture(batch, 'map', m, 2.62, 1.58, 0, 1.28, 0.222);
   col.addWall(...at(m, -1.7, 0), ...at(m, 1.7, 0), 0.25);
 }
 

@@ -8,12 +8,12 @@ import { rng } from './util.js';
 const UP = new THREE.Vector3(0, 1, 0), V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // a tapering limb from a to b
-function limb(a, b, r0, r1, n = 6) {
+export function limb(a, b, r0, r1, n = 6) {
   const d = b.clone().sub(a), L = d.length(), g = new THREE.CylinderGeometry(r1, r0, L, n, 1, true);
   return g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.divideScalar(L))).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2).toNonIndexed();
 }
 // leaf cards over a flattened ball, lit as a soft clump inside a larger crown
-function clump(c, R, flat, n, r, heart) {
+export function clump(c, R, flat, n, r, heart) {
   const out = [];
   for (let i = 0; i < n; i++) {
     const a = i * 2.399 + r(), h = 1 - 2 * (i + 0.5) / n, s = Math.sqrt(1 - h * h), d = V(Math.cos(a) * s, h, Math.sin(a) * s), size = R * (1.25 + r() * 0.45);
@@ -29,7 +29,7 @@ function clump(c, R, flat, n, r, heart) {
   return out;
 }
 // trunk to the fork, then a branch to every clump; `white`: painted foot
-function tree(seed, { fork, r0, lean = 0, clumps, cards = 9, flat = 0.8, white = 1.25 }) {
+export function tree(seed, { fork, r0, lean = 0, clumps, cards = 9, flat = 0.8, white = 1.25 }) {
   const r = rng(seed), top = V(lean, fork, lean * 0.4), wood = [], leaves = [], heart = V(0, 0, 0); clumps.forEach(c => heart.add(V(c[0], c[1] * 0.92, c[2]))); heart.divideScalar(clumps.length);
   const mid = V(lean * 0.35 + (r() - 0.5) * 0.15, fork * 0.5, (r() - 0.5) * 0.15), foot = V(0, 0, 0), at = foot.clone().lerp(mid, white / (fork * 0.5));
   const paint = (g, w) => { const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set(w ? [0.8, 0.79, 0.76] : [0.085, 0.064, 0.05], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };

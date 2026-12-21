@@ -8,8 +8,11 @@ import { PLAZA } from './plaza.js';
 import { academic3 } from './north.js';
 import { medical, laundry } from './medical.js';
 import { ccw, shapeFromRing, flatGeometry } from './util.js';
+import { paint } from './vehicles.js';
 
 const FH = 3.5, PARAPET = 0.9, T = 0.45;
+const PALE_ROOF = { ub: 'flatWall', ab2: 'ramp' }; // newly coated roofs, nearly white from the air
+const CLOTH = [0x2f6fb5, 0xc93a3a, 0xe8e6e0, 0x3a8f5a, 0xd9a43a, 0x6a4a8a, 0x7fb4d8, 0x2a2f38, 0xd87a9a, 0xe8e6e0]; // washing in the hall windows
 
 // Facade for each side (n, e, s, w; `all` for the rest).
 const SIDES = {
@@ -79,7 +82,7 @@ export const coping = (batch, e, top, t = T) => put(batch, 'band', e.m, e.L + 0.
 function walls(poly, b, ctx) {
   const top = b.height + PARAPET, S = SIDES[b.kind] || SIDES.generic;
   for (const e of edges(poly)) { const f = S[e.side] || S.all; if (!f) continue; f(ctx, e, top, b); coping(ctx.batch, e, top); }
-  ctx.batch.add('roof', flatGeometry([shapeFromRing(poly)], b.height));
+  ctx.batch.add(PALE_ROOF[b.id] || 'roof', flatGeometry([shapeFromRing(poly)], b.height));
   if (b.kind === 'link') { ctx.batch.add('slab', flatGeometry([shapeFromRing(poly)], FH - 0.4)); ctx.batch.add('pavers', flatGeometry([shapeFromRing(poly)], 0.04)); }
 }
 
@@ -101,7 +104,12 @@ function hallFront(ctx, e, top, b) {
     const m = shift(e.m, cx - W / 2, 0, D);
     batch.add('brick', wallGeometry(W, top, D, ops), m); batch.add('glassDim', glassGeometry(ops, -D + 0.03), m);
     put(batch, 'band', m, W, 0.12, D, W / 2, top + 0.05, -D / 2);
-    for (let f = 0; f < b.floors; f++) put(batch, 'band', m, 2.2, 0.1, 0.1, W / 2, f * FH + 0.9, 0.03);
+    for (let f = 0; f < b.floors; f++) {
+      put(batch, 'band', m, 2.2, 0.1, 0.1, W / 2, f * FH + 0.9, 0.03);
+      if (b.kind !== 'hall') continue; // washing hung inside the arch, in about half of them
+      const q = Math.abs(Math.round(e.ax * 3 + e.ay * 7 + i * 13 + f * 29)); if (f === 0 || q % 9 > 4) continue;
+      for (let k = 0; k < 2 + q % 2; k++) { const w = 0.3 + ((q * 7 + k * 5) % 4) * 0.08, h = 0.42 + ((q * 3 + k * 11) % 4) * 0.1; batch.add('paint', paint(new THREE.PlaneGeometry(w, h).toNonIndexed().translate(W / 2 - 0.62 + k * 0.52, f * FH + 1.78 - h / 2, -0.2), CLOTH[(q + k * 3) % CLOTH.length]), m); }
+    }
   }
   wall(ctx, e, top, holes);
 }
@@ -204,6 +212,7 @@ function stub(b, ctx) {
   // only the outer half of the round end; the angle is measured the way CylinderGeometry does, from +z towards +x
   const a = Math.atan2(s.ox, -s.oy), half = (R, h) => { const g = new THREE.CylinderGeometry(R, R, h, 20, 1, true, a - Math.PI / 2, Math.PI).toNonIndexed(), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.PI * R, uv.getY(i) * h); return g.translate(0, h / 2, 0); };
   batch.add('brick', half(r, H), m); batch.add('band', half(r + 0.03, 0.14).translate(0, H - 0.02, 0), m);
+  if (/^[ns]h/.test(b.id)) { const g = half(r + 0.015, 5.2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 5 + b.id.charCodeAt(2) * 0.3, 1 - uv.getY(i) / 5.2); batch.add('stain', g.translate(0, H - 5.5, 0), m); } // rain-washed salts below the rim
   batch.add('roof', flatGeometry([shapeFromRing(ccw(b.poly))], H - 0.02));
   col.addCircle(c[0], c[1], r);
 }
@@ -299,14 +308,25 @@ function arcade(poly, ctx, lattice) {
   }
   batch.add('slab', flatGeometry([s], H - 0.25)); batch.add('roof', flatGeometry([s], H - 0.02)); batch.add('pavers', flatGeometry([s], 0.04));
 }
+// Towers still waiting for plaster: concrete floors and columns filled with raw brick, dark holes for windows.
+const RAW = new Set(['o511435007', 'o1055725776']);
+function rawTower(poly, H, batch) {
+  for (const e of edges(poly)) {
+    put(batch, 'brick', e.m, e.L, H, 0.3, e.L / 2, H / 2, -0.15); const n = Math.max(1, Math.round(e.L / 3.4)), p = e.L / n;
+    for (let y = 0; y < H - 1; y += 3.2) { put(batch, 'concrete', e.m, e.L + 0.1, 0.4, 0.4, e.L / 2, y + 3.0, -0.12); for (let i = 0; i < n; i++) put(batch, 'glassDim', e.m, 1.35, 1.6, 0.05, (i + 0.5) * p, y + 1.65, 0.01); }
+    for (let i = 0; i <= n; i++) put(batch, 'concrete', e.m, 0.38, H + 1.2, 0.4, Math.min(e.L - 0.19, Math.max(0.19, i * p)), (H + 1.2) / 2, -0.1);
+  }
+  batch.add('roof', flatGeometry([shapeFromRing(poly)], H));
+}
 // Plastered blocks of flats for the town outside the campus, one with only its concrete frame up so far.
-function outsideBlock(o, batch) {
+export function outsideBlock(o, batch) {
   const poly = ccw(o.poly), H = Math.max(1, Math.round(o.height / 3.2)) * 3.2;
   if (o.frame) { // floors and columns, no walls yet
     for (let y = 3.2; y <= H + 0.1; y += 3.2) batch.add('concrete', slabBox(poly, y, 0.25));
     for (const e of edges(poly)) { const n = Math.max(1, Math.round(e.L / 4.5)); for (let i = 0; i < n; i++) put(batch, 'concrete', e.m, 0.4, H + 1.4, 0.4, 0.2 + i * e.L / n, (H + 1.4) / 2, -0.3); }
     return;
   }
+  if (RAW.has(o.id)) return rawTower(poly, H, batch);
   const tints = [[0.86, 0.82, 0.74], [0.8, 0.82, 0.84], [0.92, 0.88, 0.8], [0.74, 0.7, 0.66], [0.84, 0.76, 0.68]], tint = o.tint || tints[Math.abs(hashStr(o.id)) % tints.length];
   for (const e of edges(poly)) { // whole windows only: fit the tiles to the wall
     const n = Math.max(1, Math.round(e.L / 3.2)), g = new THREE.PlaneGeometry(e.L, H).translate(e.L / 2, H / 2, 0).toNonIndexed(), uv = g.attributes.uv, c = new Float32Array(uv.count * 3);

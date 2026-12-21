@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { drawArt, drawTiles } from './cds-art.js';
 import { foliageTexture } from './trees.js';
+import { drawBoards, stainTexture } from './details-art.js';
 import {
   parkSign, middleSign, solarSign, busSign, acad3Sign, medSign, medPlate, laundrySign, foldGate, ribs, sheeting, sheetBumps, chainLink, litterTexture, solarCells, nuFacade, cityFacade, carpet, books, planks, magazines, libSign, allah,
   hallSign, mosqueSign, audSign, lakeSign, lattice, mapPicture, mural } from './signs.js';
@@ -158,8 +159,14 @@ export function buildMaterials(data) {
   M.path = macro(pbr('concrete', { color: new THREE.Color(0.66, 0.6, 0.5) }), { amp: 0.12, scale: 0.15 });
   M.oldSlab = macro(pbr('concrete', { color: new THREE.Color(0.58, 0.49, 0.42) }), { amp: 0.3, scale: 0.2 });
   M.mesh = new THREE.MeshStandardMaterial({ map: netTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 });
-  M.courtDirt = new THREE.MeshStandardMaterial({ color: 0x7d7360, roughness: 0.95 });
-  M.courtEarth = macro(new THREE.MeshStandardMaterial({ color: 0x59452f, roughness: 0.95 }), { amp: 0.25, scale: 0.12 });
+  M.courtDirt = macro(new THREE.MeshStandardMaterial({ color: 0x9a8c72, roughness: 0.98 }), { amp: 0.22, scale: 0.5 });
+  M.courtSlab = macro(pbr('concrete', { color: new THREE.Color(0.6, 0.57, 0.52) }), { amp: 0.16, scale: 0.2 });
+  // the plaza: older brick than the roads, blackened in patches
+  M.plaza = macro(pbr('pavers', { color: new THREE.Color(0.58, 0.55, 0.47) }), { amp: 0.42, scale: 0.22 });
+  { const t = drawBoards(); M.board = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, color: 0xdcdcdc, roughness: 0.75 }); M.boardLit = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.55, alphaTest: 0.5, roughness: 0.6 }); }
+  M.stain = new THREE.MeshStandardMaterial({ map: stainTexture(), transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.95 });
+  M.blossom = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  M.jackfruit = new THREE.MeshStandardMaterial({ color: 0x6f7a2a, roughness: 0.95 });
   M.hedge = macro(new THREE.MeshStandardMaterial({ color: 0x35501a, roughness: 0.95 }), { amp: 0.35, scale: 1.4 });
   M.redleaf = macro(new THREE.MeshStandardMaterial({ color: 0x45141c, roughness: 0.95 }), { amp: 0.4, scale: 2 });
   M.redflower = macro(new THREE.MeshStandardMaterial({ color: 0xb0221f, roughness: 0.95 }), { amp: 0.5, scale: 2.5 });

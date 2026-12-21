@@ -11,6 +11,7 @@ import { wall, coping, edge, put } from './buildings.js';
 import { ccw, shapeFromRing, flatGeometry } from './util.js';
 import { frond } from './vegetation.js';
 import { ART, SIZE } from './cds-art.js';
+import { boardPicture } from './details-art.js';
 
 const FL = 0.6, H = 4.9, TOP = 5.8, CEIL = 4.6;     // floor level, roof, top of the walls, ceiling
 const W = 15.25, D = 23.17, FD = 8.98;              // the whole block, and the width of the front
@@ -94,6 +95,7 @@ function outside(k, ctx) {
   batch.add('roof', flatGeometry([shapeFromRing([at(0, 0), at(W, 0), at(W, D), at(0, D)])], H + 0.01));
   k.bx('ceil', W - 0.4, 0.12, D - 0.4, W / 2, CEIL + 0.06, D / 2);
   for (const d of [0.03, 0.045, 0.06]) k.art('name', 2.6, 0.8, W + d, 5.16, 4.52, EAST); // the sign stands a little proud of the brick
+  k.add('boardLit', boardPicture('cds', 2.5), GATE.u, 4.62, D + 0.06, NORTH); // the lit sign over the back gate
   // the camera may look through the arches, not through walls
   hide(W, 0, W, 6.2, 1.54); hide(W, 0, W, FD, TOP, 3.9); hide(0, 0, W, 0, 1.54); hide(0, 0, W, 0, TOP, 3.9);
   hide(0, S0, 0, D); hide(0, D, g0, D); hide(g1, D, W, D); hide(g0, D, g1, D, TOP, 3.6);
@@ -294,6 +296,10 @@ function walkway({ add, bx, pbx, art, stop, col, at }) {
   for (let i = 0; i < 3; i++) { const v = 4.75 + i * 0.58; pbx(0xb4b8ba, 0.45, 0.03, 0.54, SHOP + 0.42, FL + 0.43, v, 0, 'paint'); add('paint', tint(box(0.03, 0.46, 0.54), 0xb4b8ba).rotateZ(0.2), SHOP + 0.16, FL + 0.67, v); }
   bx('steel', 0.06, 0.06, 1.8, SHOP + 0.4, FL + 0.38, 5.33); for (const v of [4.6, 6.05]) { bx('steel', 0.5, 0.05, 0.05, SHOP + 0.4, FL + 0.03, v); bx('steel', 0.05, 0.38, 0.05, SHOP + 0.4, FL + 0.2, v); }
   stop(SHOP + 0.35, 4.75, SHOP + 0.35, 5.9, 0.3);
+  for (const u0 of [1.5, 4.6, 7.7]) { // black steel benches along the south walkway, backs to the field
+    for (let i = 0; i < 3; i++) { const u = u0 + i * 0.58; pbx(0x2b2e31, 0.54, 0.03, 0.46, u, FL + 0.43, 1.02, 0, 'paint'); add('paint', tint(box(0.54, 0.46, 0.03), 0x2b2e31).rotateX(0.2), u, FL + 0.67, 0.76); }
+    bx('steel', 1.8, 0.05, 0.05, u0 + 0.58, FL + 0.38, 1); for (const e of [-0.35, 1.5]) { bx('steel', 0.05, 0.05, 0.5, u0 + e, FL + 0.03, 1); bx('steel', 0.05, 0.38, 0.05, u0 + e, FL + 0.2, 1); } stop(u0 - 0.1, 0.95, u0 + 1.25, 0.95, 0.28);
+  }
   for (const [u, v, hex, hood] of [[W + 0.5, -0.45, 0x0f6f62], [W + 0.6, 1.55, 0x0f6f62], [W + 0.5, 5.95, 0x1c5fb8, 1], [W + 0.95, 8.62, 0x2c7431, 1]]) {
     const g = tint(box(0.5, 0.82, 0.5), hex), p = g.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) { p.setX(i, p.getX(i) * 0.78); p.setZ(i, p.getZ(i) * 0.78); }
     add('paint', g, u, 0.41, v); pbx(hex, 0.57, 0.06, 0.57, u, 0.84, v, 0, 'paint'); col.addCircle(...at(u, v), 0.27);

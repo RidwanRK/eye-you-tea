@@ -2,9 +2,12 @@
 // Workshop, and the blocks of flats behind the boundary wall. After two photographs taken from Academic Building-2;
 // footprints checked against satellite imagery.
 import * as THREE from 'three';
+import { paint } from './vehicles.js';
 import { wallGeometry, glassGeometry, box, cylinder, edgeMatrix, metricUV } from './kit.js';
 import { edge, put } from './buildings.js';
 import { ccw, flatGeometry, shapeFromRing } from './util.js';
+import { boardPicture } from './details-art.js';
+import { brush, bar } from './props.js';
 
 const quad = (a, b, c, d) => { // a, b, c, d anticlockwise seen from the front
   const g = new THREE.BufferGeometry().setFromPoints([a, b, c, a, c, d].map(p => new THREE.Vector3(...p))); g.computeVertexNormals(); return metricUV(g);
@@ -67,7 +70,17 @@ export function academic3(poly, { batch, col }) {
   // ---- veranda, steps round the east corner, two ramps
   const S = W - 12.4, A = { foot: W - 14.2, top: W - 19.8, end: W - 24, v0: -1.5, v1: 0 }, B = { foot: W - 15.6, top: W - 21.2, end: W - 24, v0: -3.6, v1: -2.1 };
   slab('concrete', 0, W, 0, VD, 0, FL - 0.05); slab('acadFloor', 0, W, -0.03, VD, FL - 0.05, FL);
-  for (const i of [1, 2]) slab('acadFloor', S, W + i * 0.36, -i * 0.36, VD, 0, FL * (3 - i) / 3);
+  for (const i of [1, 2]) slab('plainWhite', S, W + i * 0.36, -i * 0.36, VD, 0, FL * (3 - i) / 3); // white tiles
+  slab('plainWhite', S, W + 0.02, -0.05, 0.3, FL - 0.17, FL + 0.004);
+  const q = brush(batch, col, m);
+  { // a red-tiled ramp up to the east end, with steel rails on both sides
+    const u0 = W + 0.02, u1 = W + 4.2, s = new THREE.Shape([[u0, 0], [u1, 0], [u1, 0.03], [u0, FL]].map(p => new THREE.Vector2(...p))); batch.add('paint', paint(metricUV(new THREE.ExtrudeGeometry(s, { depth: 1.3, bevelEnabled: false }).translate(0, 0, -VD)), 0x7a2a26), m);
+    col.addFloor(...at(u1, VD - 0.65), ...at(u0, VD - 0.65), 0.65, 0, FL);
+    for (const v of [VD - 1.3, VD - 0.02]) { const y = u => FL * (u1 - u) / (u1 - u0); for (const h of [0.5, 0.92]) bar(q, 0, [W + 0.3, y(W + 0.3) + h, -v], [u1 - 0.3, y(u1 - 0.3) + h, -v], 0.045, 'steel'); for (const u of [W + 0.3, W + 2.1, u1 - 0.3]) bar(q, 0, [u, y(u), -v], [u, y(u) + 0.92, -v], 0.045, 'steel'); col.addWall(...at(W + 0.3, v), ...at(u1 - 0.3, v), 0.06); }
+  }
+  // small plates over the doors, a fire extinguisher, notices
+  for (const [u, dark] of doors) if (!dark) batch.add('board', boardPicture('door', 0.46, 0.16).translate(u, FL + 2.36, 0.035), front.m);
+  { const f = brush(batch, col, front.m); f.rod(0xb8231c, 0.085, 0.5, W - 4.1, FL + 0.75, 0.12, 10); f.rod(0x222222, 0.03, 0.1, W - 4.1, FL + 1.25, 0.12, 6); f.pic('notice', 0.4, 0.5, W - 8.4, FL + 1.55, 0.012); f.pic('notice', 0.4, 0.5, W - 23.6, FL + 1.55, 0.012); }
   for (const r of [A, B]) {
     const s = new THREE.Shape([[r.end, 0], [r.foot, 0], [r.foot, 0.03], [r.top, FL - 0.01], [r.end, FL - 0.01]].map(p => new THREE.Vector2(...p)));
     add('ramp', metricUV(new THREE.ExtrudeGeometry(s, { depth: r.v1 - r.v0, bevelEnabled: false }).translate(0, 0, -r.v1).toNonIndexed()));
@@ -92,7 +105,7 @@ export function academic3(poly, { batch, col }) {
 export function buildNorth(data, batch, col) {
   const poly = id => ccw(data.buildings.find(b => b.id === id).poly), ws = poly('b511464670');
   for (const id of ['b511464670', 'b511464671', 'b511464672']) roofVents(poly(id), batch);
-  shutterRoom(ws, batch, col);
+  prayerRoom(ws, batch, col);
   for (const [x, y, k] of data.bananas) banana(x, y, k, batch, col);
   // name board by the steps
   const { x, y, rot } = data.acad3Sign, m = new THREE.Matrix4().makeRotationY(rot).setPosition(x, 0, -y);
@@ -105,19 +118,18 @@ function roofVents([sw, se, ne, nw], batch) {
   const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], a = mid(sw, nw), b = mid(se, ne), L = Math.hypot(b[0] - a[0], b[1] - a[1]), m = edgeMatrix(...a, ...b), n = Math.floor((L - 5) / 2.9);
   for (let i = 0; i < n; i++) { if (i % 9 === 8) continue; const x = 2.5 + (i + 0.5) * (L - 5) / n; put(batch, 'dark', m, 1.3, 0.35, 1.1, x, 4.52, 0); put(batch, 'agedRoof', m, 1.7, 0.16, 1.5, x, 4.78, 0); }
 }
-// Low store against the east end of the North Workshop: brick piers, cream shutters and a small tin awning.
-function shutterRoom([, se, ne], batch, col) {
-  const m = edgeMatrix(...se, ...ne), L = Math.hypot(ne[0] - se[0], ne[1] - se[1]), x1 = L, x0 = L - 4.6, D = 4.0, H = 3.1, c = (x0 + x1) / 2; // x northwards, z eastwards
-  for (const x of [x0 + 0.3, x1 - 0.3]) put(batch, 'brick', m, 0.6, H, 0.6, x, H / 2, D - 0.3);
-  put(batch, 'brick', m, 0.35, H, D - 0.6, x0 + 0.3, H / 2, (D - 0.6) / 2); put(batch, 'cream', m, 0.2, H, D - 0.6, x1 - 0.25, H / 2, (D - 0.6) / 2);
-  put(batch, 'cream', m, 3.4, H - 0.25, 0.08, c, H / 2 + 0.13, D - 0.25); put(batch, 'dark', m, 3.4, 0.25, 0.06, c, 0.12, D - 0.32);
-  put(batch, 'agedRoof', m, 4.8, 0.16, D + 0.1, c, H + 0.08, D / 2 + 0.03);
-  put(batch, 'redRib', m, 4.86, 0.14, 0.06, c, H + 0.08, D + 0.1); for (const x of [x0 - 0.12, x1 + 0.12]) put(batch, 'redRib', m, 0.06, 0.14, D + 0.1, x, H + 0.08, D / 2);
-  batch.add('redRib', box(2.4, 0.04, 1.5).rotateX(0.3).translate(x0 - 1.3, 2.35, 0.75), m); for (const x of [x0 - 2.4, x0 - 0.25]) put(batch, 'metal', m, 0.05, 2.1, 0.05, x, 1.05, 1.35);
-  put(batch, 'greenDoor', m, 1.0, 2.1, 0.06, x0 - 1.3, 1.05, 0.03);
-  const at = (x, z) => { const p = new THREE.Vector3(x, 0, z).applyMatrix4(m); return [p.x, -p.z]; };
-  col.addWall(...at(x0 + 0.2, 0), ...at(x0 + 0.2, D - 0.2), 0.2); col.addWall(...at(x0 + 0.2, D - 0.2), ...at(x1 - 0.2, D - 0.2), 0.2); col.addWall(...at(x1 - 0.2, 0), ...at(x1 - 0.2, D - 0.2), 0.2);
-  for (const x of [x0 - 2.4, x0 - 0.25]) col.addCircle(...at(x, 1.35), 0.06);
+// The Female Prayer Room against the east end of the North Workshop: cream walls between brick piers under a sloping red
+// tin roof, a green sign on two sides.
+function prayerRoom([, se, ne], batch, col) {
+  const m = edgeMatrix(...se, ...ne), L = Math.hypot(ne[0] - se[0], ne[1] - se[1]), x1 = L - 0.2, x0 = x1 - 5.4, D = 4.3, H = 2.55, H0 = 3.05, c = (x0 + x1) / 2; // x northwards, z eastwards
+  const at = (x, z) => { const p = new THREE.Vector3(x, 0, z).applyMatrix4(m); return [p.x, -p.z]; }, side = (x, t) => batch.add('acadWall', plate([[0, 0], [D, 0], [D, H], [0, H0]].map(([z, y]) => [-z, y]), x, t), m);
+  side(x0, 0.2); side(x1 - 0.2, 0.2); put(batch, 'acadWall', m, x1 - x0, H, 0.2, c, H / 2, D - 0.1); put(batch, 'dark', m, x1 - x0 + 0.02, 0.22, 0.22, c, 0.11, D - 0.1);
+  for (const x of [x0 + 0.15, x0 + 1.75, x1 - 0.15]) put(batch, 'brick', m, 0.36, H + 0.05, 0.36, x, (H + 0.05) / 2, D - 0.08); for (const z of [0.2, 2.2]) put(batch, 'brick', m, 0.36, H0 - z * 0.1, 0.34, x0 + 0.08, (H0 - z * 0.1) / 2, z);
+  batch.add('crimson', box(x1 - x0 + 0.7, 0.05, D + 0.75).rotateX(Math.atan2(H0 - H, D)).translate(c, (H0 + H) / 2 + 0.14, D / 2 + 0.2), m); put(batch, 'woodDark', m, x1 - x0 + 0.6, 0.12, 0.08, c, H + 0.02, D + 0.4);
+  // the way in, on the south side near the workshop
+  put(batch, 'dark', m, 0.05, 2.0, 0.95, x0 - 0.01, 1.05, 1.25); put(batch, 'woodDark', m, 0.07, 2.08, 0.07, x0 - 0.02, 1.05, 0.75); put(batch, 'woodDark', m, 0.07, 2.08, 0.07, x0 - 0.02, 1.05, 1.75);
+  batch.add('board', boardPicture('prayer', 1.5).rotateY(-Math.PI / 2).translate(x0 - 0.04, 2.36, 1.3), m); batch.add('board', boardPicture('prayer', 1.7).translate((x0 + 1.75 + x1) / 2, 1.75, D + 0.02), m);
+  for (const [a, b] of [[[x0 + 0.1, 0], [x0 + 0.1, D - 0.1]], [[x0 + 0.1, D - 0.1], [x1 - 0.1, D - 0.1]], [[x1 - 0.1, D - 0.1], [x1 - 0.1, 0]]]) col.addWall(...at(...a), ...at(...b), 0.18);
 }
 // Banana plant: a few soft stems and wide arching leaves.
 function banana(x, y, k, batch, col) {
