@@ -28,7 +28,7 @@ const bar = $('bar').firstElementChild, loadTxt = $('loadtxt');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SHORT = { ab1: 'Acad 1', ab2: 'Acad 2', ab3: 'Acad 3', north_hall: 'North Hall', south_hall: 'South Hall', ub_hall: 'UB Hall', mosque: 'Mosque', cafeteria: 'Cafeteria', auditorium: 'Auditorium', admin: 'Admin', students_centre: 'Gym', female_hall: 'Female Hall', east_field: 'Field', gate5: 'Five Gates', main_gate: 'Main Gate', courts: 'Courts', tree_park: 'Tree Park' };
 
-let grass = null, hot = {};
+let grass = null;
 let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike;
 let presetName, preset, state = 'loading', flyT = 0, trans = null, hintTimer = 0;
 const audio = new Ambience();
@@ -95,7 +95,7 @@ async function boot() {
   setupQuality(true);
   hud = new HUD(landmarks, camera, col);
   player = new Player(camera, col, character, renderer.domElement, bike);
-  respawnOrResume();
+  respawn();
   character.onStep = speed => audio.step(surfaceAt(player.x, player.y), speed);
   wireUI();
   progress(1, 'Ready');
@@ -202,15 +202,6 @@ function audioEnv() {
 }
 
 // ---------------------------------------------------------------- screens and input
-function respawnOrResume() {
-  if (hot && typeof hot.x === 'number' && onCampus(hot.x, hot.y)) {
-    parkBikeAtGate();
-    if (hot.bike && onCampus(hot.bike.x, hot.bike.y)) bike.park(hot.bike.x, hot.bike.y, hot.bike.heading || 0);
-    player.place(hot.x, hot.y, hot.heading || 0);
-  }
-  else respawn();
-  window.claude?.hot?.snapshot?.(() => (player ? { x: player.x, y: player.y, heading: player.heading, bike: { x: bike.x, y: bike.y, heading: bike.heading } } : {}));
-}
 function respawn() {
   const s = data.spawn, dx = Math.cos(s.heading), dy = Math.sin(s.heading);
   player.place(s.x, s.y, Math.atan2(dx, -dy));
@@ -343,6 +334,4 @@ window.EYT = {
   get player() { return player; }, get bike() { return bike; }, useBike, get character() { return character; },
 };
 
-const hotReady = new Promise(r => (window.claude?.hot?.ready ? window.claude.hot.ready(d => r(d || {})) : r(window.claude?.hot?.data ?? {})));
-hotReady.then(d => { hot = d || {}; }).catch(() => {});
 boot().catch(e => { console.error(e); message('Something went wrong while building the campus. Please reload the page.'); });
