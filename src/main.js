@@ -18,6 +18,8 @@ import { loadCharacter } from './character.js';
 import { Bike } from './bike.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
+import { Net, cleanName, room } from './net.js';
+import { Others, SHIRTS } from './others.js';
 import { Ambience } from './audio.js';
 import { GrassField } from './grass.js';
 import { distToPoly, distToSeg, pointInPoly, isTouchOnly, nextFrame, clamp } from './util.js';
@@ -29,7 +31,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SHORT = { ab1: 'Acad 1', ab2: 'Acad 2', ab3: 'Acad 3', north_hall: 'North Hall', south_hall: 'South Hall', ub_hall: 'UB Hall', mosque: 'Mosque', cafeteria: 'Cafeteria', auditorium: 'Auditorium', admin: 'Admin', students_centre: 'Gym', female_hall: 'Female Hall', east_field: 'Field', gate5: 'Five Gates', main_gate: 'Main Gate', courts: 'Courts', tree_park: 'Tree Park' };
 
 let grass = null;
-let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike;
+let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, net, others;
 let presetName, preset, state = 'loading', flyT = 0, trans = null, hintTimer = 0;
 const audio = new Ambience();
 const clock = new THREE.Timer();
@@ -57,7 +59,7 @@ async function boot() {
   renderer.info.autoReset = false;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * preset.scale);
   renderer.setSize(innerWidth, innerHeight);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   $('view').appendChild(renderer.domElement);
   renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); if (state === 'play') pause(); toast('Recovering graphics…', 6000); });
@@ -91,9 +93,14 @@ async function boot() {
   scene.add(character.root);
   bike = new Bike(); scene.add(bike.group);
 
+  others = new Others(scene, camera, col, character, bike, m => { csm.setupMaterial(m); m.needsUpdate = true; });
+
   buildSurfaceGrid();
   setupQuality(true);
+  if (settings.shirt === null) { settings.shirt = Math.floor(Math.random() * SHIRTS.length); saveSettings(); }
+  character.wear(others.shirt(settings.shirt));
   hud = new HUD(landmarks, camera, col);
+  startNet();
   player = new Player(camera, col, character, renderer.domElement, bike);
   respawn();
   character.onStep = speed => audio.step(surfaceAt(player.x, player.y), speed);
@@ -113,14 +120,14 @@ function setupQuality(first) {
   if (csm) { csm.remove(); csm.dispose(); }
   csm = createSun(scene, camera, preset);
   for (const m of Object.values(M)) hookMaterial(csm, m);
-  for (const r of [character.root, bike.group]) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { csm.setupMaterial(m); m.needsUpdate = true; } });
+  for (const r of [character.root, bike.group, others.group]) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { csm.setupMaterial(m); m.needsUpdate = true; } });
   if (water) { scene.remove(water); water.geometry.dispose(); water.material.dispose(); }
   water = buildWater(data, preset, M); water.userData.noAO = true; scene.add(water);
   if (!first) { scene.remove(vegGroup); vegGroup = buildVegetation(data, M, new Collision(), preset.veg); scene.add(vegGroup); }
   if (grass) { scene.remove(grass.mesh); grass = null; }
   if (presetName === 'ultra') { grass = new GrassField((x, y) => surfaceAt(x, y) === 'grass' && onCampus(x, y) && !inWaterOrBuilding(x, y)); csm.setupMaterial(grass.mat); grass.mat.needsUpdate = true; scene.add(grass.mesh); }
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * preset.scale);
-  scene.fog.density = 0.3 / preset.far + 0.0007;
+  scene.fog.density = 0.2 / preset.far + 0.00055;
   const w = innerWidth, h = innerHeight;
   const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: preset.msaa });
   if (composer) composer.dispose();
@@ -221,7 +228,31 @@ function useBike() {
 let promptOn = false;
 function bikePrompt() { if (player.nearBike !== promptOn) { promptOn = player.nearBike; $('prompt').classList.toggle('show', promptOn); } }
 
+// ---------------------------------------------------------------- other players
+const onCampusNow = () => ['enter', 'play', 'pause'].includes(state);
+function myState() {
+  if (!onCampusNow()) return null;
+  const b = bike, still = state === 'pause';
+  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, steer: b.steer, lean: b.lean, ped: still ? 0 : b.pedalling, foot: b.footDown, shirt: settings.shirt };
+}
+function startNet() {
+  net = new Net(myState); hud.peers = net.peers;
+  const quietUntil = () => performance.now() < (startNet.t || Infinity) + 4000;
+  net.onJoin = p => { if (onCampusNow() && !quietUntil()) toast(`${p.name} joined the campus`, 2500); };
+  net.onLeave = p => { if (onCampusNow() && !quietUntil()) toast(`${p.name} left`, 2000); };
+  setInterval(showOnline, 500); showOnline();
+}
+function showOnline() {
+  const n = net.online, on = net.playing + (onCampusNow() ? 1 : 0), live = net.ready;
+  $('online').classList.toggle('live', live);
+  $('onlineTxt').textContent = live ? `${n} online now${n === 1 ? ' (just you)' : on ? `, ${on} on campus` : ''}` : net.connected ? 'Counting players…' : 'Connecting to other players…';
+  $('who').textContent = live ? (on > 1 ? `${on} on campus` : 'You are alone here') : 'Offline: exploring alone';
+  $('who').classList.toggle('live', live);
+}
+
 function startGame() {
+  settings.name = cleanName($('name').value) || `Student ${100 + Math.floor(Math.random() * 900)}`; saveSettings();
+  player.keys.clear(); document.activeElement?.blur?.(); startNet.t = performance.now();
   show('start', false); show('hud');
   audio.start(); audio.resume();
   state = 'enter';
@@ -253,7 +284,9 @@ function resume() {
 function closePanels() { for (const id of ['settings', 'controls', 'credits']) show(id, false); }
 
 function wireUI() {
-  $('btnStart').onclick = startGame;
+  $('name').value = settings.name;
+  $('startForm').onsubmit = e => { e.preventDefault(); if (state === 'start') startGame(); };
+  if (room !== 'main') { $('roomTxt').textContent = `Room: ${room}`; show('roomTxt'); }
   $('btnResume').onclick = resume;
   $('btnRespawn').onclick = () => { respawn(); resume(); };
   const open = id => () => { show(id); fillSettings(); const b = $(id).querySelector('button'); b && b.focus(); };
@@ -293,9 +326,12 @@ function onResize() {
 // ---------------------------------------------------------------- loop
 function flyover(dt) {
   if (!reduceMotion) flyT += dt;
-  const a = 0.6 + flyT * 0.035, R = 250;
-  camera.position.set(70 + Math.cos(a) * R, 95, -(10 + Math.sin(a) * R));
-  camera.lookAt(80, 0, -20);
+  // a slow drift round the ponds and the mosque, starting with the sun behind the camera
+  const a = -0.95 + Math.sin(flyT * 0.03) * 0.75, R = 175;
+  camera.position.set(45 + Math.cos(a) * R, 46, -(-15 + Math.sin(a) * R));
+  // on wide windows the text sits on the left, so aim left of the mosque to keep it in view on the right
+  const side = innerWidth > 900 ? 38 : 0;
+  camera.lookAt(45 + Math.sin(a) * side, 20, 15 + Math.cos(a) * side);
 }
 
 function frame() {
@@ -319,6 +355,7 @@ function frame() {
     if (hintTimer > 0 && (hintTimer -= dt) <= 0) $('hint').style.opacity = 0;
     watchFps(dt);
   }
+  others.update(dt, net.peers, onCampusNow());
   if (grass && player) grass.update(player.x, player.y);
   scene.userData.sky.position.copy(camera.position);
   csm.update();
@@ -331,7 +368,7 @@ window.EYT = {
   view(px, py, ph, tx, ty, th) { state = 'shot'; show('start', false); show('hud', false); camera.position.set(px, ph, -py); camera.lookAt(tx, th, -ty); },
   quality: n => applyPreset(n), info: () => ({ preset: presetName, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
   walk(code, on = true) { on ? player.keys.add(code) : player.keys.delete(code); player.enabled = true; },
-  get player() { return player; }, get bike() { return bike; }, useBike, get character() { return character; },
+  get player() { return player; }, get bike() { return bike; }, useBike, get character() { return character; }, get net() { return net; }, get others() { return others; }, get state() { return state; },
 };
 
 boot().catch(e => { console.error(e); message('Something went wrong while building the campus. Please reload the page.'); });

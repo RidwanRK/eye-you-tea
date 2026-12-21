@@ -20,6 +20,15 @@ WASD move · Shift run · Space jump · E get on/off the bike · Mouse look · W
 On the bike: W pedal · S brake · A/D steer · Shift faster. It waits by the main entrance, stays where you leave it
 (marked on the minimap), and comes back when you respawn.
 
+## Multiplayer
+
+Everyone who has the page open is online together: enter a name and you see other players walking and cycling, with name tags
+and dots on the minimap. Add `?room=anything` to the address for a separate room with friends.
+
+There is no server of our own. Names and positions are passed on by two free public MQTT relays (broker.emqx.io and
+broker.hivemq.com). They are open to anyone, come with no guarantee, and room names are not secret. If both are down the
+game still works alone. The relay list is at the top of `src/net.js`.
+
 ## Needs
 
 A laptop or desktop with a browser that supports WebGL2 (Chrome, Edge, Firefox, Safari 15+). Phones are not supported.

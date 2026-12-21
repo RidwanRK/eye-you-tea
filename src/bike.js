@@ -25,9 +25,9 @@ const flip = p => V(-p.x, p.y, p.z);
 const ring = (R, r, arc = Math.PI * 2, from = 0, seg = 48) => flat(new THREE.TorusGeometry(R, r, 8, seg, arc).rotateZ(from).rotateY(-Math.PI / 2));
 
 export class Bike {
-  constructor() {
+  constructor(mats) {
     const std = (color, roughness, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-    this.mats = { paint: std(0x0f5f73, 0.32, 0.25), chrome: std(0xc9ced2, 0.25, 0.9), rubber: std(0x17181a, 0.85), leather: std(0x5a3420, 0.6), red: std(0xb3261e, 0.35), lens: std(0xf4f1e2, 0.2) };
+    this.mats = mats || { paint: std(0x0f5f73, 0.32, 0.25), chrome: std(0xc9ced2, 0.25, 0.9), rubber: std(0x17181a, 0.85), leather: std(0x5a3420, 0.6), red: std(0xb3261e, 0.35), lens: std(0xf4f1e2, 0.2) };
     this.group = new THREE.Group(); this.group.rotation.order = 'YXZ'; this.group.name = 'bike';
     this.x = 0; this.y = 0; this.heading = 0; this.v = 0; this.steer = 0; this.lean = -PARK_LEAN;
     this.crank = 0.9; this.spin = 0; this.pedalling = 0; this.footDown = 0; this.ridden = false;
@@ -144,9 +144,12 @@ export class Bike {
     this.pedalling = lerp(this.pedalling, go > 0 && this.v > 0 ? 1 : 0, ease(7));
     this.footDown = lerp(this.footDown, Math.abs(this.v) < 0.5 && go <= 0 ? 1 : 0, ease(8));
     this.lean = lerp(this.lean, -clamp(Math.atan((this.v * rate) / 9.8), -0.42, 0.42) - this.footDown * 0.13, ease(7));
+    this.roll(dt);
+    this.sync();
+  }
+  roll(dt) {
     this.spin += (this.v * dt) / WHEEL;
     this.crank += ((Math.max(0, this.v) * dt) / WHEEL / GEAR) * this.pedalling;
-    this.sync();
   }
   sync() {
     this.group.position.set(this.x, 0, -this.y);

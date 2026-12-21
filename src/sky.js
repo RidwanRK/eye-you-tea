@@ -3,8 +3,10 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 
-// Fixed early-afternoon winter sun for Dhaka: just west of south, so the fronts of the buildings are lit.
-const ELEV = 41, AZIM = 200; // azimuth clockwise from north
+// Fixed morning sun: low in the east-south-east, warm, with long shadows. It lights the street gate,
+// the front of the Five Fundamentals Gate and the fronts of the halls.
+const ELEV = 31, AZIM = 128;
+const HAZE = new THREE.Color(0xd9dcd6); // colour of the horizon, shared by sky and fog so they meet without an edge // azimuth clockwise from north
 export const sunDir = new THREE.Vector3();
 {
   const e = THREE.MathUtils.degToRad(ELEV), a = THREE.MathUtils.degToRad(AZIM);
@@ -16,7 +18,17 @@ export function createSky(renderer, scene) {
   const sky = new Sky();
   sky.scale.setScalar(1800);
   const u = sky.material.uniforms;
-  u.turbidity.value = 6.5; u.rayleigh.value = 1.6; u.mieCoefficient.value = 0.006; u.mieDirectionalG.value = 0.82;
+  u.turbidity.value = 2.6; u.rayleigh.value = 1.5; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8;
+  u.cloudCoverage.value = 0.36; u.cloudDensity.value = 0.35;
+  // grade the physical sky: it is far brighter than the scene, so it burned out to white
+  u.haze = { value: HAZE };
+  sky.material.fragmentShader = sky.material.fragmentShader.replace('void main() {', 'uniform vec3 haze;\nvoid main() {').replace('gl_FragColor = vec4( texColor, 1.0 );', `
+    vec3 sky3 = texColor * 0.66;
+    sky3 = max( vec3( 0.0 ), mix( vec3( dot( sky3, vec3( 0.2126, 0.7152, 0.0722 ) ) ), sky3, 1.3 ) );
+    float toSun = pow( max( cosTheta, 0.0 ), 5.0 );
+    vec3 low = haze + vec3( 0.55, 0.3, 0.06 ) * toSun;
+    sky3 = mix( sky3, low, smoothstep( 0.2, 0.0, direction.y ) );
+    gl_FragColor = vec4( sky3, 1.0 );`);
   u.sunPosition.value.copy(sunDir).multiplyScalar(1000);
   scene.add(sky);
 
@@ -31,12 +43,12 @@ export function createSky(renderer, scene) {
   ground.position.y = -5; envScene.add(ground);
   const env = pmrem.fromScene(envScene, 0.02).texture;
   scene.environment = env;
-  scene.environmentIntensity = 0.5;
+  scene.environmentIntensity = 0.42;
   pmrem.dispose();
 
-  const hemi = new THREE.HemisphereLight(0xe4e2dc, 0x8a6f58, 0.55);
+  const hemi = new THREE.HemisphereLight(0xdbe6f5, 0xb08a66, 0.75);
   scene.add(hemi);
-  scene.fog = new THREE.FogExp2(0xc4d0d8, 0.0012);
+  scene.fog = new THREE.FogExp2(HAZE.getHex(), 0.0009);
   return { sky, env, hemi };
 }
 
@@ -49,10 +61,10 @@ export function createSun(scene, camera, preset) {
       for (let i = 1; i <= n; i++) breaks.push(n === 1 ? 1 : (first * Math.pow(far / first, (i - 1) / (n - 1))) / far);
     },
     shadowMapSize: preset.shadowSize, lightDirection: sunDir.clone().negate(), camera,
-    lightIntensity: 3.1, lightNear: 1, lightFar: 2000, lightMargin: 220, shadowBias: -0.00025,
+    lightIntensity: 4.0, lightNear: 1, lightFar: 2000, lightMargin: 220, shadowBias: -0.00025,
   });
   csm.fade = true;
-  for (const l of csm.lights) { l.color.set(0xfff1dc); l.shadow.normalBias = 0.04; }
+  for (const l of csm.lights) { l.color.set(0xffe0b0); l.shadow.normalBias = 0.04; }
   return csm;
 }
 

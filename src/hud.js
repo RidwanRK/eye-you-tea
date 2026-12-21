@@ -1,6 +1,7 @@
 // Labels over buildings, the info card, and the minimap that turns with the camera.
 import * as THREE from 'three';
 import { distToPoly } from './util.js';
+import { shirtColor } from './others.js';
 
 const MM = { S: 2, X0: -330, Y1: 260, RANGE: 150 };
 const SHOW = 15, HIDE = 20, LABEL_RANGE = 120, MAX_LABELS = 6;
@@ -102,6 +103,13 @@ export class HUD {
       c.beginPath(); c.arc(X, Y, 15, 0, Math.PI * 2); c.fill(); c.stroke();
       c.lineWidth = 2; c.beginPath(); c.arc(X - 5.5, Y + 2.5, 4, 0, Math.PI * 2); c.moveTo(X + 9.5, Y + 2.5); c.arc(X + 5.5, Y + 2.5, 4, 0, Math.PI * 2);
       c.moveTo(X - 5.5, Y + 2.5); c.lineTo(X - 2, Y - 4); c.lineTo(X + 4, Y - 4); c.lineTo(X + 5.5, Y + 2.5); c.moveTo(X + 4, Y - 4); c.lineTo(X + 3, Y - 7); c.stroke();
+    }
+    // other players, in the colour of their shirt
+    for (const o of this.peers?.values() || []) {
+      if (!o.play) continue;
+      const ex = (o.s.x - p.x) * ppm, ny = -(o.s.y - p.y) * ppm, X = R + ex * ca - ny * sa, Y = R + ex * sa + ny * ca;
+      if (Math.hypot(X - R, Y - R) > R - 12) continue;
+      c.fillStyle = shirtColor(o.s.shirt); c.strokeStyle = '#1b1410'; c.lineWidth = 3; c.beginPath(); c.arc(X, Y, 9, 0, Math.PI * 2); c.fill(); c.stroke();
     }
     // player arrow
     c.save(); c.translate(R, R);

@@ -2,6 +2,7 @@
 // Character space: +x = the student's left, +y = up, +z = forward. The model rests in an A-pose.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { clamp, lerp } from './util.js';
 
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
@@ -34,7 +35,17 @@ export async function loadCharacter(url, M) {
   model.scale.multiplyScalar(1.78 / h);
   model.position.y = -bb.min.y * (1.78 / h);
   model.updateMatrixWorld(true);
-  return new Animator(root, model);
+  const template = clone(model); // untouched rest pose, copied for every other player
+  const me = new Animator(root, model);
+  template.traverse(o => { if (o.isMesh && o.material.name === 'body') me.bodyMaterial = o.material; });
+  me.wear = mat => { model.traverse(o => { if (o.isMesh && o.material.name.startsWith('body')) o.material = mat || me.bodyMaterial; }); };
+  me.spawn = shirt => {
+    const m = clone(template), r = new THREE.Group(); r.add(m);
+    if (shirt) m.traverse(o => { if (o.isMesh && o.material.name === 'body') o.material = shirt; });
+    m.updateMatrixWorld(true);
+    return new Animator(r, m);
+  };
+  return me;
 }
 
 class Animator {
@@ -218,6 +229,7 @@ class Animator {
       this.curl(side, 0.82, 0.7);
     }
   }
+  dispose() { this.model.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
   standUp() { this.model.position.set(0, this.baseY, 0); }
 }
 const _foot = new THREE.Vector3(), _ball = new THREE.Vector3();

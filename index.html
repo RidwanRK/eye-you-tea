@@ -26,7 +26,21 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #bar{width:min(420px,80vw);height:8px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}
 #bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
 #loadtxt{color:var(--ink2);font-size:14px}
-#start{background:linear-gradient(180deg,rgba(0,0,0,.05) 30%,rgba(0,0,0,.55))}
+#start{justify-content:flex-start;padding:clamp(28px,9vh,96px) 20px 24px;gap:14px;overflow:auto;background:linear-gradient(180deg,rgba(18,38,66,.5) 0,rgba(18,38,66,.2) 40%,rgba(0,0,0,0) 62%)}
+@media (min-width:901px){#start{align-items:flex-start;justify-content:center;text-align:left;padding:24px 24px 24px clamp(36px,7vw,120px);background:linear-gradient(90deg,rgba(16,32,54,.62) 0,rgba(16,32,54,.34) 34%,rgba(16,32,54,0) 58%)}#start #online{align-self:flex-start}#start .menu{justify-content:flex-start}}
+#start .sub{color:#fff}
+#startForm{display:flex;flex-direction:column;gap:12px;width:min(400px,92vw);margin-top:10px;padding:18px;border-radius:16px;background:rgba(28,22,19,.82);border:1px solid rgba(255,255,255,.16);text-align:left;box-shadow:0 14px 44px rgba(0,0,0,.35)}
+#startForm label{font-size:14px;font-weight:600}
+#startForm .go{display:flex;gap:10px}
+#name{flex:1;font:inherit;font-size:16px;min-height:46px;padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:#fff;color:#22201d}
+#startForm small{color:var(--ink2);font-size:12.5px}
+#online{display:inline-flex;align-items:center;gap:8px;align-self:center;padding:6px 14px;border-radius:99px;background:rgba(28,22,19,.82);border:1px solid rgba(255,255,255,.16);font-size:14px;font-weight:600}
+#online::before,#who::before{content:"";width:9px;height:9px;border-radius:50%;background:#b9a88f}
+#online.live::before,#who.live::before{background:#58d27a;box-shadow:0 0 0 3px rgba(88,210,122,.25)}
+#roomTxt{font-size:13px;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8)}
+#tags{position:absolute;inset:0;overflow:hidden}
+.tag{position:absolute;left:0;top:0;opacity:0;padding:2px 9px 2px 8px;border-radius:7px;border-left:5px solid var(--c);background:rgba(24,18,15,.82);color:#fff;font-size:14px;font-weight:600;white-space:nowrap;will-change:transform,opacity}
+#who{position:absolute;right:131px;top:256px;transform:translateX(50%);display:flex;align-items:center;gap:8px;padding:4px 12px;border-radius:99px;background:rgba(20,16,14,.75);font-size:13px;font-weight:600;white-space:nowrap}
 #start .menu{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
 .panel{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(10,8,7,.62)}
 .panel .box{background:#201a17;border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:26px 28px;width:min(560px,92vw);max-height:88vh;overflow:auto;text-align:left}
@@ -66,6 +80,8 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 
 <div id="hud" class="hidden">
   <div id="labels"></div>
+  <div id="tags"></div>
+  <div id="who"></div>
   <canvas id="mm" width="460" height="460" aria-label="Minimap"></canvas>
   <div id="card" role="status" aria-live="polite"><h3 id="cardName"></h3><div class="fl" id="cardFloors"></div><p id="cardText"></p></div>
   <div id="hint">WASD move · Shift run · Space jump · E bike · Mouse look · L labels · N mute · Esc menu</div>
@@ -85,8 +101,14 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 <div id="start" class="screen hidden">
   <h1>EYE YOU TEA</h1>
   <p class="sub">Walk or cycle around the IUT campus. Fan-made, not affiliated with IUT.</p>
+  <div id="online" role="status"><span id="onlineTxt">Connecting to other players…</span></div>
+  <div id="roomTxt" class="hidden"></div>
+  <form id="startForm" autocomplete="off">
+    <label for="name">Your name</label>
+    <div class="go"><input id="name" maxlength="18" placeholder="e.g. Ayesha" spellcheck="false"><button class="primary" id="btnStart" type="submit">Enter campus</button></div>
+    <small>Everyone on campus sees your name and where you are. Use a nickname if you like.</small>
+  </form>
   <div class="menu">
-    <button class="primary" id="btnStart">Start</button>
     <button id="btnControls">Controls</button>
     <button id="btnSettings">Settings</button>
     <button id="btnCredits">Credits</button>
@@ -141,6 +163,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
     <p>Campus layout © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, available under the Open Database Licence (ODbL).</p>
     <p>Building names, storey counts and campus outline from IUT's Students' Guides. Positions checked against satellite imagery (Esri World Imagery), and facades modelled by eye from photographs on Wikimedia Commons and in IUT publications.</p>
     <p>Student character: <a href="https://github.com/microsoft/Microsoft-Rocketbox">Microsoft Rocketbox Avatar Library</a>, MIT licence.</p>
+    <p>Multiplayer messages (your chosen name and position while you play) pass through the public MQTT relays of EMQX and HiveMQ.</p>
     <p>3D engine: <a href="https://threejs.org">three.js</a>, MIT licence.</p>
     <p>Textures, animation and sounds are generated in code for this game.</p>
     <div class="actions"><button class="primary" data-close>Done</button></div>
