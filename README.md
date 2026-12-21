@@ -1,0 +1,43 @@
+# EYE YOU TEA
+
+A free-roam 3D tour of the IUT campus (Board Bazar, Gazipur) that runs in the browser.
+Fan-made, not affiliated with IUT.
+
+## Run it
+
+It is a static site: no build step.
+
+- **GitHub Pages:** put these files in a repository, then Settings → Pages → deploy from the main branch, root folder.
+- **Netlify:** drag this folder onto app.netlify.com/drop.
+- **On your own computer:** run `python -m http.server` in this folder and open http://localhost:8000. Opening index.html directly from disk will not work, because browsers block module scripts from `file://`.
+
+three.js 0.187.0 loads from jsDelivr, so the page needs an internet connection.
+
+## Controls
+
+WASD move · Shift run · Space jump · E get on/off the bike · Mouse look · Wheel zoom · L labels · N mute · Esc menu
+
+On the bike: W pedal · S brake · A/D steer · Shift faster. It waits by the main entrance, stays where you leave it
+(marked on the minimap), and comes back when you respawn.
+
+## Needs
+
+A laptop or desktop with a browser that supports WebGL2 (Chrome, Edge, Firefox, Safari 15+). Phones are not supported.
+
+## Files
+
+- `index.html` — page, menus and import map
+- `src/` — game code (plain ES modules)
+- `data/` — campus layout (OpenStreetMap, corrected against satellite imagery), landmark texts, minimap
+- `tex/1k`, `tex/2k` — textures generated in code (1k loads first, 2k swaps in on High/Ultra)
+- `models/` — the student character
+
+## Credits
+
+- Map data © OpenStreetMap contributors, available under the Open Database Licence (ODbL).
+- Building names, storey counts and campus outline: IUT Students' Guides (2021-22 and 2022-23).
+- Building, pond, road and court positions checked against satellite imagery (Esri World Imagery), used as a reference only.
+- Facades modelled by eye from photographs on Wikimedia Commons (category "Islamic University of Technology") and in IUT publications. No photographs are included.
+- Student character: Microsoft Rocketbox avatar library (MIT licence).
+- 3D engine: three.js (MIT licence).
+- Textures and sounds are generated in code for this project.

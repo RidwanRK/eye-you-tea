@@ -1,0 +1,289 @@
+// Everything that is not a building: boundary wall, gates, the Five Fundamentals Gate, minaret,
+// the arched screens and parapets round the ponds, courts, kiosk, kerbs, hedges and lamps.
+import * as THREE from 'three';
+import { wallGeometry, glassGeometry, openingPoints, metricUV, edgeMatrix, box, cylinder } from './kit.js';
+import { ccw, flatGeometry, shapeFromRing, pointInPoly } from './util.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export function buildFeatures(data, batch, col) {
+  boundaryWall(data, batch, col);
+  mainGate(data.mainGate, batch, col);
+  oldGate(data.oldGate, batch, col);
+  fiveGate(data.gate5, batch, col);
+  minaret(data.minaret, batch, col);
+  for (const s of data.screens) polyline(s, (m, L, a, b) => { screen(m, L, a, b, batch, col); bank(m, L, a, b, data.water, batch); });
+  for (const s of data.parapets) polyline(s, (m, L, a, b) => { parapet(m, L, a, b, batch, col); bank(m, L, a, b, data.water, batch); });
+  for (const [x, y] of data.cylinders) { // three brick cylinders standing in the water by the mosque
+    const m = toM(x, y); batch.add('brick', cylinder(2.75, 5.2, 32).translate(0, -1.2, 0), m);
+    batch.add('band', cylinder(2.79, 0.14, 32).translate(0, 3.9, 0), m);
+    batch.add('roof', new THREE.CircleGeometry(2.75, 32).rotateX(-Math.PI / 2).translate(0, 3.98, 0), m); col.addCircle(x, y, 2.75);
+  }
+  portal(data.portal, batch, col);
+  plazaGrid(data.plaza, batch);
+  courts(data.courts, batch, col);
+  kiosk(data.kiosk, batch, col);
+  for (const [x, y] of data.globes) globeLamp(x, y, batch, col);
+  for (const [x, y] of data.flags) { const m = toM(x, y); batch.add('lines', cylinder(0.05, 8.5, 8), m); put(batch, 'flag', m, 1.5, 0.9, 0.02, 0.78, 7.9, 0); col.addCircle(x, y, 0.15); }
+  for (const line of data.kerbs) polyline(line, (m, L) => put(batch, 'band', m, L + 0.1, 0.13, 0.22, L / 2, 0.065, 0));
+  for (const line of data.hedges) polyline(line, (m, L, a, b) => { put(batch, 'hedge', m, L, 0.75, 0.9, L / 2, 0.375, 0); col.addWall(...a, ...b, 0.4); });
+  footbridge(data.footbridge, batch);
+}
+
+const toM = (x, y, rot = 0) => new THREE.Matrix4().makeRotationY(rot).setPosition(x, 0, -y);
+const shift = (m, x, y, z, r = 0) => m.clone().multiply(new THREE.Matrix4().makeRotationY(r).setPosition(x, y, z));
+const put = (batch, mat, m, w, h, d, x, y, z) => batch.add(mat, box(w, h, d).translate(x, y, z), m);
+function polyline(pts, fn) { for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L > 0.2) fn(edgeMatrix(...a, ...b), L, a, b); } }
+// collision capsule given in a structure's local space (x along, z across)
+function wallLocal(col, m, x0, z0, x1, z1, r) {
+  const a = new THREE.Vector3(x0, 0, z0).applyMatrix4(m), b = new THREE.Vector3(x1, 0, z1).applyMatrix4(m);
+  col.addWall(a.x, -a.z, b.x, -b.z, r);
+}
+
+function boundaryWall(data, batch, col) {
+  const ring = ccw(data.boundary);
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, ay] = ring[i], [bx, by] = ring[(i + 1) % ring.length];
+    const L = Math.hypot(bx - ax, by - ay); if (L < 0.5) continue;
+    const dx = (bx - ax) / L, dy = (by - ay) / L;
+    // leave a gap where a gate stands in this stretch of wall
+    let pieces = [[0, L]];
+    for (const g of [data.mainGate, data.oldGate]) {
+      const s = (g.x - ax) * dx + (g.y - ay) * dy, off = Math.abs((g.x - ax) * dy - (g.y - ay) * dx);
+      if (off < 1 && s > 0 && s < L) pieces = [[0, Math.max(0, s - g.half)], [Math.min(L, s + g.half), L]];
+    }
+    for (const [s0, s1] of pieces) {
+      const l = s1 - s0; if (l < 0.5) continue;
+      const x0 = ax + dx * s0, y0 = ay + dy * s0, x1 = ax + dx * s1, y1 = ay + dy * s1, m = edgeMatrix(x0, y0, x1, y1);
+      batch.add('brick', wallGeometry(l, 2.6, 0.3, [], { back: true }).translate(0, -0.2, 0), m);
+      put(batch, 'band', m, l, 0.1, 0.42, l / 2, 2.45, -0.15);
+      for (let p = 0; p <= l; p += 4) put(batch, 'band', m, 0.5, 2.6, 0.5, Math.min(p, l - 0.25), 1.3, -0.15);
+      col.addWall(x0, y0, x1, y1, 0.3);
+    }
+  }
+}
+
+const bars = (w, h) => {
+  const parts = [];
+  for (let x = -w / 2; x <= w / 2; x += 0.24) parts.push(box(0.045, h, 0.045).translate(x, h / 2 + 0.1, 0));
+  for (const y of [0.2, h / 2, h]) parts.push(box(w, 0.08, 0.08).translate(0, y, 0));
+  return mergeGeometries(parts);
+};
+
+// A band that follows a pointed arch, from outline (w0, h0) in to (w1, h1), `d` deep behind z = 0.
+function archBand(w0, h0, w1, h1, d, k = 0.8) {
+  const out = openingPoints({ x: -w0 / 2, y: 0, w: w0, h: h0, type: 'pointed', k }, 12), inn = openingPoints({ x: -w1 / 2, y: 0, w: w1, h: h1, type: 'pointed', k }, 12).reverse();
+  return metricUV(new THREE.ExtrudeGeometry(new THREE.Shape([...out, ...inn]), { depth: d, bevelEnabled: false }).translate(0, 0, -d));
+}
+// "IUT" in raised letters, 1.75 m wide, centred on x = 0 with its foot at y = 0.
+function letters(batch, m) {
+  const h = 0.95, b = (w, hh, x, y) => put(batch, 'cream', m, w, hh, 0.08, x, y, 0.05);
+  b(0.13, h, -0.72, h / 2); b(0.3, 0.05, -0.72, 0.03); b(0.3, 0.05, -0.72, h - 0.03);                              // I
+  b(0.13, h - 0.2, -0.3, h / 2 + 0.1); b(0.07, h - 0.2, 0.17, h / 2 + 0.1); b(0.42, 0.13, -0.07, 0.14); b(0.28, 0.05, -0.3, h - 0.03); b(0.24, 0.05, 0.17, h - 0.03); // U
+  b(0.13, h, 0.72, h / 2); b(0.66, 0.08, 0.72, h - 0.04); b(0.05, 0.2, 0.42, h - 0.12); b(0.05, 0.2, 1.02, h - 0.12); b(0.28, 0.05, 0.72, 0.03); // T
+}
+
+// Main gate, after photographs. A square brick gatehouse under flared concrete eaves, with a stepped
+// concrete arch in each side. The road runs through the street and campus arches; the side arches are
+// walled up to canopy height with two arched windows. Thin canopies on round columns wrap both flanks and
+// carry the name boards towards the street. Local x runs along the boundary (north), +z is the street.
+function mainGate(g, batch, col) {
+  const o = toM(g.x, g.y, g.rot), W = 11.4, H = 9.6, zf = -2.9, zc = zf - W / 2, m = shift(o, 0, 0, zc);
+  const A = [[8.6, 8.45], [7.6, 7.93], [6.6, 7.42], [5.6, 6.9]], K = 0.8; // outline of each step of the arch
+  for (let f = 0; f < 4; f++) {
+    const r = f * Math.PI / 2, e = m.clone().multiply(new THREE.Matrix4().makeRotationY(r)).multiply(new THREE.Matrix4().makeTranslation(0, 0, W / 2)); // face plane, +z outwards
+    batch.add('brick', wallGeometry(W, H, 0.8, [{ x: (W - A[0][0]) / 2, y: 0, w: A[0][0], h: A[0][1], type: 'pointed', k: K, glass: false }], { back: true }), shift(e, -W / 2, 0, 0));
+    for (let i = 0; i < 3; i++) batch.add('render', archBand(...A[i], ...A[i + 1], 0.95 - i * 0.2, K), shift(e, 0, 0, 0.12 - i * 0.2));
+    put(batch, 'band', e, W + 0.1, 0.12, 0.12, 0, H - 0.62, 0.04); // dentil course under the eaves
+    for (let x = -W / 2 + 0.15; x < W / 2; x += 0.3) put(batch, 'brick', e, 0.14, 0.16, 0.12, x, H - 0.78, 0.05);
+    if (f % 2) { // side arch: low wall with two arched windows
+      const ops = [-1.35, 1.35].map(x => ({ x: 2.8 + x - 0.6, y: 0.95, w: 1.2, h: 2.0, type: 'pointed', k: 0.8, dim: true }));
+      batch.add('brick', wallGeometry(5.6, 3.7, 0.3, ops, { back: true }), shift(e, -2.8, 0, -0.35)); batch.add('glassDim', glassGeometry(ops, -0.15), shift(e, -2.8, 0, -0.35));
+      for (const p of ops) batch.add('lines', archBand(1.42, 2.12, 1.2, 2.0, 0.1), shift(e, p.x + 0.6 - 2.8, 0.94, -0.3));
+      // "IUT" near the street corner, high on both side faces
+      letters(batch, shift(e, (f === 1 ? -1 : 1) * (W / 2 - 1.55), 7.55, 0));
+      wallLocal(col, e, -W / 2 + 0.4, -0.4, W / 2 - 0.4, -0.4, 0.42);
+    } else for (const s of [-1, 1]) wallLocal(col, e, s * 3.45, -0.35, s * (W / 2 - 0.4), -0.35, 0.55);
+  }
+  // emblem plates either side of the street arch
+  const kite = new THREE.Shape([[0, -0.62], [0.22, -0.5], [0.17, -0.38], [0.36, -0.12], [0.36, 0.22], [0.2, 0.5], [0, 0.68], [-0.2, 0.5], [-0.36, 0.22], [-0.36, -0.12], [-0.17, -0.38], [-0.22, -0.5]].map(p => new THREE.Vector2(...p)));
+  for (const s of [-1, 1]) batch.add('cream', metricUV(new THREE.ExtrudeGeometry(kite, { depth: 0.08, bevelEnabled: false })), shift(o, s * 4.35, 7.55, zf));
+  // flared eaves: an upturned pyramid, flat on top
+  const flare = new THREE.CylinderGeometry((W / 2 + 1.95) * Math.SQRT2, (W / 2 + 0.06) * Math.SQRT2, 1.6, 4, 1).rotateY(Math.PI / 4).toNonIndexed(); flare.computeVertexNormals();
+  batch.add('render', metricUV(flare).translate(0, H + 0.8, 0), m); put(batch, 'render', m, W + 4.0, 0.12, W + 4.0, 0, H + 1.63, 0);
+  put(batch, 'slab', m, W - 1.7, 0.2, W - 1.7, 0, H - 0.6, 0);
+  for (const x of [-3.3, 3.3]) for (const z of [-1.9, 1.9]) { batch.add('render', cylinder(0.24, H - 0.7, 18).translate(x, 0, z), m); wallLocal(col, m, x, z, x, z + 0.01, 0.26); }
+  // canopies
+  const yc = 3.55, out = 12.6, post = (x, z) => { batch.add('render', cylinder(0.19, yc, 14).translate(x, 0, z), o); wallLocal(col, o, x, z, x, z + 0.01, 0.2); };
+  const zb = zc - W / 2; // back (campus) face
+  for (const s of [-1, 1]) {
+    const roof = (x0, x1, z0, z1) => put(batch, 'render', o, x1 - x0, 0.26, z1 - z0, s * (x0 + x1) / 2, yc + 0.13, (z0 + z1) / 2);
+    roof(W / 2 + 0.02, out, zb - 2.4, -0.35); roof(4.5, W / 2 + 0.02, zf + 0.14, -0.35); roof(4.5, W / 2 + 0.02, zb - 2.4, zb - 0.14);
+    for (const x of [5.0, 7.4, 9.8, 12.2]) { post(s * x, -0.75); post(s * x, zb - 2.0); }
+    for (const z of [-5.2, -8.6, -12]) post(s * 9.3, z);
+    // name board standing on the street edge of the canopy
+    const L = 8.0, xm = s * (4.55 + L / 2);
+    put(batch, 'dark', o, L + 0.08, 1.52, 0.14, xm, yc + 1.02, -0.5);
+    batch.add('sign', new THREE.PlaneGeometry(L, 1.45), shift(o, xm, yc + 1.02, -0.42));
+    // street wall below it: panels between piers, sloped brick base, and a return to the gatehouse
+    const x0 = 4.75, len = out + 0.6 - x0, wm = shift(o, s > 0 ? x0 : -x0 - len, 0, 0);
+    batch.add('brick', wallGeometry(len, 2.35, 0.35, [], { back: true }).translate(0, -0.2, 0), wm); put(batch, 'band', wm, len + 0.06, 0.12, 0.5, len / 2, 2.2, -0.17); put(batch, 'band', wm, len, 0.5, 0.02, len / 2, 0.25, 0.005);
+    for (const x of [0.25, len / 2, len - 0.25]) put(batch, 'band', wm, 0.5, 2.36, 0.41, x, 1.12, -0.175);
+    wallLocal(col, wm, 0, -0.17, len, -0.17, 0.25);
+    put(batch, 'brick', o, 0.35, 2.15, -zf, s * (x0 + 0.17), 1.07, zf / 2); wallLocal(col, o, s * (x0 + 0.17), zf, s * (x0 + 0.17), 0, 0.2);
+    put(batch, 'hedge', o, 0.7, 0.7, -zf - 0.3, s * (x0 - 0.4), 0.35, zf / 2);
+    for (let i = 0; i < 5; i++) batch.add('hedge', new THREE.SphereGeometry(0.55 + (i % 3) * 0.08, 10, 8).translate(s * (5.6 + i * 1.7), 0.5, zb - 3.4 - (i % 2) * 0.5), o);
+  }
+  // low steel gate across the road (the campus ends here)
+  batch.add('metal', bars(5.5, 1.5), shift(o, 0, 0, zf - 0.45)); wallLocal(col, o, -3, zf - 0.45, 3, zf - 0.45, 0.35);
+}
+
+// The older gate on the highway, at the end of the hall road.
+function oldGate(g, batch, col) {
+  const m = toM(g.x, g.y, g.rot);
+  for (const s of [-1, 1]) { put(batch, 'brick', m, 1.1, 3.4, 1.1, s * (g.half - 0.5), 1.7, 0); put(batch, 'band', m, 1.3, 0.2, 1.3, s * (g.half - 0.5), 3.5, 0); }
+  batch.add('metal', bars(g.half * 2 - 2.1, 2.3), m); wallLocal(col, m, -g.half, 0, g.half, 0, 0.4);
+}
+
+// Five Fundamentals Gate, after photographs: five equal brick slabs across the walkway, almost as wide as
+// they are tall, each cut by the same broad pointed arch with a raised brick ring. Short beams tie them
+// together a third of the way up, at the outer ends and at the arch. The ends stand in the ponds.
+function fiveGate(g, batch, col) {
+  const m = toM(g.x, g.y, g.rot + Math.PI / 2), W = 13.4, H = 12.2, t = 0.85, step = 1.95, w = 7.7, h = 10.35, sink = 1.3, K = 0.95;
+  for (let i = 0; i < 5; i++) {
+    const z = (i - 2) * step, f = shift(m, 0, 0, z + t / 2);
+    batch.add('brick', wallGeometry(W, H + sink, t, [{ x: (W - w) / 2, y: 0, w, h: h + sink, type: 'pointed', k: K, glass: false }], { back: true }), shift(f, -W / 2, -sink, 0));
+    // two courses of brick on edge round the arch, on the front and back of the group
+    if (i === 0 || i === 4) for (const [a, b, d] of [[0.82, 0.46, 0.04], [0.42, 0.0, 0.07]]) {
+      const ring = archBand(w + a, h + a * 0.62, w + b, h + b * 0.62, 0.1, K);
+      batch.add('band', ring, i === 4 ? shift(f, 0, 0, d) : shift(m, 0, 0, z - t / 2 - d, Math.PI));
+    }
+    if (i < 4) for (const s of [-1, 1]) for (const x of [W / 2 - 0.4, w / 2 + 0.4]) put(batch, 'brick', m, 0.62, 0.45, step - t, s * x, 4.05, z + step / 2);
+  }
+  for (const s of [-1, 1]) wallLocal(col, m, s * (w / 2 + 0.45), -2 * step, s * (w / 2 + 0.45), 2 * step, 0.42);
+}
+
+// Minaret: a round brick shaft under a cube with a half-round opening in each face.
+function minaret(mn, batch, col) {
+  const m = toM(mn.x, mn.y, -0.14), H = mn.h, L = 4.9;
+  batch.add('brick', cylinder(1.5, H, 32), m);
+  for (let i = 0; i < 4; i++)
+    batch.add('brick', wallGeometry(L, L, 0.4, [{ x: 0.95, y: 1.5, w: 3.0, h: 2.5, type: 'bowl', glass: false }], { back: true }), m.clone().multiply(new THREE.Matrix4().makeRotationY(i * Math.PI / 2)).multiply(new THREE.Matrix4().makeTranslation(-L / 2, H, L / 2)));
+  put(batch, 'concrete', m, L - 0.1, 0.25, L - 0.1, 0, H + 0.12, 0); put(batch, 'brick', m, L - 0.1, 0.3, L - 0.1, 0, H + L - 0.2, 0);
+  for (const s of [-1, 1]) batch.add('metal', cylinder(0.12, 0.5, 12, false, 0.28).rotateX(s * Math.PI / 2).translate(0, H + 2.9, s * 0.8), m); // loudspeakers
+  col.addCircle(mn.x, mn.y, 1.6);
+}
+
+// Screen between plaza and pond: wide shallow arches over a parapet pierced by low ones.
+function screen(m, L, a, b, batch, col) {
+  const H = 4.1, t = 0.45, n = Math.max(1, Math.round(L / 5.6)), p = L / n, w = p - 0.85, ops = [];
+  for (let i = 0; i < n; i++) { const x = (i + 0.5) * p - w / 2; ops.push({ x, y: 1.35, w, h: 2.2, type: 'segment', rise: 0.8, glass: false }, { x: x + 0.1, y: 0.3, w: w - 0.2, h: 0.55, type: 'segment', rise: 0.55, glass: false }); }
+  batch.add('brick', wallGeometry(L, H, t, ops, { back: true }).translate(0, 0, t / 2), m); put(batch, 'band', m, L, 0.1, t + 0.08, L / 2, H + 0.04, 0);
+  col.addWall(...a, ...b, 0.3);
+}
+// Roadside pond wall: waist-high brick piers with a shallow arch between each pair.
+function parapet(m, L, a, b, batch, col) {
+  const H = 1.0, t = 0.38, n = Math.max(1, Math.round(L / 5.0)), p = L / n, w = p - 0.7, ops = [];
+  for (let i = 0; i < n; i++) ops.push({ x: (i + 0.5) * p - w / 2, y: 0.06, w, h: 0.68, type: 'segment', rise: 0.66, glass: false });
+  batch.add('brick', wallGeometry(L, H, t, ops, { back: true }).translate(0, 0, t / 2), m); put(batch, 'band', m, L + 0.1, 0.1, t + 0.06, L / 2, H + 0.04, 0);
+  for (let i = 0; i <= n; i++) put(batch, 'brick', m, 0.62, H + 0.02, t + 0.16, i * p, (H + 0.02) / 2, 0);
+  col.addWall(...a, ...b, 0.3);
+}
+// Sloping brick bank from the foot of a pond wall down into the water.
+function bank(m, L, a, b, ponds, batch) {
+  const nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L, wet = s => ponds.some(w => pointInPoly((a[0] + b[0]) / 2 + nx * s * 1.6, (a[1] + b[1]) / 2 + ny * s * 1.6, w));
+  const s = wet(1) ? 1 : wet(-1) ? -1 : 0; if (!s) return;
+  batch.add('brick', box(L, 0.1, 1.5).rotateX(s * 0.42).translate(L / 2, -0.24, s * 0.86), m);
+}
+// Portal where the causeway from the south road reaches the mosque.
+function portal(p, batch, col) {
+  const m = toM(p.x, p.y, p.rot), W = 7.2, D = 4.6, H = 7.4, w = 2.6;
+  for (const z of [D / 2, -D / 2 + 0.6]) batch.add('brick', wallGeometry(W, H, 0.6, [{ x: (W - w) / 2, y: 0, w, h: 5.2, type: 'pointed', k: 0.95, glass: false }], { back: true }), shift(m, -W / 2, 0, z));
+  for (const s of [-1, 1]) {
+    put(batch, 'brick', m, 0.6, H - 0.05, D - 0.1, s * (W / 2 - 0.31), H / 2, 0); put(batch, 'brick', m, 0.3, 5.4, D - 1.1, s * (w / 2 + 0.2), 2.7, 0);
+    wallLocal(col, m, s * (w / 2 + 1.15), -D / 2 + 1.05, s * (w / 2 + 1.15), D / 2 - 1.05, 1.05);
+  }
+  put(batch, 'roof', m, W - 0.2, 0.3, D - 0.2, 0, H - 0.3, 0); put(batch, 'slab', m, w + 0.4, 0.2, D - 1.1, 0, 5.4, 0);
+}
+
+// Pale brick lines that divide the plaza paving into squares.
+function plazaGrid(poly, batch) {
+  const S = 4.65, a = 0.054, ca = Math.cos(a), sa = Math.sin(a), ox = Math.min(...poly.map(p => p[0])), oy = Math.min(...poly.map(p => p[1])), parts = [];
+  for (const dir of [0, 1]) for (let i = -3; i < 32; i++) for (let k = -3; k < 110; k++) {
+    const u = dir ? k + 0.5 : i * S, v = dir ? i * S : k + 0.5, x = ox + u * ca - v * sa, y = oy + u * sa + v * ca;
+    if (pointInPoly(x, y, poly)) parts.push(new THREE.PlaneGeometry(dir ? 1.02 : 0.2, dir ? 0.2 : 1.02).rotateX(-Math.PI / 2).rotateY(a).translate(x, dir ? 0.031 : 0.034, -y));
+  }
+  if (parts.length) batch.add('courtDirt', mergeGeometries(parts));
+}
+
+function courts(list, batch, col) {
+  for (const c of list) {
+    batch.add('courtDirt', flatGeometry([shapeFromRing(ccw(c.slab))], 0.03));
+    const m = toM(c.c[0], c.c[1], c.rot), w = c.w, l = c.l, y = 0.055, W = 0.03;
+    const flat = (mat, x0, z0, x1, z1, h) => batch.add(mat, new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, h, (z0 + z1) / 2), m);
+    flat('court', -w / 2 - 1, -l / 2 - 1.2, w / 2 + 1, l / 2 + 1.2, 0.042);
+    const hl = (x0, x1, z) => flat('lines', x0, z - W, x1, z + W, y), vl = (x, z0, z1) => flat('lines', x - W, z0, x + W, z1, y);
+    for (const s of [-1, 1]) { hl(-w / 2, w / 2, s * l / 2); vl(s * w / 2, -l / 2, l / 2); }
+    if (c.kind === 'tennis') {
+      for (const s of [-1, 1]) { vl(s * 4.115, -l / 2, l / 2); hl(-4.115, 4.115, s * 6.4); put(batch, 'metal', m, 0.09, 1.1, 0.09, s * 6.3, 0.55, 0); }
+      vl(0, -6.4, 6.4); put(batch, 'dark', m, 12.6, 0.85, 0.02, 0, 0.5, 0); put(batch, 'lines', m, 12.6, 0.08, 0.04, 0, 0.95, 0);
+      wallLocal(col, m, -6.3, 0, 6.3, 0, 0.1); continue;
+    }
+    hl(-w / 2, w / 2, 0);
+    for (const z of [0, -l / 2 + 5.8, l / 2 - 5.8]) batch.add('lines', new THREE.RingGeometry(1.8 - W, 1.8 + W, 32).rotateX(-Math.PI / 2).translate(0, y, z), m);
+    for (const s of [-1, 1]) {
+      const e = s * l / 2;
+      for (const x of [-2.45, 2.45]) vl(x, s > 0 ? e - 5.8 : e, s > 0 ? e : e + 5.8);
+      hl(-2.45, 2.45, e - s * 5.8);
+      put(batch, 'metal', m, 0.16, 3.6, 0.16, 0, 1.8, e + s * 0.7); put(batch, 'metal', m, 0.1, 0.1, 1.6, 0, 3.3, e - s * 0.1); put(batch, 'lines', m, 1.8, 1.05, 0.05, 0, 3.4, e - s * 0.9);
+      batch.add('redroof', new THREE.TorusGeometry(0.23, 0.02, 6, 20).rotateX(Math.PI / 2).translate(0, 3.05, e - s * 1.2), m); wallLocal(col, m, 0, e + s * 0.7, 0, e + s * 0.71, 0.2);
+    }
+  }
+}
+
+// Round brick kiosk with a wide metal umbrella roof, in the garden between the halls.
+function kiosk(k, batch, col) {
+  const m = toM(k.x, k.y);
+  batch.add('concrete', cylinder(3.6, 0.16, 32, false), m); batch.add('concrete', cylinder(3.1, 0.3, 32, false), m);
+  batch.add('brick', cylinder(2.15, 1.45, 12).translate(0, 0.3, 0), m); batch.add('dark', cylinder(2.22, 0.12, 12, false).translate(0, 1.7, 0), m);
+  batch.add('redroof', cylinder(2.05, 1.0, 12).translate(0, 1.8, 0), m); batch.add('dark', cylinder(2.2, 0.6, 12).translate(0, 2.75, 0), m);
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; put(batch, 'brick', m, 0.42, 2.6, 0.42, Math.cos(a) * 2.1, 1.6, Math.sin(a) * 2.1); }
+  batch.add('sheet', cylinder(4.5, 0.75, 32, true, 0.3).translate(0, 3.0, 0), m);
+  col.addCircle(k.x, k.y, 2.4);
+}
+
+// Plaza lamp: a cluster of glass globes over a ring of potted plants.
+function globeLamp(x, y, batch, col) {
+  const m = toM(x, y), ball = (px, py, pz) => batch.add('lamp', new THREE.SphereGeometry(0.2, 12, 8).translate(px, py, pz), m);
+  batch.add('dark', cylinder(0.08, 3.5, 8), m); ball(0, 3.75, 0);
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; batch.add('dark', box(0.6, 0.05, 0.05).translate(0.3, 3.0, 0).rotateY(a), m); ball(Math.cos(a) * 0.62, 3.2, Math.sin(a) * 0.62); }
+  for (let i = 0; i < 9; i++) { const px = Math.cos(i * 0.698) * 0.95, pz = Math.sin(i * 0.698) * 0.95; batch.add('redroof', cylinder(0.15, 0.32, 8, false, 0.2).translate(px, 0, pz), m); batch.add('hedge', new THREE.SphereGeometry(0.34, 7, 5).translate(px, 0.62, pz), m); }
+  col.addCircle(x, y, 1.2);
+}
+
+// Covered footbridge over the highway, outside the wall.
+function footbridge(f, batch) {
+  const L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]), m = edgeMatrix(...f.a, ...f.b);
+  put(batch, 'concrete', m, L, 0.5, 4.2, L / 2, 6.2, 0); put(batch, 'redroof', m, L, 0.15, 5.2, L / 2, 9.2, 0);
+  for (const z of [-2, 2]) { put(batch, 'metal', m, L, 1.1, 0.06, L / 2, 7.0, z); for (let x = 0.5; x < L; x += 4) put(batch, 'metal', m, 0.1, 2.8, 0.1, x, 7.8, z); }
+  for (const x of [1, L / 2, L - 1]) put(batch, 'concrete', m, 0.9, 6, 2.4, x, 3, 0);
+}
+
+// Street lamps (instanced): pole + arm in one mesh, lamp heads in another. The arm reaches over the road.
+export function buildLamps(data, M, col) {
+  const pole = cylinder(0.07, 6.2, 8, false);
+  const arm = box(1.1, 0.07, 0.07); arm.translate(0.5, 6.05, 0);
+  const base = cylinder(0.16, 0.5, 8, false);
+  const g = mergeGeometries([pole, arm, base]);
+  const head = box(0.55, 0.16, 0.3); head.translate(1.0, 5.95, 0);
+  const n = data.lamps.length;
+  const a = new THREE.InstancedMesh(g, M.metal, n), b = new THREE.InstancedMesh(head, M.lamp, n);
+  const m = new THREE.Matrix4();
+  data.lamps.forEach(([x, y, rot = 0], i) => {
+    m.makeRotationY(rot).setPosition(x, 0, -y);
+    a.setMatrixAt(i, m); b.setMatrixAt(i, m);
+    col.addCircle(x, y, 0.15);
+  });
+  a.castShadow = true; a.receiveShadow = true; b.castShadow = true;
+  const grp = new THREE.Group(); grp.add(a, b);
+  return grp;
+}

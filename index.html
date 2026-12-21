@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EYE YOU TEA</title>
+<meta name="claude:search" content="EYE YOU TEA is a realistic 3D walk-through of the Islamic University of Technology campus in Gazipur, Bangladesh. You walk a student around red-brick halls, arches, ponds and palm-lined paths in third person, with building labels, info cards and a turning minimap. It looks like an open-world exploration game or an architectural walkthrough of a university campus.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;--ink:#f4efe8;--ink2:#cfc6bb;--card:rgba(255,255,255,.94);--cardink:#22201d;--brick:#a5523b;--accent:#e0b25c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#1b1714;color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#view{position:fixed;inset:0}
+#view canvas{display:block;width:100%;height:100%}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;z-index:20}
+.hidden{display:none!important}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:rgba(20,16,14,.55);color:var(--ink);padding:11px 22px;min-height:44px}
+button:hover{background:rgba(255,255,255,.14)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--brick);border-color:#c76a4f;font-weight:600}
+button.primary:hover{background:#b85c42}
+h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;font-weight:800;text-shadow:0 3px 24px rgba(0,0,0,.55)}
+.sub{color:var(--ink2);margin:0;max-width:40ch;text-shadow:0 1px 8px rgba(0,0,0,.7)}
+#loading{background:radial-gradient(circle at 50% 40%,#3a2a22,#140f0c)}
+#bar{width:min(420px,80vw);height:8px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+#loadtxt{color:var(--ink2);font-size:14px}
+#start{background:linear-gradient(180deg,rgba(0,0,0,.05) 30%,rgba(0,0,0,.55))}
+#start .menu{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.panel{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(10,8,7,.62)}
+.panel .box{background:#201a17;border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:26px 28px;width:min(560px,92vw);max-height:88vh;overflow:auto;text-align:left}
+.panel h2{margin:0 0 14px;font-size:22px}
+.panel .row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.panel .row label{flex:1}
+.panel select,.panel input[type=range]{font:inherit;min-height:36px}
+.panel select{background:#2c2420;color:var(--ink);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:6px 10px}
+.panel .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:8px 18px}
+.keys kbd{background:#2c2420;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:2px 8px;font:13px/1.6 ui-monospace,monospace;white-space:nowrap}
+.credits p{margin:0 0 10px;color:var(--ink2)} .credits a{color:var(--accent)}
+#pause .menu{display:flex;flex-direction:column;gap:10px;width:min(320px,86vw)}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+#labels{position:absolute;inset:0;overflow:hidden}
+.lbl{position:absolute;left:0;top:0;transform:translate(-50%,-100%);background:rgba(255,255,255,.92);color:#2a201b;border-radius:7px;padding:3px 9px;font-size:14px;font-weight:600;white-space:nowrap;box-shadow:0 2px 10px rgba(0,0,0,.25);will-change:transform,opacity}
+.lbl::after{content:"";position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-bottom:0;border-top-color:rgba(255,255,255,.92)}
+#card{position:absolute;left:18px;bottom:18px;width:min(360px,40vw);background:var(--card);color:var(--cardink);border-radius:12px;padding:12px 16px;box-shadow:0 6px 24px rgba(0,0,0,.3);transform:translateY(16px);opacity:0;transition:transform .25s,opacity .25s}
+#card.show{transform:none;opacity:1}
+#card h3{margin:0;font-size:16px} #card .fl{font-size:12px;color:#6a5d53;margin:1px 0 4px} #card p{margin:0;font-size:14px;color:#3a322d}
+#mm{position:absolute;right:16px;top:16px;width:230px;height:230px;border-radius:50%;box-shadow:0 4px 18px rgba(0,0,0,.4);border:3px solid rgba(255,255,255,.85);background:#55705a}
+#hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(20,16,14,.7);border-radius:8px;padding:7px 14px;font-size:13px;color:var(--ink);transition:opacity .6s}
+#attr{position:absolute;right:12px;bottom:8px;font-size:11px;color:rgba(255,255,255,.85);text-shadow:0 1px 3px rgba(0,0,0,.8)}
+#toast{position:absolute;left:50%;top:18px;transform:translateX(-50%);background:rgba(20,16,14,.82);border-radius:8px;padding:8px 14px;font-size:14px;transition:opacity .4s;opacity:0}
+#toast.show{opacity:1}
+#prompt{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);background:rgba(20,16,14,.82);border-radius:10px;padding:8px 16px;font-size:15px;opacity:0;transition:opacity .2s}
+#prompt.show{opacity:1}
+#prompt kbd{background:var(--accent);color:#1b1410;border-radius:6px;padding:2px 9px;margin-right:8px;font:700 14px/1.5 ui-monospace,monospace}
+#look{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(20,16,14,.75);border-radius:10px;padding:10px 16px}
+#notes{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:40;background:#3b2b22;border:1px solid #6b4a3a;border-radius:10px;padding:8px 14px;font-size:14px}
+#msg{background:#17120f;padding:24px}
+#msg .box{max-width:520px}
+</style>
+</head>
+<body>
+<div id="view"></div>
+
+<div id="hud" class="hidden">
+  <div id="labels"></div>
+  <canvas id="mm" width="460" height="460" aria-label="Minimap"></canvas>
+  <div id="card" role="status" aria-live="polite"><h3 id="cardName"></h3><div class="fl" id="cardFloors"></div><p id="cardText"></p></div>
+  <div id="hint">WASD move · Shift run · Space jump · E bike · Mouse look · L labels · N mute · Esc menu</div>
+  <div id="prompt"><kbd>E</kbd>Ride the bike</div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="look" class="hidden">Click to look around</div>
+  <div id="attr">© OpenStreetMap contributors</div>
+</div>
+
+<div id="loading" class="screen">
+  <h1>EYE YOU TEA</h1>
+  <p class="sub">Islamic University of Technology, Gazipur</p>
+  <div id="bar"><i></i></div>
+  <div id="loadtxt">Building campus…</div>
+</div>
+
+<div id="start" class="screen hidden">
+  <h1>EYE YOU TEA</h1>
+  <p class="sub">Walk or cycle around the IUT campus. Fan-made, not affiliated with IUT.</p>
+  <div class="menu">
+    <button class="primary" id="btnStart">Start</button>
+    <button id="btnControls">Controls</button>
+    <button id="btnSettings">Settings</button>
+    <button id="btnCredits">Credits</button>
+  </div>
+</div>
+
+<div id="pause" class="panel hidden" role="dialog" aria-label="Paused">
+  <div class="box"><h2>Paused</h2>
+    <div class="menu">
+      <button class="primary" id="btnResume">Resume</button>
+      <button id="btnRespawn">Respawn at main entrance</button>
+      <button id="btnSettings2">Settings</button>
+      <button id="btnControls2">Controls</button>
+      <button id="btnCredits2">Credits</button>
+    </div>
+  </div>
+</div>
+
+<div id="settings" class="panel hidden" role="dialog" aria-label="Settings">
+  <div class="box"><h2>Settings</h2>
+    <div class="row"><label for="setQuality">Graphics quality</label>
+      <select id="setQuality"><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
+    <div class="row"><label for="setSens">Mouse sensitivity</label><input id="setSens" type="range" min="0.3" max="2.5" step="0.1"></div>
+    <div class="row"><label for="setInvert">Invert Y</label><input id="setInvert" type="checkbox"></div>
+    <div class="row"><label for="setLabels">Building labels</label><input id="setLabels" type="checkbox"></div>
+    <div class="row"><label for="setVol">Volume</label><input id="setVol" type="range" min="0" max="1" step="0.05"></div>
+    <div class="actions"><button class="primary" data-close>Done</button></div>
+  </div>
+</div>
+
+<div id="controls" class="panel hidden" role="dialog" aria-label="Controls">
+  <div class="box"><h2>Controls</h2>
+    <div class="keys">
+      <kbd>W A S D</kbd><span>Move (arrow keys work too)</span>
+      <kbd>Shift</kbd><span>Run</span>
+      <kbd>Space</kbd><span>Jump</span>
+      <kbd>E</kbd><span>Get on or off the bike (it is marked on the minimap)</span>
+      <kbd>On the bike</kbd><span>W pedal, S brake, A D steer, Shift faster</span>
+      <kbd>Mouse</kbd><span>Look around (click the view first)</span>
+      <kbd>Scroll</kbd><span>Camera distance</span>
+      <kbd>L</kbd><span>Building labels on/off</span>
+      <kbd>N</kbd><span>Mute</span>
+      <kbd>Esc</kbd><span>Pause menu</span>
+    </div>
+    <div class="actions"><button class="primary" data-close>Done</button></div>
+  </div>
+</div>
+
+<div id="credits" class="panel hidden" role="dialog" aria-label="Credits">
+  <div class="box credits"><h2>Credits</h2>
+    <p><b>EYE YOU TEA</b> is fan-made and not affiliated with the Islamic University of Technology (IUT).</p>
+    <p>Campus layout © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, available under the Open Database Licence (ODbL).</p>
+    <p>Building names, storey counts and campus outline from IUT's Students' Guides. Positions checked against satellite imagery (Esri World Imagery), and facades modelled by eye from photographs on Wikimedia Commons and in IUT publications.</p>
+    <p>Student character: <a href="https://github.com/microsoft/Microsoft-Rocketbox">Microsoft Rocketbox Avatar Library</a>, MIT licence.</p>
+    <p>3D engine: <a href="https://threejs.org">three.js</a>, MIT licence.</p>
+    <p>Textures, animation and sounds are generated in code for this game.</p>
+    <div class="actions"><button class="primary" data-close>Done</button></div>
+  </div>
+</div>
+
+<div id="msg" class="screen hidden"><div class="box"><h1 style="font-size:34px">EYE YOU TEA</h1><p class="sub" id="msgText"></p></div></div>
+<div id="notes" class="hidden">EYE YOU TEA works best in a window at least 1024 px wide.</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
