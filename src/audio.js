@@ -28,14 +28,22 @@ export class Ambience {
     this.water = loop(white, [bq('bandpass', 700, 0.9), bq('lowpass', 1600)], 0.0);
     this.water2 = loop(brown, [bq('bandpass', 260, 1.2)], 0.0);
     this.traffic = loop(brown, [bq('lowpass', 160)], 0.0);
-    this.roll = loop(white, [bq('bandpass', 620, 0.6), bq('lowpass', 1500)], 0.0); // bicycle tyres
+    this.roll = loop(white, [bq('bandpass', 620, 0.6), bq('lowpass', 1500)], 0.0); // tyres on the road
+    // the motorbike's engine: a buzz and a thump an octave down, through a filter that opens with the throttle
+    this.engine = ctx.createGain(); this.engine.gain.value = 0; this.engine.connect(this.master);
+    this.engineTone = bq('lowpass', 500, 3); this.engineTone.connect(this.engine);
+    this.engineOsc = [['sawtooth', 1, 0.5], ['square', 0.5, 0.35]].map(([type, k, g]) => {
+      const o = ctx.createOscillator(), gain = ctx.createGain(); o.type = type; o.frequency.value = 40 * k; gain.gain.value = g;
+      o.connect(gain); gain.connect(this.engineTone); o.start(); return { o, k };
+    });
     this.started = true; this.t = 0;
   }
   applyVolume() { if (this.master) this.master.gain.value = settings.muted ? 0 : settings.volume; }
   suspend() { this.ctx && this.ctx.state === 'running' && this.ctx.suspend(); }
   resume() { this.ctx && this.ctx.state === 'suspended' && this.ctx.resume(); }
 
-  // env: {pond: metres to nearest pond, road: metres to the highway, trees: trees within 25 m, roll: bike speed in m/s}
+  // env: {pond: metres to nearest pond, road: metres to the highway, trees: trees within 25 m, roll: speed on the
+  // motorbike in m/s, engine: null on foot, else { v: speed, thr: throttle 0..1 }}
   update(dt, env) {
     if (!this.started) return;
     const ctx = this.ctx, now = ctx.currentTime; this.t += dt;
@@ -46,11 +54,21 @@ export class Ambience {
     const pw = clamp(1 - (env.pond - 3) / 35, 0, 1);
     set(this.water, 0.018 * pw * (0.7 + 0.3 * Math.sin(this.t * 1.7))); set(this.water2, 0.05 * pw);
     set(this.traffic, 0.13 * clamp(1 - (env.road - 10) / 160, 0, 1));
-    set(this.roll, 0.05 * clamp((env.roll || 0) / 9, 0, 1));
+    set(this.roll, 0.05 * clamp((env.roll || 0) / 18, 0, 1));
+    this.motor(env.engine, now);
     if (this.t > this.nextBird) {
       this.bird(clamp(env.trees / 30, 0.2, 1));
       this.nextBird = this.t + (1.2 + Math.random() * 4.5) / (0.4 + clamp(env.trees / 25, 0, 1));
     }
+  }
+  // Four gears: the note climbs through each and drops at the change, higher with the throttle open.
+  motor(e, now) {
+    const on = !!e, v = on ? Math.max(0, e.v) : 0, thr = on ? e.thr : 0, tops = [5, 9, 13.5, Infinity];
+    const gear = tops.findIndex(t => v < t), lo = gear ? tops[gear - 1] : 0, hi = gear < 3 ? tops[gear] : 20;
+    const f = 34 + 42 * clamp((v - lo) / (hi - lo), 0, 1) + 7 * gear + 14 * thr;
+    for (const { o, k } of this.engineOsc) o.frequency.setTargetAtTime(f * k, now, 0.06);
+    this.engineTone.frequency.setTargetAtTime(380 + 1100 * thr + 20 * v, now, 0.08);
+    this.engine.gain.setTargetAtTime(on ? 0.035 + 0.05 * thr : 0, now, 0.15);
   }
   bird(near) {
     const ctx = this.ctx, t0 = ctx.currentTime + 0.02;

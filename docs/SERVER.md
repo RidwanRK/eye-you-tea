@@ -10,6 +10,8 @@ the site (`wrangler.jsonc`): pushing to `main` publishes both.
 | Worker | `server/worker.js` | `/ws`: a player connecting, sent to a copy of the campus. `/admin/…`: moderators. Anything else: the site's files. |
 | Channel | `server/channel.js` | A Durable Object: one copy of the campus, holding its players' WebSockets. Runs the tick, 15 times a second while anyone is in it. |
 | Room | `server/room.js` | The rules: who is here, what is believed, who sees whom. No Cloudflare in it, so `tests/room.test.js` tests it. |
+| Race | `server/race.js`, `server/match.js` | A Durable Object per race (`race:<track>:<n>`), and its rules: lobby, start, the riders moved by the server, gates and laps, results (`tests/match.test.js`). |
+| Board | `server/board.js` | A Durable Object per track (`board:<track>`): its leaderboard, in SQLite, written only by the race. |
 | Game side | `src/net.js`, `src/net-server.js` | Connects to `/ws`, and falls back to the public relays (`src/net-relays.js`) where there is no server. |
 | Shared | `shared/protocol.js`, `shared/collision.js` | The message formats, and the collision world both sides use (`data/collision.json`). |
 
@@ -19,12 +21,47 @@ the site (`wrangler.jsonc`): pushing to `main` publishes both.
 - **What is sent.** Each player says where they are up to 10 times a second while moving, once a second when still
   (16 bytes). The server sends each player, 15 times a second, the 30 players nearest them within 150 m (17 bytes each),
   and every 2 seconds everyone's place, for the map. Names go once, when someone arrives.
+- **Chat.** A line goes to everyone in the same copy of the campus, its sender too, as JSON text
+  (`{ t: 'chat', text }` in, `{ t: 'chat', id, name, text, time }` out; id 0 is the game itself, for race results).
+  Any words are allowed. Only control characters, text-direction tricks and towers of stacked accents are taken out,
+  and a line is cut at 140 characters (`cleanText` in `shared/names.js`). One line every 1.5 seconds, five in 10
+  seconds. A faster line is refused with `{ t: 'chat-no', why: 'slow' }` and counts as a strike, like a refused move.
+  The last 30 lines are kept in memory (not stored) and given to each newcomer in `welcome`.
 - **Smooth movement.** The game draws other players 120 ms in the past on the server's clock, between two updates.
-- **What the server believes.** Every move is checked: no faster than 14 m/s (a bike sprints at 12), not inside a wall,
+- **What the server believes.** Every move is checked: no faster than 21 m/s (a motorbike boosts to 18), not inside a wall,
   trunk or post of the campus, not more than 1.5 m above the ground, not more than 30 messages a second. A refused move
   is ignored; more than 30 refusals in 10 seconds, or a flood of messages, and the player is sent away with the reason.
 - **If the server cannot be reached** (over its limits, down, or not there at all, as in `npm run dev`), the game uses
   the public relays instead, as it did before. A player who has been sent away is told why, and does not.
+
+## Races
+
+A race is a second connection, at `/race?track=ring-road&n=1` (`n` = 2, 3, … when one is full), beside the player's
+copy of the campus, which stays open so that explorers see the riders go by (with a flag by their names).
+
+- **Lobby.** Up to 12 riders. It starts at once when everyone in it is ready (one alone makes a time trial), or 30 s
+  after the first of two or more got ready, with those who are. Someone who joins during a race is in the next one.
+- **The server moves the riders.** From GO, a rider sends only the keys they press, a few steps at a time
+  (`INPUT`, 9 bytes for 3 steps), numbered from GO. The server runs the movement rules (`shared/sim.js`) for everyone
+  at 60 steps a second, then the bumps between riders, then decides who went through which gate
+  (`shared/race.js`), in order, forwards, between the gate's ends. If a rider's keys for a step have not come, the last
+  ones are used again; one is used a step and at most 30 (half a second) wait, so sending faster than the clock gains
+  nothing. Nothing a rider's game says about where it is counts, and the position its copy of the campus is told (for
+  explorers to see) counts for nothing in the race. The game runs ahead of the server by half the round trip and 90 ms,
+  so that its keys arrive before they are needed.
+- **What riders are told.** 20 times a second, every motorbike exactly as the server has it (`RACE`, 35 bytes a rider),
+  with the number of the rider's own last keys used: their game puts itself there and runs the later keys again
+  (`src/player.js` reconcile), easing out any difference instead of jumping. 4 times a second the places, laps and
+  times, as JSON. The other riders are drawn 100 ms in the past, as on campus.
+- **Results.** The order and times for 12 s, then the lobby again. Each finisher's best race and best lap go to the
+  track's leaderboard (`GET /board?track=ring-road`: the 50 fastest of each), under a random id the game keeps in the
+  browser: guest times, until sign-in. The winner is announced in the chat of each copy of the campus the riders came
+  from.
+- **The arches on campus** ask `GET /races` every 10 s while someone is within 60 m: the first race of each track
+  (and the second when the first is full).
+- **Tracks are data** (`data/tracks/*.json`): a rough route, made into a centre line, gates every 40 m, a start grid and
+  an arch by `npm run make:track`. `npm test` rides every track with the autopilot (`shared/autopilot.js`), alone and as
+  12, and fails if any lap is not finished.
 
 ## Measured (December 2026, a laptop running the server locally)
 
@@ -35,6 +72,9 @@ the site (`wrangler.jsonc`): pushing to `main` publishes both.
 | 200 stand-ins | the first 100 in `main-1`, the other 100 told it was full and moved to `main-2`; none sent away by the checks |
 | A browser among 10 stand-ins | sees all 10 by name; the largest step any of them made between two frames was 9 cm (no jumps) |
 | Updates received | 11–13 a second instead of 15, locally, with 200 simulated players on the same computer as the server. |
+| A race of 12 (`tests/match.test.js` timing, autopilot riders) | 0.12 ms of work every 25 ms tick (0.5 % of the time); each rider is sent 12.4 KB/s and sends 0.15 KB/s |
+| A time trial in a browser on `wrangler dev`, 50 s | 3 of 1,000 snapshots corrected the game by more than 1 cm (at most 0.4 m, eased out), each where the server had to step before the rider's keys arrived |
+| 4 race bots on `wrangler dev` (`npm run bots -- --race ring-road --n 4`) | a full race of 3 laps, results in finishing order, all four times on the leaderboard, the next race started by itself; 3.5 KB/s received by each |
 
 **On Cloudflare** (22 December 2026, from a laptop in Bangladesh, in a private room with stand-in players):
 
@@ -60,7 +100,10 @@ the public relays by itself. The limits that matter ([Durable Objects pricing](h
   2 million messages. A player moving all the time sends 36,000 an hour, so that is about **55 hours of play a day**;
   players standing still or on the start screen send far fewer. Messages to players are free.
 - **Time.** A copy of the campus with anyone in it runs all the time: 0.125 GB × 3,600 s = 450 GB-s an hour. The free
-  plan has 13,000 GB-s a day: about **29 hours of a busy copy a day**.
+  plan has 13,000 GB-s a day: about **29 hours of a busy copy a day**. A race counts the same while anyone is in it
+  (lobby included), so races and copies of the campus share those hours.
+- **Races** send 20 messages a second per rider: a race of 12 riders for 3 minutes is about 43,000 messages, 2,200 of
+  the 100,000 requests a day.
 
 On the Workers Paid plan ($5 a month), beyond what it includes, it is $0.15 per million requests and $12.50 per million
 GB-s: about $0.0003 for an hour of one player moving, and $0.006 for an hour of a busy copy of the campus. Check
@@ -78,7 +121,11 @@ Cloudflare dashboard, Workers & Pages → eye-you-tea → Settings → Variables
 curl -H "Authorization: Bearer $T" $S/admin/channels                               # how many are in main-1 … main-5
 curl -H "Authorization: Bearer $T" "$S/admin/players?channel=main-1"               # who is in one: id, name, place
 curl -X POST -H "Authorization: Bearer $T" "$S/admin/kick?channel=main-1&id=12"    # send someone away
+curl -H "Authorization: Bearer $T" "$S/admin/chat?channel=main-1"                  # the last 30 chat lines
+curl -X POST -H "Authorization: Bearer $T" "$S/admin/mute?channel=main-1&id=12"    # no more chat from them this visit
 ```
+
+A muted player is told so, and stays muted if the server restarts, until they leave.
 
 A private room is `channel=room:name`. Without the right token, every `/admin` address answers "not found".
 

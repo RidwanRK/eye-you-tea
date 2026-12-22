@@ -3,7 +3,8 @@
 // second, the players near us with the time on its clock, and every 2 seconds everyone's place, for the map.
 // Other players are drawn RENDER_DELAY ms in the past, between two of those updates, on the server's clock: smooth
 // whatever the network does, a fraction of a second behind.
-import { encodeStateMessage, decodeSnapshot, decodeMinimap, MSG } from '../shared/protocol.js';
+// Chat lines go to everyone in the same copy of the campus (server/room.js); a newcomer is given the last few.
+import { encodeStateMessage, decodeSnapshot, decodeMinimap, MSG, PROTOCOL } from '../shared/protocol.js';
 import { cleanName } from '../shared/names.js';
 import { angleTo } from '../shared/math.js';
 
@@ -12,7 +13,7 @@ const FIRST_CONTACT = 5000; // no welcome by then: there is no server here, and 
 const r2 = v => Math.round(v * 100) / 100;
 
 export class ServerLink {
-  // getState() -> null on the landing page, or {name, x, y, h, a, v, ride, steer, lean, ped, foot, shirt}
+  // getState() -> null on the landing page, or {name, x, y, h, a, v, ride, steer, lean, thr, foot, shirt}
   // peers, stats, hooks ({ join(p), leave(p) }): shared with net.js; room: a private room's name, or '' for the public
   // copies of the campus; onFail(): called once, if the server cannot be reached at all
   constructor(getState, peers, stats, hooks, room, onFail) {
@@ -28,6 +29,8 @@ export class ServerLink {
     this.giveUp = setTimeout(() => { if (!this.ever) this.fail(); }, FIRST_CONTACT);
   }
   get via() { return 'server'; }
+  // which copy of the campus, and who I am in it: a race (net-race.js) passes it on, so riders can be told apart
+  get channel() { return this.welcomed ? { name: this.room ? `room:${this.room}` : `main-${this.ch}`, id: this.id } : null; }
   get connected() { return this.welcomed; }
   get ready() { return this.welcomed && performance.now() - this.since > 300; }
 
@@ -51,6 +54,7 @@ export class ServerLink {
   }
   fail() { if (this.closed) return; this.close(); this.onFail?.(); }
   close() { this.closed = true; clearInterval(this.timer); clearTimeout(this.giveUp); removeEventListener('pagehide', this.onHide); try { this.ws?.close(1000, 'bye'); } catch (e) { /* closed */ } }
+  chat(text) { if (this.welcomed) this.send(JSON.stringify({ t: 'chat', text })); }
   send(data) { if (this.ws?.readyState === 1 && this.ws.bufferedAmount < 64000) { this.ws.send(data); this.stats.out += typeof data === 'string' ? data.length : data.byteLength; } }
 
   // ---------------------------------------------------------------- what we send
@@ -58,7 +62,7 @@ export class ServerLink {
     const s = this.getState(), key = s ? `${s.name}|${s.shirt}` : '';
     if (key === this.profile) return;
     const first = !this.profile; this.profile = key;
-    this.send(JSON.stringify({ t: first ? 'hello' : 'name', name: s?.name || '', shirt: s?.shirt ?? 0 }));
+    this.send(JSON.stringify({ t: first ? 'hello' : 'name', v: PROTOCOL, name: s?.name || '', shirt: s?.shirt ?? 0 }));
   }
   tick() {
     const now = performance.now();
@@ -93,7 +97,15 @@ export class ServerLink {
     if (m.t === 'welcome') {
       this.id = m.id; this.welcomed = this.ever = true; this.since = now; this.wait = 1000; this.clock = [];
       for (const p of m.players || []) this.person(p.id, p.name, p.shirt);
-    } else if (m.t === 'join' || m.t === 'name') this.person(m.id, m.name, m.shirt);
+      this.hooks.history?.(Array.isArray(m.chat) ? m.chat.map(l => this.line(l)) : []);
+    }
+    else if (m.t === 'chat') this.hooks.chat?.(this.line(m));
+    else if (m.t === 'chat-no') this.hooks.chatNo?.(m.why === 'muted' ? 'muted' : 'slow');
+    else if (m.t === 'join' || m.t === 'name') this.person(m.id, m.name, m.shirt);
+    else if (m.t === 'players' && Array.isArray(m.players)) {
+      for (const p of m.players) this.person(p.id, p.name, p.shirt);
+      if (Array.isArray(m.chat)) this.hooks.history?.(m.chat.map(l => this.line(l)));
+    }
     else if (m.t === 'leave') { const p = this.peers.get(m.id); if (p) { this.peers.delete(m.id); if (p.play) this.hooks.leave(p); } }
     else if (m.t === 'full') { this.full = true; this.ch++; }
     else if (m.t === 'bye') { this.kicked = String(m.why || 'no reason given').slice(0, 80); this.ever = true; } // sent away: not a reason to try the relays
@@ -102,6 +114,8 @@ export class ServerLink {
       this.offset = this.clock.reduce((a, b) => (b.rtt < a.rtt ? b : a)).offset; // the quickest answer tells the time best
     }
   }
+  // a chat line as the game uses it: mine says whether I sent it
+  line(m) { return { id: m.id | 0, name: cleanName(m.name), text: String(m.text ?? '').slice(0, 400), mine: !!m.id && m.id === this.id }; }
   person(id, name, shirt) {
     if (id === this.id) return;
     let p = this.peers.get(id);
@@ -124,7 +138,7 @@ export class ServerLink {
     for (const { id, x, y } of list) {
       const p = this.peers.get(id); if (!p || id === this.id) continue;
       p.seen = now;
-      if (now - p.near > 1000) { p.s = { ...(p.s || { h: 0, a: 0, v: 0, ride: false, steer: 0, lean: 0, ped: 0, foot: 0, shirt: p.shirt }), x, y }; p.buf.length = 0; p.at = now; }
+      if (now - p.near > 1000) { p.s = { ...(p.s || { h: 0, a: 0, v: 0, ride: false, steer: 0, lean: 0, thr: 0, foot: 0, shirt: p.shirt }), x, y }; p.buf.length = 0; p.at = now; }
       if (!p.play) { p.play = true; this.hooks.join(p); }
     }
   }
@@ -137,7 +151,7 @@ export class ServerLink {
       let i = b.length - 1; while (i > 0 && b[i - 1].t > t) i--;
       const B = b[i], A = b[Math.max(0, i - 1)];
       const k = B.t > A.t ? Math.min(1, Math.max(0, (t - A.t) / (B.t - A.t))) : 1, a = A.s, c = B.s, l = (u, v) => u + (v - u) * k;
-      p.s = { x: l(a.x, c.x), y: l(a.y, c.y), h: l(a.h, c.h), a: a.a + angleTo(a.a, c.a) * k, v: l(a.v, c.v), ride: k < 0.5 ? a.ride : c.ride, steer: l(a.steer, c.steer), lean: l(a.lean, c.lean), ped: l(a.ped, c.ped), foot: l(a.foot, c.foot), shirt: c.shirt };
+      p.s = { x: l(a.x, c.x), y: l(a.y, c.y), h: l(a.h, c.h), a: a.a + angleTo(a.a, c.a) * k, v: l(a.v, c.v), ride: k < 0.5 ? a.ride : c.ride, race: c.race, steer: l(a.steer, c.steer), lean: l(a.lean, c.lean), thr: l(a.thr, c.thr), foot: l(a.foot, c.foot), shirt: c.shirt };
       p.at = now;
     }
   }

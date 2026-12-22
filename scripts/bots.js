@@ -3,10 +3,11 @@
 // what each one sends and receives, for trying multiplayer alone and for load tests (docs/SERVER.md).
 //   npm run bots -- --url ws://localhost:8787/ws --n 50 [--room test] [--seconds 60] [--spread 60]
 // --spread: how far from the main gate they start, in metres (0: all together, the worst case for the server)
+//   npm run bots -- --race ring-road --n 11 [--seconds 300]     riders in a race instead (scripts/race-bots.js)
 import { readFileSync } from 'node:fs';
 import { newPlayer, step, KEY, TICK } from '../shared/sim.js';
 import { Collision } from '../shared/collision.js';
-import { encodeStateMessage, decodeSnapshot, decodeMinimap, MSG } from '../shared/protocol.js';
+import { encodeStateMessage, decodeSnapshot, decodeMinimap, MSG, PROTOCOL } from '../shared/protocol.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const URL_ = arg('url', 'ws://localhost:8787/ws'), N = +arg('n', 20), ROOM = arg('room', ''), SECONDS = +arg('seconds', 60), SPREAD = +arg('spread', 60);
@@ -31,7 +32,7 @@ class Bot {
   }
   connect() {
     const ws = new WebSocket(`${URL_}?${ROOM ? `room=${ROOM}` : `ch=${this.ch}`}`); ws.binaryType = 'arraybuffer'; this.ws = ws;
-    ws.onopen = () => { total.open++; this.send(JSON.stringify({ t: 'hello', name: `Bot ${this.i + 1}`, shirt: this.i % 9 })); };
+    ws.onopen = () => { total.open++; this.send(JSON.stringify({ t: 'hello', v: PROTOCOL, name: `Bot ${this.i + 1}`, shirt: this.i % 9 })); };
     ws.onmessage = e => {
       total.in += typeof e.data === 'string' ? e.data.length : e.data.byteLength;
       if (typeof e.data === 'string') { const m = JSON.parse(e.data); if (m.t === 'full') { this.ch++; total.full++; } if (m.t === 'bye') total.kicked++; return; }
@@ -49,8 +50,14 @@ class Bot {
   report(now) {
     if (now - this.sent < 100) return; this.sent = now;
     const s = this.s, b = s.bike;
-    this.send(encodeStateMessage({ x: s.x, y: s.y, h: s.h, a: s.heading, v: s.speed, ride: s.ride, steer: b.steer, lean: b.lean, ped: b.pedalling, foot: b.footDown, shirt: this.i % 9 }));
+    this.send(encodeStateMessage({ x: s.x, y: s.y, h: s.h, a: s.heading, v: s.speed, ride: s.ride, steer: b.steer, lean: b.lean, thr: b.throttle, foot: b.footDown, shirt: this.i % 9 }));
   }
+}
+
+if (arg('race', '')) {
+  const { raceBots } = await import('./race-bots.js');
+  await raceBots({ url: URL_, track: arg('race'), n: N, seconds: SECONDS, col });
+  process.exit(0);
 }
 
 const bots = []; for (let i = 0; i < N; i++) bots.push(new Bot(i));

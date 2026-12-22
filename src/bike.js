@@ -1,13 +1,14 @@
-// The campus bicycle: the model of a city bike, made in code. How it moves is in sim.js.
+// The campus bicycle: the model of a city bike, made in code. Since Phase 4 players ride a motorbike (motorbike.js),
+// which builds on this; bicycles stay as scenery, parked by the Medical Centre (medical.js).
 // Bike space matches the student's: origin on the ground between the wheels, +x = left, +z = forward.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp } from '../shared/math.js';
-import { WHEEL, GEAR, PARK_LEAN } from '../shared/sim.js';
+import { PARK_LEAN } from '../shared/sim.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
-const CRANK = 0.165;
+const WHEEL = 0.34, GEAR = 2.6, CRANK = 0.165;
 const REAR = V(0, WHEEL, -0.5), FRONT = V(0, WHEEL, 0.56), BB = V(0, 0.285, -0.07);
 const HEAD0 = V(0, 0.64, 0.415), HEAD1 = V(0, 0.83, 0.345), SEAT = V(0, 0.8, -0.265);
 const GRIP_IN = V(0.215, 1.035, 0.262), GRIP_OUT = V(0.325, 1.03, 0.222);
@@ -25,11 +26,13 @@ const flip = p => V(-p.x, p.y, p.z);
 const ring = (R, r, arc = Math.PI * 2, from = 0, seg = 48) => flat(new THREE.TorusGeometry(R, r, 8, seg, arc).rotateZ(from).rotateY(-Math.PI / 2));
 
 // The finishes: colour, roughness, metalness.
-const FINISH = { paint: [0x0f5f73, 0.32, 0.25], chrome: [0xc9ced2, 0.25, 0.9], rubber: [0x17181a, 0.85, 0], leather: [0x5a3420, 0.6, 0], red: [0xb3261e, 0.35, 0], lens: [0xf4f1e2, 0.2, 0] };
+export const FINISH = { paint: [0x0f5f73, 0.32, 0.25], chrome: [0xc9ced2, 0.25, 0.9], rubber: [0x17181a, 0.85, 0], leather: [0x5a3420, 0.6, 0], red: [0xb3261e, 0.35, 0], lens: [0xf4f1e2, 0.2, 0],
+  // the motorbike's
+  body: [0xb5241b, 0.28, 0.35], engine: [0x45484d, 0.45, 0.75], black: [0x161719, 0.55, 0.15], seat: [0x1d1b1a, 0.75, 0], amber: [0xf0a020, 0.3, 0] };
 // One material for a whole bike, every vertex carrying its own colour, roughness and metalness, so that a bike is one
 // draw call per moving part (frame, two wheels, bars, cranks, two pedals, stand: 8) instead of one per part and finish
 // (18), in every pass. It looks the same as one material per finish.
-function finishMaterial() {
+export function finishMaterial() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }); m.name = 'bikeFinish';
   m.userData.macro = s => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 finish;\nvarying vec2 vFinish;')
@@ -173,3 +176,6 @@ export class Bike {
     palm.copy(down).multiplyScalar(Math.cos(0.5)).addScaledVector(fwd, -Math.sin(0.5));
   }
 }
+
+// shapes the motorbike (motorbike.js) is made of too
+export { V, tube, boxAt, curve, ring, flat };

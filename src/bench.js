@@ -149,7 +149,7 @@ class Bots {
     const now = performance.now();
     this.list.forEach((p, i) => {
       const ride = i % 4 === 3, v = ride ? 5 : 1.45, r = 3 + ((i * 7) % 26), a = i * 2.4 + (v / r) * now / 1000;
-      p.s = { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a), h: 0, a: a + Math.PI, v, ride, steer: ride ? Math.atan(1.06 / r) : 0, lean: ride ? -0.1 : 0, ped: ride ? 1 : 0, foot: 0, shirt: i % 9 };
+      p.s = { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a), h: 0, a: a + Math.PI, v, ride, steer: ride ? Math.atan(1.32 / r) : 0, lean: ride ? -0.1 : 0, thr: ride ? 1 : 0, foot: 0, shirt: i % 9 };
       p.seen = p.at = now; p.play = true;
       if (!this.net.peers.has(p.id)) this.net.peers.set(p.id, p); // dropped while a preset was loading
     });

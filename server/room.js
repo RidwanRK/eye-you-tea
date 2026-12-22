@@ -7,28 +7,35 @@
 // second. The server believes them within limits: faster than a bike can go, inside a wall, or more messages than a
 // game sends, and the update is refused; enough refusals and the player is sent away. 15 times a second, each player is
 // sent the players near them (the NEAR nearest within RANGE metres), and every 2 seconds where everyone is, for the map.
-import { cleanName } from '../shared/names.js';
-import { decodeStateMessage, encodeSnapshot, encodeMinimap } from '../shared/protocol.js';
+// Chat goes to everyone in the room (any words; only control characters and text-direction tricks are taken out), and
+// the last HISTORY lines are given to each newcomer.
+import { cleanName, cleanText } from '../shared/names.js';
+import { decodeStateMessage, encodeSnapshot, encodeMinimap, PROTOCOL } from '../shared/protocol.js';
 
 /** @typedef {import('../shared/protocol.js').WireState} WireState */
 /** @typedef {import('../shared/collision.js').Collision} Collision */
 /** What the room needs of a connection: server/channel.js wraps a WebSocket in this.
  * @typedef {{ send: (data: string | Uint8Array) => void, close: (code: number, reason: string) => void }} Conn */
-/** @typedef {{ id: number, conn: Conn, name: string, shirt: number, s: WireState | null, at: number, strikes: number[], count: number, window: number }} Player */
+/** @typedef {{ id: number, conn: Conn, name: string, shirt: number, s: WireState | null, at: number, strikes: number[], count: number, window: number, said: number[], muted: boolean }} Player */
+/** A chat line; id 0 is the game itself (race results and the like). @typedef {{ id: number, name: string, text: string, time: number }} Line */
 
 export const CAPACITY = 100, RANGE = 150, NEAR = 30, TICK_HZ = 15, MAP_EVERY = 2000;
-const MAX_SPEED = 14, SLACK = 2.5; // m/s (a bike sprints at 12) and metres of leeway for messages arriving in bunches
+const MAX_SPEED = 21, SLACK = 3; // m/s (a motorbike boosts to 18) and metres of leeway for messages arriving in bunches
 const PER_SECOND = 30, CUT_OFF = 100; // messages a second: more are ignored; far more and the player is sent away
 const STRIKES = 30, STRIKE_WINDOW = 10000; // refused updates within that many ms before the player is sent away
 const TEXT_MAX = 1024;
+export const HISTORY = 30, CHAT_GAP = 1500, CHAT_BURST = 5, CHAT_WINDOW = 10000; // a line per 1.5 s, at most 5 in 10 s
 
 export class Room {
-  /** @param {{ col: Collision, spawn: { x: number, y: number }, capacity?: number, now?: () => number }} o */
-  constructor({ col, spawn, capacity = CAPACITY, now = () => Date.now() }) {
-    this.col = col; this.spawn = spawn; this.capacity = capacity; this.now = now;
+  /** @param {{ col: Collision, spawn: { x: number, y: number }, jumps?: { x: number, y: number }[], capacity?: number, now?: () => number }} o
+   * jumps: places a racer may appear at in one go (each track's grid and gates: shared/tracks.js) */
+  constructor({ col, spawn, jumps = [], capacity = CAPACITY, now = () => Date.now() }) {
+    this.col = col; this.spawn = spawn; this.jumps = jumps; this.capacity = capacity; this.now = now;
     /** @type {Map<number, Player>} */
     this.players = new Map();
     this.nextId = 1; this.lastMap = 0;
+    /** @type {Line[]} */
+    this.chat = [];
   }
   get size() { return this.players.size; }
 
@@ -38,18 +45,21 @@ export class Room {
     if (this.players.size >= this.capacity) { conn.send(JSON.stringify({ t: 'full' })); conn.close(1013, 'full'); return null; }
     while (this.players.has(this.nextId) || this.nextId === 0) this.nextId = (this.nextId % 65535) + 1;
     const id = this.nextId++, now = this.now();
-    this.players.set(id, { id, conn, name: '', shirt: 0, s: null, at: now, strikes: [], count: 0, window: now });
-    conn.send(JSON.stringify({ t: 'welcome', id, time: now, players: [...this.players.values()].filter(p => p.id !== id && p.name).map(p => ({ id: p.id, name: p.name, shirt: p.shirt })) }));
+    this.players.set(id, this.player(id, conn, '', 0, now));
+    conn.send(JSON.stringify({ t: 'welcome', id, time: now, players: [...this.players.values()].filter(p => p.id !== id && p.name).map(p => ({ id: p.id, name: p.name, shirt: p.shirt })), chat: this.chat }));
     return id;
   }
 
   // A connection that was already here before the server restarted (server/channel.js): same id, same name.
-  /** @param {Conn} conn @param {{ id: number, name?: string, shirt?: number }} was */
+  /** @param {Conn} conn @param {{ id: number, name?: string, shirt?: number, muted?: boolean }} was */
   adopt(conn, was) {
-    const now = this.now();
-    this.players.set(was.id, { id: was.id, conn, name: was.name || '', shirt: was.shirt || 0, s: null, at: now, strikes: [], count: 0, window: now });
+    const p = this.player(was.id, conn, was.name || '', was.shirt || 0, this.now()); p.muted = !!was.muted;
+    this.players.set(was.id, p);
     this.nextId = Math.max(this.nextId, was.id + 1);
   }
+
+  /** @param {number} id @param {Conn} conn @param {string} name @param {number} shirt @param {number} now @returns {Player} */
+  player(id, conn, name, shirt, now) { return { id, conn, name, shirt, s: null, at: now, strikes: [], count: 0, window: now, said: [], muted: false }; }
 
   /** @param {number} id */
   leave(id) {
@@ -80,12 +90,44 @@ export class Room {
     if (text.length > TEXT_MAX) return;
     let m; try { m = JSON.parse(text); } catch (e) { return; }
     if (!m || typeof m !== 'object') return;
+    if (m.t === 'hello' && m.v !== PROTOCOL) { this.kick(p.id, 'the game has been updated: please reload the page'); return; }
     if (m.t === 'hello' || m.t === 'name') {
       const was = p.name;
       p.name = cleanName(m.name) || 'Student';
       p.shirt = Number.isInteger(m.shirt) && m.shirt >= 0 && m.shirt < 256 ? m.shirt : 0;
       this.broadcast(JSON.stringify(was ? { t: 'name', id: p.id, name: p.name, shirt: p.shirt } : { t: 'join', id: p.id, name: p.name, shirt: p.shirt }), p.id);
-    } else if (m.t === 'ping' && typeof m.c === 'number') p.conn.send(JSON.stringify({ t: 'pong', c: m.c, s: this.now() }));
+      // who came in, and what was said, while this player was on the start screen: they were not told then (only named
+      // players are)
+      if (!was) p.conn.send(JSON.stringify({ t: 'players', players: [...this.players.values()].filter(q => q !== p && q.name).map(q => ({ id: q.id, name: q.name, shirt: q.shirt })), chat: this.chat }));
+    } else if (m.t === 'chat') this.say(p, m.text);
+    else if (m.t === 'ping' && typeof m.c === 'number') p.conn.send(JSON.stringify({ t: 'pong', c: m.c, s: this.now() }));
+  }
+
+  // A chat line from a player: cleaned and sent to everyone here, the sender too (their screen shows it at
+  // once and swaps in this copy). Too fast and it is refused, and counts as a strike, as a refused move does.
+  /** @param {Player} p @param {unknown} said */
+  say(p, said) {
+    if (!p.name) return;
+    const text = cleanText(said); if (!text) return;
+    if (p.muted) { p.conn.send(JSON.stringify({ t: 'chat-no', why: 'muted' })); return; }
+    const now = this.now();
+    p.said = p.said.filter(t => now - t < CHAT_WINDOW);
+    if (p.said.length >= CHAT_BURST || (p.said.length && now - p.said[p.said.length - 1] < CHAT_GAP)) {
+      p.conn.send(JSON.stringify({ t: 'chat-no', why: 'slow' }));
+      p.strikes = p.strikes.filter(t => now - t < STRIKE_WINDOW); p.strikes.push(now);
+      if (p.strikes.length > STRIKES) this.kick(p.id, 'too many messages');
+      return;
+    }
+    p.said.push(now);
+    this.line({ id: p.id, name: p.name, text, time: now });
+  }
+  // A line from the game itself, such as who won a race.
+  /** @param {string} text */
+  announce(text) { const t = cleanText(text); if (t) this.line({ id: 0, name: '', text: t, time: this.now() }); }
+  /** @param {Line} l */
+  line(l) {
+    this.chat.push(l); if (this.chat.length > HISTORY) this.chat.shift();
+    this.broadcast(JSON.stringify({ t: 'chat', ...l }));
   }
 
   // Could someone playing the game have got there? (Their own computer runs the same rules: these are only limits.)
@@ -96,7 +138,8 @@ export class Room {
     if (this.col.blocked(s.x, s.y, 0.12, s.h)) return false; // inside a wall, a trunk or a post
     if (!p.s) return true;
     const moved = Math.hypot(s.x - p.s.x, s.y - p.s.y), allowed = MAX_SPEED * Math.min(10, (now - p.at) / 1000) + SLACK;
-    return moved <= allowed || Math.hypot(s.x - this.spawn.x, s.y - this.spawn.y) < 4; // respawning puts you back at the main gate
+    if (moved <= allowed || Math.hypot(s.x - this.spawn.x, s.y - this.spawn.y) < 4) return true; // respawning puts you back at the main gate
+    return !!s.race && this.jumps.some(j => Math.hypot(s.x - j.x, s.y - j.y) < 4); // a race puts you on its grid, or back at a gate
   }
 
   // 15 times a second: each player is sent the players near them.
@@ -124,6 +167,12 @@ export class Room {
     this.leave(id); p.conn.close(1008, why);
   }
 
-  // For moderators (server/worker.js): who is here.
+  // For moderators (server/worker.js): who is here, what was said lately, and muting someone for the rest of their visit.
+  chatLog() { return this.chat; }
+  /** @param {number} id @returns {boolean} whether there was such a player */
+  mute(id) {
+    const p = this.players.get(id); if (!p) return false;
+    p.muted = true; p.conn.send(JSON.stringify({ t: 'chat-no', why: 'muted' })); return true;
+  }
   list() { return [...this.players.values()].map(p => ({ id: p.id, name: p.name, x: p.s ? Math.round(p.s.x) : null, y: p.s ? Math.round(p.s.y) : null })); }
 }

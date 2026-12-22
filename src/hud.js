@@ -96,18 +96,18 @@ export class HUD {
       c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,.85)'; c.strokeText(l.short || l.name, X, Y);
       c.fillStyle = '#2a201b'; c.fillText(l.short || l.name, X, Y);
     }
-    // the bike, while you are away from it
+    // the motorbike, while you are away from it
     if (!p.riding) {
       const ex = (p.bike.x - p.x) * ppm, ny = -(p.bike.y - p.y) * ppm, far = Math.min(1, (R - 40) / Math.max(1, Math.hypot(ex, ny)));
       const X = R + (ex * ca - ny * sa) * far, Y = R + (ex * sa + ny * ca) * far;
-      c.fillStyle = '#0f5f73'; c.strokeStyle = '#fff'; c.lineWidth = 3;
+      c.fillStyle = '#b5241b'; c.strokeStyle = '#fff'; c.lineWidth = 3;
       c.beginPath(); c.arc(X, Y, 15, 0, Math.PI * 2); c.fill(); c.stroke();
       c.lineWidth = 2; c.beginPath(); c.arc(X - 5.5, Y + 2.5, 4, 0, Math.PI * 2); c.moveTo(X + 9.5, Y + 2.5); c.arc(X + 5.5, Y + 2.5, 4, 0, Math.PI * 2);
       c.moveTo(X - 5.5, Y + 2.5); c.lineTo(X - 2, Y - 4); c.lineTo(X + 4, Y - 4); c.lineTo(X + 5.5, Y + 2.5); c.moveTo(X + 4, Y - 4); c.lineTo(X + 3, Y - 7); c.stroke();
     }
     // other players, in the colour of their shirt
     for (const o of this.peers?.values() || []) {
-      if (!o.play) continue;
+      if (!o.play || o.ghost) continue; // while racing, only the riders of your race
       const ex = (o.s.x - p.x) * ppm, ny = -(o.s.y - p.y) * ppm, X = R + ex * ca - ny * sa, Y = R + ex * sa + ny * ca;
       if (Math.hypot(X - R, Y - R) > R - 12) continue;
       c.fillStyle = shirtColor(o.s.shirt); c.strokeStyle = '#1b1410'; c.lineWidth = 3; c.beginPath(); c.arc(X, Y, 9, 0, Math.PI * 2); c.fill(); c.stroke();

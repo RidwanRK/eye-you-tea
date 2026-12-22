@@ -12,11 +12,14 @@
   },
   "durable_objects": {
     "bindings": [
-      { "name": "CHANNELS", "class_name": "Channel" }
+      { "name": "CHANNELS", "class_name": "Channel" },
+      { "name": "RACES", "class_name": "Race" },
+      { "name": "BOARDS", "class_name": "Board" }
     ]
   },
   // the free plan allows only Durable Objects that keep their data in SQLite
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["Channel"] }
+    { "tag": "v1", "new_sqlite_classes": ["Channel"] },
+    { "tag": "v2", "new_sqlite_classes": ["Race", "Board"] }
   ]
 }

@@ -1,9 +1,9 @@
 // The game server's rules for one copy of the campus (server/room.js).
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { Room, CAPACITY, NEAR, RANGE } from '../server/room.js';
+import { Room, CAPACITY, NEAR, RANGE, HISTORY, CHAT_GAP } from '../server/room.js';
 import { Collision } from '../shared/collision.js';
-import { encodeStateMessage, decodeSnapshot, decodeMinimap, MSG } from '../shared/protocol.js';
+import { encodeStateMessage, decodeSnapshot, decodeMinimap, MSG, PROTOCOL } from '../shared/protocol.js';
 
 const conn = () => ({ sent: [], closed: null, send(d) { this.sent.push(d); }, close(c, r) { this.closed = [c, r]; } });
 const texts = c => c.sent.filter(d => typeof d === 'string').map(d => JSON.parse(d));
@@ -18,7 +18,7 @@ function field(capacity) {
 }
 function arrive(room, name = 'Ridwan', x = 10, y = 10) {
   const c = conn(), id = room.join(c);
-  room.message(id, JSON.stringify({ t: 'hello', name, shirt: 3 }));
+  room.message(id, JSON.stringify({ t: 'hello', v: PROTOCOL, name, shirt: 3 }));
   room.message(id, state(x, y));
   return { c, id };
 }
@@ -29,10 +29,26 @@ describe('joining and leaving', () => {
     const a = arrive(room, 'Anika');
     const c = conn(), id = room.join(c);
     expect(texts(c)[0]).toMatchObject({ t: 'welcome', id, players: [{ id: a.id, name: 'Anika', shirt: 3 }] });
-    room.message(id, JSON.stringify({ t: 'hello', name: '  Bilal\u202e  ', shirt: 9999 }));
+    room.message(id, JSON.stringify({ t: 'hello', v: PROTOCOL, name: '  Bilal\u202e  ', shirt: 9999 }));
     expect(texts(a.c).at(-1)).toEqual({ t: 'join', id, name: 'Bilal', shirt: 0 }); // name cleaned, nonsense shirt refused
     room.leave(id);
     expect(texts(a.c).at(-1)).toEqual({ t: 'leave', id });
+  });
+
+  it('tells someone who waited on the start screen the names of those who came in meanwhile', () => {
+    const { room } = field(), c = conn(), id = room.join(c); // on the start screen: no name yet
+    const a = arrive(room, 'Anika');
+    expect(texts(c).some(m => m.t === 'join')).toBe(false); // not told then
+    room.message(id, JSON.stringify({ t: 'hello', v: PROTOCOL, name: 'Chandni', shirt: 1 }));
+    expect(texts(c).at(-1)).toEqual({ t: 'players', players: [{ id: a.id, name: 'Anika', shirt: 3 }], chat: [] });
+  });
+
+  it('sends away a game of another version, asking for a reload', () => {
+    const { room } = field(), c = conn(), id = room.join(c);
+    room.message(id, JSON.stringify({ t: 'hello', name: 'Old', shirt: 1 }));
+    expect(texts(c).at(-1)).toMatchObject({ t: 'bye' });
+    expect(texts(c).at(-1).why).toMatch(/reload/);
+    expect(room.players.has(id)).toBe(false);
   });
 
   it(`turns away player ${CAPACITY + 1}`, () => {
@@ -52,12 +68,28 @@ describe('what the server believes', () => {
     expect(room.players.get(id).s).toBe(null);
   });
 
-  it('refuses a move faster than a bike, and allows it given the time', () => {
+  it('allows a motorbike at full boost', () => {
+    const { room, later } = field(), { id } = arrive(room, 'A', 10, 10), p = room.players.get(id);
+    for (let i = 1; i <= 10; i++) { later(100); room.message(id, state(10 + i * 1.8, 10, { ride: true, v: 18 })); }
+    expect(p.s.x).toBeCloseTo(28, 1);
+  });
+
+  it('refuses a move faster than a motorbike, and allows it given the time', () => {
     const { room, later } = field(), { id } = arrive(room, 'A', 10, 10), p = room.players.get(id);
     later(100); room.message(id, state(110, 10));
     expect(p.s.x).toBeCloseTo(10, 1);
     later(10000); room.message(id, state(110, 10));
     expect(p.s.x).toBeCloseTo(110, 1);
+  });
+
+  it('lets a racer appear on a start grid or at a gate, and nobody else', () => {
+    let t = 1_000_000;
+    const room = new Room({ col: new Collision(), spawn: { x: 0, y: 0 }, jumps: [{ x: 200, y: 50 }], now: () => t });
+    const racer = arrive(room, 'Racer', 10, 10), other = arrive(room, 'Other', 10, 10);
+    t += 100; room.message(other.id, state(200, 50, { ride: true }));
+    room.message(racer.id, state(200, 50, { ride: true, race: true }));
+    expect(room.players.get(other.id).s.x).toBeCloseTo(10, 1);
+    expect(room.players.get(racer.id).s.x).toBeCloseTo(200, 1);
   });
 
   it('lets a player respawn at the main gate from anywhere', () => {
@@ -71,7 +103,7 @@ describe('what the server believes', () => {
     const room = new Room({ col: Collision.fromJSON(data), spawn: { x: 258.69, y: -68.21 } });
     const [ax, ay, bx, by] = data.walls.find(w => w[6] === null && w[5] === 0 && Math.hypot(w[2] - w[0], w[3] - w[1]) > 4);
     const c = conn(), id = room.join(c);
-    room.message(id, JSON.stringify({ t: 'hello', name: 'A' }));
+    room.message(id, JSON.stringify({ t: 'hello', v: PROTOCOL, name: 'A' }));
     room.message(id, state((ax + bx) / 2, (ay + by) / 2));
     expect(room.players.get(id).s).toBe(null);
   });
@@ -120,5 +152,59 @@ describe('who sees whom', () => {
     const t0 = performance.now(); for (let i = 0; i < 50; i++) room.tick(); const ms = (performance.now() - t0) / 50;
     console.log(`one tick with ${CAPACITY} players: ${ms.toFixed(2)} ms`);
     expect(ms).toBeLessThan(10);
+  });
+});
+
+describe('chat', () => {
+  const say = (room, id, text) => room.message(id, JSON.stringify({ t: 'chat', text }));
+  const lines = c => texts(c).filter(m => m.t === 'chat');
+
+  it('sends a line to everyone in the room, the sender too, with any words', () => {
+    const { room } = field(), a = arrive(room, 'Anika'), b = arrive(room, 'Bilal');
+    say(room, a.id, '  hello\u202e   damn  everyone ');
+    for (const c of [a.c, b.c]) expect(lines(c).at(-1)).toMatchObject({ t: 'chat', id: a.id, name: 'Anika', text: 'hello damn everyone' });
+  });
+
+  it('cuts a long line, and ignores empty ones and lines from someone with no name yet', () => {
+    const { room } = field(), a = arrive(room, 'A'), c = conn(), id = room.join(c);
+    say(room, a.id, 'x'.repeat(500));
+    expect(lines(a.c).at(-1).text.length).toBe(140);
+    say(room, id, 'hi'); say(room, a.id, '   ');
+    expect(lines(a.c).length).toBe(1);
+  });
+
+  it('refuses lines that come too fast, and lets them through given time', () => {
+    const { room, later } = field(), a = arrive(room, 'A');
+    say(room, a.id, 'one'); say(room, a.id, 'two');
+    expect(lines(a.c).map(l => l.text)).toEqual(['one']);
+    expect(texts(a.c).at(-1)).toEqual({ t: 'chat-no', why: 'slow' });
+    later(CHAT_GAP); say(room, a.id, 'three');
+    expect(lines(a.c).map(l => l.text)).toEqual(['one', 'three']);
+  });
+
+  it('allows five lines in ten seconds, not six', () => {
+    const { room, later } = field(), a = arrive(room, 'A');
+    for (let i = 0; i < 6; i++) { say(room, a.id, `line ${i}`); later(CHAT_GAP); }
+    expect(lines(a.c).length).toBe(5);
+  });
+
+  it(`gives a newcomer the last ${HISTORY} lines`, () => {
+    const { room, later } = field(), a = arrive(room, 'A');
+    for (let i = 0; i < HISTORY + 5; i++) { later(10_000); say(room, a.id, `line ${i}`); }
+    const c = conn(); room.join(c);
+    const chat = texts(c)[0].chat;
+    expect(chat.length).toBe(HISTORY);
+    expect(chat.at(-1)).toMatchObject({ id: a.id, name: 'A', text: `line ${HISTORY + 4}` });
+  });
+
+  it('lets the game announce, and a moderator mute someone', () => {
+    const { room, later } = field(), a = arrive(room, 'A'), b = arrive(room, 'B');
+    room.announce('Anika won Ring Road');
+    expect(lines(b.c).at(-1)).toMatchObject({ id: 0, name: '', text: 'Anika won Ring Road' });
+    expect(room.mute(a.id)).toBe(true);
+    later(CHAT_GAP); say(room, a.id, 'still here');
+    expect(lines(b.c).length).toBe(1);
+    expect(texts(a.c).at(-1)).toEqual({ t: 'chat-no', why: 'muted' });
+    expect(room.mute(999)).toBe(false);
   });
 });

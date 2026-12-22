@@ -16,7 +16,8 @@ You need [Node.js](https://nodejs.org) 20 or newer. Once, in this folder: `npm i
 | `npm run check` | Checks the types of the code shared with the game server (`shared/`) |
 | `npm run export:collision` | Writes `data/collision.json` for the game server, as `npm run build` does. Run it after changing the world for `npm test` to pass, and commit the file |
 | `npm run serve` | Builds the site and runs it with the game server, as on Cloudflare, at http://localhost:8787 |
-| `npm run bots -- --n 20` | Stand-in players for the game server (`docs/SERVER.md`) |
+| `npm run bots -- --n 20` | Stand-in players for the game server (`docs/SERVER.md`); `--race ring-road` for riders in a race |
+| `npm run make:track` | Makes the race tracks in `data/tracks/` from their routes (`scripts/make-track.js`). Run it after changing a route or the world, for `npm test` to pass |
 
 The built site keeps itself on each player's computer (a service worker): a second visit starts without downloading
 anything, and with no connection at all the campus still opens, without other players. three.js is part of the build,
@@ -36,20 +37,29 @@ The site is not served through GitHub Pages: GitHub Pages would serve the unbuil
 
 ## Controls
 
-WASD move · Shift run · Space jump · E get on/off the bike · Mouse look · Wheel zoom · L labels · N mute · Esc menu · F3 performance overlay
+WASD move · Shift run · Space jump · E get on/off the motorbike · Mouse look · Wheel zoom · Enter or / chat · L labels · N mute · Esc menu · F3 performance overlay
 
-On the bike: W pedal · S brake · A/D steer · Shift faster. It waits by the main entrance, stays where you leave it
-(marked on the minimap), and comes back when you respawn.
+On the motorbike: W throttle · S brake · A/D steer · Shift boost (cruise 9 m/s, boost 18 m/s). It waits by the main
+entrance, stays where you leave it (marked on the minimap), and comes back when you respawn.
+
+Racing: F at a start arch, or Race in the menu · R ready (in the lobby) or back to the last gate (in a race) · Q leave
+the lobby.
 
 ## Multiplayer
 
-Everyone who has the page open is online together: enter a name and you see other players walking and cycling, with name tags
-and dots on the minimap. Add `?room=anything` to the address for a separate room with friends.
+Everyone who has the page open is online together: enter a name and you see other players walking and riding, with name tags
+and dots on the minimap, and can chat with them (Enter). Add `?room=anything` to the address for a separate room with friends.
+
+**Races** happen on the same campus. Ride up to the start arch on the road east of the ponds and press F, or choose Race
+in the menu: you wait in the lobby while you keep exploring, and when everyone is ready (or 30 s after two are) you are
+put on the start grid. Three laps of the Ring Road, through every gate in order. The race server moves the riders and
+judges the laps, so times are fair, and the best go on the track's leaderboard. Riders bump into each other; explorers
+and riders pass through each other, and while you race, everyone else is drawn faded. Alone, a race is a time trial.
 
 Names and positions go through the game's own server (`server/`), which runs in the same Cloudflare Worker as the site.
 Each public copy of the campus holds 100 players; when it is full, the next one opens. Each player is sent the 30
 players nearest them, 15 times a second, and everyone else as dots on the map. The server checks every move against the
-campus's walls and a bike's top speed, and moderators can send players away. How it works, what it costs and how to
+campus's walls and a motorbike's top speed, and moderators can send players away. How it works, what it costs and how to
 moderate: `docs/SERVER.md`.
 
 Where the server cannot be reached (in `npm run dev`, or on a host without it), the game falls back to two free public
@@ -69,14 +79,14 @@ A laptop or desktop with a browser that supports WebGL2 (Chrome, Edge, Firefox, 
 ## Files
 
 - `index.html` — page and menus
-- `src/` — game code (plain ES modules); `src/modes/` — what happens while you play (free roam; a race later)
-- `shared/` — code the game shares with the game server to come: movement rules, collision, the multiplayer encoding, names
+- `src/` — game code (plain ES modules); `src/modes/` — what happens while you play (free roam, or a race); `src/racing.js` — races on top of exploring
+- `shared/` — code the game shares with the game server: movement rules, collision, the multiplayer encoding, names, race tracks and laps
 - `tests/` — the tests (`npm test`)
 - `server/` — the game server, on Cloudflare (`docs/SERVER.md`)
-- `scripts/` — `export-collision.js` and `bots.js` (see above)
+- `scripts/` — `export-collision.js`, `make-track.js`, `bots.js` and `race-bots.js` (see above)
 - `build/` — the service worker, made at build time
 - `public/` — copied into the build as it is (`_headers`)
-- `data/` — campus layout (OpenStreetMap, corrected against satellite imagery), landmark texts, minimap, and `collision.json` (made by `npm run export:collision`)
+- `data/` — campus layout (OpenStreetMap, corrected against satellite imagery), landmark texts, minimap, `collision.json` (made by `npm run export:collision`), and the race tracks in `tracks/` (made by `npm run make:track`)
 - `tex/1k`, `tex/2k` — textures generated in code (1k loads first, 2k swaps in on High/Ultra)
 - `models/` — the student character (`models/README.md` says how it was made)
 - `docs/` — the roadmap, and how performance is measured

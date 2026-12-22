@@ -63,7 +63,7 @@ const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.m
 const r2 = v => Math.round(v * 100) / 100;
 
 export class Relays {
-  // getState() -> null on the landing page, or {name, x, y, h, a, v, ride, steer, lean, ped, foot, shirt}
+  // getState() -> null on the landing page, or {name, x, y, h, a, v, ride, steer, lean, thr, foot, shirt}
   // peers, stats, hooks ({ join(p), leave(p) }): shared with net.js; room: the room's name
   constructor(getState, peers, stats, hooks, room) {
     BASE = `eyeyoutea/v1/${room}/`; this.base = BASE;
@@ -103,7 +103,7 @@ export class Relays {
     if (gap < wait || (gap < 120 && !this.hello)) return;
     this.last = now; this.lastKey = key; this.hello = false;
     const m = { i: this.id, q: ++this.seq };
-    if (s) { m.n = s.name; m.p = [s.x, s.y, s.h, s.a, s.v, s.ride ? 1 : 0, s.steer, s.lean, s.ped, s.foot, s.shirt].map(r2); }
+    if (s) { m.n = s.name; m.p = [s.x, s.y, s.h, s.a, s.v, s.ride ? 1 : 0, s.steer, s.lean, s.thr, s.foot, s.shirt].map(r2); }
     const text = JSON.stringify(m); for (const r of this.relays) r.send(text);
   }
   receive(topic, text) {
@@ -120,7 +120,7 @@ export class Relays {
     p.play = !!a;
     if (a) {
       p.name = cleanName(m.n) || 'Student';
-      p.s = { x: num(a[0], -400, 400), y: num(a[1], -400, 400), h: num(a[2], 0, 3), a: num(a[3], -1e4, 1e4), v: num(a[4], 0, 12), ride: a[5] === 1, steer: num(a[6], -0.7, 0.7), lean: num(a[7], -0.6, 0.6), ped: num(a[8], 0, 1), foot: num(a[9], 0, 1), shirt: Math.floor(num(a[10], 0, 99)) };
+      p.s = { x: num(a[0], -400, 400), y: num(a[1], -400, 400), h: num(a[2], 0, 3), a: num(a[3], -1e4, 1e4), v: num(a[4], 0, 25), ride: a[5] === 1, steer: num(a[6], -0.7, 0.7), lean: num(a[7], -0.8, 0.8), thr: num(a[8], 0, 1), foot: num(a[9], 0, 1), shirt: Math.floor(num(a[10], 0, 99)) };
       p.at = p.seen;
       if (!was) this.hooks.join(p);
     } else if (was) this.hooks.leave(p);

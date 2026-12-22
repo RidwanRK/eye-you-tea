@@ -1,6 +1,6 @@
 // The movement rules (shared/sim.js): the game and, from Phase 3, the server run them, and must agree to the step.
 import { describe, it, expect } from 'vitest';
-import { newPlayer, step, copyState, KEY, TICK, RAD } from '../shared/sim.js';
+import { newPlayer, step, copyState, mount, collidePlayers, KEY, TICK, RAD, CRUISE, SPRINT, BODY } from '../shared/sim.js';
 import { Collision } from '../shared/collision.js';
 
 const open = () => ({ col: new Collision(), spawn: { x: 0, y: 0, heading: Math.PI / 2 } }); // empty field, facing north
@@ -42,17 +42,66 @@ describe('walking', () => {
   });
 });
 
-describe('the bike', () => {
+describe('the motorbike', () => {
   it('gets on, rides at cruising speed, will not get off at speed, then gets off', () => {
     const w = open(), s = newPlayer(w);
     Object.assign(s, { x: s.bike.x, y: s.bike.y });
     expect(step(s, KEY.USE, 0, w)).toBe('on');
-    run(s, w, KEY.FWD, 6);
-    expect(s.speed).toBeGreaterThan(5);
+    run(s, w, KEY.FWD, 8);
+    expect(s.speed).toBeCloseTo(CRUISE, 0);
     expect(step(s, KEY.USE, 0, w)).toBe('fast');
     run(s, w, KEY.BACK, 3);
     expect(step(s, KEY.USE, 0, w)).toBe('off');
     expect(s.ride).toBe(false);
+  });
+
+  it(`boosts to ${SPRINT} m/s with Shift, and brakes from there in under 3 seconds`, () => {
+    const w = open(), s = newPlayer(w); mount(s, 0, 0, 0);
+    run(s, w, KEY.FWD | KEY.RUN, 10);
+    expect(s.speed).toBeGreaterThan(SPRINT - 0.5); expect(s.speed).toBeLessThanOrEqual(SPRINT);
+    run(s, w, KEY.BACK, 2);
+    expect(s.speed).toBeLessThan(0.5);
+  });
+
+  it('turns tighter slowly than fast', () => {
+    const radius = (keys, seconds) => {
+      const w = open(), s = newPlayer(w); mount(s, 0, 0, 0); run(s, w, keys, 10);
+      const h0 = s.bike.heading; run(s, w, keys | KEY.LEFT, seconds);
+      return (s.speed * seconds) / Math.abs(s.bike.heading - h0);
+    };
+    const slow = radius(KEY.FWD, 1), fast = radius(KEY.FWD | KEY.RUN, 1);
+    expect(slow).toBeLessThan(14); expect(fast).toBeGreaterThan(slow * 2.5);
+  });
+});
+
+describe('riders bumping', () => {
+  const two = (bx, by, bh) => {
+    const w = open(), a = newPlayer(w), b = newPlayer(w);
+    mount(a, 0, 0, 0); mount(b, bx, by, bh); return { w, a, b };
+  };
+  it('pushes apart two motorbikes that overlap, half each, and leaves them clear', () => {
+    const { w, a, b } = two(0.3, 0, 0);
+    collidePlayers([a, b], w.col);
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeCloseTo(BODY * 2, 5);
+    expect((a.x + b.x) / 2).toBeCloseTo(0.15, 5); // half each: the middle stays where it was
+  });
+  it('slows whoever rides into the other, not the one in front', () => {
+    const { w, a, b } = two(0, -1.93, 0); // heading 0 faces south: b is just ahead, its back 0.6 m from a's front
+    a.bike.v = 10; b.bike.v = 4;
+    collidePlayers([a, b], w.col);
+    expect(a.bike.v).toBeLessThan(10); expect(b.bike.v).toBe(4);
+  });
+  it('leaves riders alone that are apart, or on foot', () => {
+    const { w, a, b } = two(2, 0, 0), was = [copyState(a), copyState(b)];
+    collidePlayers([a, b], w.col);
+    expect([a, b]).toEqual(was);
+    const c = newPlayer(w); Object.assign(c, { x: 0.2, y: 0 });
+    const before = copyState(a); collidePlayers([a, c], w.col);
+    expect(a).toEqual(before);
+  });
+  it('gives the same result every time (the server and the game must agree)', () => {
+    const once = () => { const { w, a, b } = two(0.4, 0.5, 0.7); a.bike.v = 12; b.bike.v = 6; collidePlayers([a, b], w.col); return [a, b]; };
+    expect(once()).toEqual(once());
   });
 });
 

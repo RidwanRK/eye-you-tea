@@ -94,18 +94,31 @@ it works, what it costs, how to moderate, and what was measured live: [SERVER.md
 | Safety, kick and ban | **Done, without bans.** Size and rate limits, names cleaned, moderators can see who is in a copy of the campus and send someone away (behind a secret token). A player sent away is told why and does not fall back to the relays. **Bans: later** (built, then left out for now). Without accounts a ban can only be against an internet address, and on campus Wi-Fi one address is many students; sign-in (Phase 4) would let a ban touch one person. |
 | Relays as a fallback for one release, then removed | **Fallback done** (`src/net.js` tries the server, `src/net-relays.js` is the old code). **Removing it** waits, as planned, for a release of the server without trouble. |
 
-## Phase 4 — Racing and other games
+## Phase 4 — Racing, motorbikes and chat
 
-- **One DO per match** (2–12 players): a lobby with ready-up, a countdown, a race state machine, and results.
-- **Server-authoritative movement for races.** Clients send input bitmasks (`KEY` from `sim.js`) tagged with the step
-  number. The server runs `sim.step` with the shared collision data. Your own client predicts locally, then corrects
-  itself from server state by replaying the inputs the server hasn't processed yet. `sim.js`'s fixed step makes this
-  straightforward.
-- **Checkpoints and laps checked on the server only.** Clients only display them.
-- **Race tracks as data** (`data/tracks/*.json`: checkpoints, a start grid, barriers) so new routes need no code.
-- **Leaderboards** in D1 (Cloudflare's SQLite) or in DO storage, written only by the match DO.
-- **Accounts later, and optional:** Google sign-in limited to the IUT email domain for ranked races and leaderboards.
-  Guests can still roam.
+**Done (2026-12-22)**, apart from sign-in (later, as planned). Racing is a layer on top of exploring, not a separate
+place. 67 tests pass (`npm test`).
+
+How explorers and racers share one campus: a player is exploring, in a lobby (still exploring), racing, or done. In a
+race they are connected twice: to their copy of the campus, so that explorers see them ride by with a flag by their
+name, and to the race, whose server moves them. Racers collide with the racers of their own race, on the server.
+Explorers collide with explorers, each on their own screen. Explorers and racers pass through each other, and while you
+race, everyone else is drawn faded and left off the minimap, so nobody can block a race.
+
+| Plan | Outcome |
+|---|---|
+| Chat | **Done.** Everyone in the same copy of the campus, explorers and racers alike: a box at the top left (Enter or /), and bubbles over heads. Any words: only control characters and text-direction tricks are taken out. One line every 1.5 s; the last 30 lines for newcomers; moderators can read and mute. Race winners are announced in it. |
+| Motorbikes instead of bicycles | **Done**, everywhere: cruise 9 m/s, boost 18 m/s, grip and lean for those speeds, brakes of 10 m/s², an engine whose note climbs through four gears. A new model (`src/motorbike.js`); the parked bicycles stay as scenery. The wire format carries speeds to 25.5 m/s and a protocol version: an old copy of the game is asked to reload. |
+| One DO per match (2–12 players) | **Done** (`server/race.js`, rules in `server/match.js`): lobby, ready-up, countdown, race, results, lobby again. Alone it is a time trial. |
+| Server-authoritative movement | **Done.** Keys numbered from GO, the server steps everyone at 60 a second with the shared rules, the game predicts and replays what the server has not seen yet. A rider sending positions or keys faster than the clock gains nothing (tests). |
+| Checkpoints and laps checked on the server only | **Done** (`shared/race.js`): gates in order, forwards, between their ends. |
+| Race tracks as data | **Done** (`data/tracks/`, `npm run make:track`). One track: the **Ring Road**, 707 m round the ponds and the playing field, 18 gates, about 47 s a lap at the limit. The tests ride it with an autopilot, alone and as 12. |
+| Leaderboards | **Done**, in a Durable Object per track (SQLite), written only by the race: best race and best lap per device, the 50 fastest shown. Guest times until sign-in. |
+| Entry | **Done**: a start arch over the road with a board saying what is going on there (F to join), and Race in the start and pause menus. |
+| Accounts | **Later**, as planned: Google sign-in for the IUT domain would make the leaderboard per person, and allow bans. |
+
+Not done, and why: the game does not predict bumps with other riders (the server's correction arrives a round trip
+later, about 70 ms from Bangladesh); racing is not possible on the relay fallback, only through the game's own server.
 
 ## Phase 5 — Operating it at IUT scale
 
@@ -129,4 +142,5 @@ Each phase is its own piece of work. Recommended order: 0 → 1 → 2 → 3 → 
 - **Phase 3:** run local `wrangler dev` with 2–3 browser tabs and then 200 bots. Bandwidth per client should stay flat as
   bots are added, and server tick time should stay below the tick interval.
 - **Phase 4:** race 2 browsers, one with throttled network (DevTools "Slow 4G"). Movement should stay smooth with small
-  corrections, and a hacked client that sends teleports must not get a lap.
+  corrections, and a hacked client that sends teleports must not get a lap. Done locally (see SERVER.md); still to do
+  on Cloudflare with real players and real round trips.

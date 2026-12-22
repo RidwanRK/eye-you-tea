@@ -18,7 +18,7 @@ export class FreeRoam {
     player.update(real);
     hud.update(player, dt);
     if (player.nearBike !== this.promptOn) { this.promptOn = player.nearBike; $('prompt').classList.toggle('show', this.promptOn); }
-    audio.update(dt, { ...this.g.audioEnv(), roll: player.riding ? player.speed : 0 });
+    audio.update(dt, { ...this.g.audioEnv(), roll: player.riding ? player.speed : 0, engine: player.riding ? { v: player.speed, thr: player.bike.throttle } : null });
     if (this.hint > 0 && (this.hint -= dt) <= 0) $('hint').style.opacity = 0;
   }
 
@@ -29,7 +29,7 @@ export class FreeRoam {
 
   bikeSays(r) {
     const { toast } = this.g;
-    if (r === 'on') toast('W pedal · S brake · A D steer · Shift faster · E get off', 5000);
+    if (r === 'on') toast('W throttle · S brake · A D steer · Shift boost · E get off', 5000);
     else if (r === 'fast') toast('Slow down to get off', 1800);
     else if (r === 'blocked') toast('No room to get off here', 1800);
   }

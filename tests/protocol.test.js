@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { encodeState, decodeState, STATE_BYTES, RANGE } from '../shared/protocol.js';
 
-const state = { x: 123.456, y: -78.9, h: 4.21, a: 2.5, v: 5.3, ride: true, steer: -0.31, lean: 0.12, ped: 0.8, foot: 0.25, shirt: 7 };
+const state = { x: 123.456, y: -78.9, h: 4.21, a: 2.5, v: 17.3, ride: true, race: true, steer: -0.31, lean: 0.12, thr: 0.8, foot: 0.25, shirt: 7 };
 const angle = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 describe('player state', () => {
@@ -20,8 +20,8 @@ describe('player state', () => {
     expect(Math.abs(d.v - state.v)).toBeLessThanOrEqual(RANGE.v / 255 / 2 + 1e-9);
     expect(Math.abs(d.steer - state.steer)).toBeLessThanOrEqual(RANGE.steer / 127 / 2 + 1e-9);
     expect(Math.abs(d.lean - state.lean)).toBeLessThanOrEqual(RANGE.lean / 127 / 2 + 1e-9);
-    expect(Math.abs(d.ped - state.ped)).toBeLessThanOrEqual(1 / 510 + 1e-9);
-    expect(d.ride).toBe(true);
+    expect(Math.abs(d.thr - state.thr)).toBeLessThanOrEqual(1 / 510 + 1e-9);
+    expect(d.ride).toBe(true); expect(d.race).toBe(true);
     expect(d.shirt).toBe(7);
   });
 
@@ -30,9 +30,9 @@ describe('player state', () => {
   });
 
   it('clamps what is out of range, and reads nonsense as zero', () => {
-    const d = decodeState(encodeState({ x: 1e9, y: -1e9, h: -5, v: 99, steer: 5, shirt: 900, a: NaN, ped: Infinity }));
-    expect(d.x).toBeCloseTo(400); expect(d.y).toBeCloseTo(-400); expect(d.h).toBe(0); expect(d.v).toBeCloseTo(12.75);
-    expect(d.steer).toBeCloseTo(0.7); expect(d.shirt).toBe(255); expect(d.a).toBe(0); expect(d.ped).toBe(0);
+    const d = decodeState(encodeState({ x: 1e9, y: -1e9, h: -5, v: 99, steer: 5, shirt: 900, a: NaN, thr: Infinity }));
+    expect(d.x).toBeCloseTo(400); expect(d.y).toBeCloseTo(-400); expect(d.h).toBe(0); expect(d.v).toBeCloseTo(25.5);
+    expect(d.steer).toBeCloseTo(0.7); expect(d.shirt).toBe(255); expect(d.a).toBe(0); expect(d.thr).toBe(0);
     expect(decodeState(encodeState({ x: '1; drop table', ride: 'yes' })).x).toBeCloseTo(0, 1);
   });
 
@@ -45,8 +45,8 @@ describe('player state', () => {
       expect(Math.abs(d.x)).toBeLessThanOrEqual(400); expect(Math.abs(d.y)).toBeLessThanOrEqual(400);
       expect(d.h).toBeGreaterThanOrEqual(0); expect(d.h).toBeLessThanOrEqual(40);
       expect(d.a).toBeGreaterThanOrEqual(0); expect(d.a).toBeLessThan(Math.PI * 2);
-      expect(Math.abs(d.steer)).toBeLessThanOrEqual(0.7); expect(Math.abs(d.lean)).toBeLessThanOrEqual(0.6);
-      expect(d.ped).toBeLessThanOrEqual(1); expect(d.foot).toBeLessThanOrEqual(1);
+      expect(Math.abs(d.steer)).toBeLessThanOrEqual(0.7); expect(Math.abs(d.lean)).toBeLessThanOrEqual(0.8);
+      expect(d.thr).toBeLessThanOrEqual(1); expect(d.foot).toBeLessThanOrEqual(1);
     }
   });
 });

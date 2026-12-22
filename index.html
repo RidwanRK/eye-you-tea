@@ -40,6 +40,20 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #roomTxt{font-size:13px;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8)}
 #tags{position:absolute;inset:0;overflow:hidden}
 .tag{position:absolute;left:0;top:0;opacity:0;padding:2px 9px 2px 8px;border-radius:7px;border-left:5px solid var(--c);background:rgba(24,18,15,.82);color:#fff;font-size:14px;font-weight:600;white-space:nowrap;will-change:transform,opacity}
+.bub{display:none;position:absolute;left:50%;bottom:calc(100% + 9px);transform:translateX(-50%);width:max-content;max-width:240px;white-space:normal;overflow-wrap:anywhere;background:#fff;color:#1d1714;border-radius:10px;padding:5px 10px;font-size:14px;font-weight:500;line-height:1.3;box-shadow:0 2px 10px rgba(0,0,0,.3)}
+.bub.on{display:block}
+.bub::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:#fff}
+#chat{position:absolute;left:16px;top:16px;width:min(420px,42vw)}
+#chatLog{display:flex;flex-direction:column;align-items:flex-start;gap:3px;max-height:196px;overflow:hidden;opacity:0;transition:opacity .8s}
+#chatLog.recent{opacity:1;transition:opacity .2s}
+#chat.active #chatLog{overflow-y:auto;max-height:280px;pointer-events:auto}
+.cl{max-width:100%;overflow-wrap:anywhere;background:rgba(20,16,14,.62);border-radius:7px;padding:3px 10px;font-size:14px;line-height:1.35}
+.cl b{color:var(--c);margin-right:7px}
+.cl.sys{font-style:italic;color:#f3d98b}
+.cl.pending{opacity:.6}
+#chatForm{margin-top:6px}
+#chatInput{pointer-events:auto;width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.4);background:rgba(20,16,14,.88);color:#fff}
+#chatInput:disabled{color:#c9b9a5}
 #who{position:absolute;right:131px;top:256px;transform:translateX(50%);display:flex;align-items:center;gap:8px;padding:4px 12px;border-radius:99px;background:rgba(20,16,14,.75);font-size:13px;font-weight:600;white-space:nowrap}
 #start .menu{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
 .panel{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(10,8,7,.62)}
@@ -68,6 +82,19 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #toast.show{opacity:1}
 #prompt{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);background:rgba(20,16,14,.82);border-radius:10px;padding:8px 16px;font-size:15px;opacity:0;transition:opacity .2s}
 #prompt.show{opacity:1}
+#racePrompt{position:absolute;left:50%;bottom:112px;transform:translateX(-50%);background:rgba(20,16,14,.82);border-radius:10px;padding:8px 16px;font-size:15px;opacity:0;transition:opacity .2s}
+#racePrompt.show{opacity:1}
+#racePrompt kbd,#raceBox kbd,#results kbd{background:var(--accent);color:#1b1410;border-radius:6px;padding:1px 8px;margin-right:6px;font:700 13px/1.5 ui-monospace,monospace}
+#raceBox{position:absolute;left:50%;top:58px;transform:translateX(-50%);background:rgba(20,16,14,.82);border-radius:12px;padding:8px 18px;font-size:14px;text-align:center;line-height:1.6;white-space:nowrap}
+#raceBox .big{display:inline-block;font-size:26px;font-weight:700;margin:0 14px;font-variant-numeric:tabular-nums}
+#raceBox .big small{font-size:15px;opacity:.75}
+#countdown{position:absolute;left:50%;top:36%;transform:translate(-50%,-50%);font-size:128px;font-weight:800;color:#fff;text-shadow:0 4px 22px rgba(0,0,0,.65)}
+#wrongWay{position:absolute;left:50%;top:28%;transform:translateX(-50%);background:#b3261e;color:#fff;font-weight:800;font-size:28px;padding:8px 24px;border-radius:10px;letter-spacing:.06em}
+#gateArrow{position:absolute;left:50%;top:150px;transform:translateX(-50%);font-size:36px;line-height:1;color:#34d36a;text-shadow:0 2px 6px rgba(0,0,0,.75)}
+#results{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(28,22,19,.95);border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:16px 22px;min-width:380px;max-width:92vw;max-height:80vh;overflow:auto}
+#results h3{margin:0 0 8px;font-size:19px} #results h4{margin:14px 0 4px;font-size:15px;color:var(--ink2)}
+#results table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums} #results td{padding:3px 10px 3px 0} #results tr.me{color:#f3d98b;font-weight:700}
+#results ol{margin:0;padding-left:22px} #results ol span{float:right;margin-left:24px;font-variant-numeric:tabular-nums} #results .hint{margin:12px 0 0;font-size:13px;color:var(--ink2)}
 #prompt kbd{background:var(--accent);color:#1b1410;border-radius:6px;padding:2px 9px;margin-right:8px;font:700 14px/1.5 ui-monospace,monospace}
 #look{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(20,16,14,.75);border-radius:10px;padding:10px 16px}
 #notes{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:40;background:#3b2b22;border:1px solid #6b4a3a;border-radius:10px;padding:8px 14px;font-size:14px}
@@ -85,11 +112,18 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 <div id="hud" class="hidden">
   <div id="labels"></div>
   <div id="tags"></div>
+  <div id="chat"><div id="chatLog" role="log" aria-live="polite" aria-label="Chat"></div><form id="chatForm" class="hidden"><input id="chatInput" maxlength="140" autocomplete="off" enterkeyhint="send" aria-label="Chat message"></form></div>
   <div id="who"></div>
   <canvas id="mm" width="460" height="460" aria-label="Minimap"></canvas>
   <div id="card" role="status" aria-live="polite"><h3 id="cardName"></h3><div class="fl" id="cardFloors"></div><p id="cardText"></p></div>
-  <div id="hint">WASD move · Shift run · Space jump · E bike · Mouse look · L labels · N mute · Esc menu</div>
-  <div id="prompt"><kbd>E</kbd>Ride the bike</div>
+  <div id="hint">WASD move · Shift run · Space jump · E motorbike · Mouse look · Enter chat · L labels · N mute · Esc menu</div>
+  <div id="prompt"><kbd>E</kbd>Ride the motorbike</div>
+  <div id="racePrompt"><kbd>F</kbd><span></span></div>
+  <div id="raceBox" class="hidden" role="status" aria-live="polite"></div>
+  <div id="countdown" class="hidden" aria-live="assertive"></div>
+  <div id="wrongWay" class="hidden" role="alert">WRONG WAY</div>
+  <div id="gateArrow" class="hidden" aria-hidden="true">▲</div>
+  <div id="results" class="hidden" role="dialog" aria-label="Race results"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="look" class="hidden">Click to look around</div>
   <div id="attr">© OpenStreetMap contributors</div>
@@ -104,7 +138,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 
 <div id="start" class="screen hidden">
   <h1>EYE YOU TEA</h1>
-  <p class="sub">Walk or cycle around the IUT campus. Fan-made, not affiliated with IUT.</p>
+  <p class="sub">Walk, ride and race around the IUT campus. Fan-made, not affiliated with IUT.</p>
   <div id="online" role="status"><span id="onlineTxt">Connecting to other players…</span></div>
   <div id="roomTxt" class="hidden"></div>
   <form id="startForm" autocomplete="off">
@@ -113,6 +147,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
     <small>Everyone on campus sees your name and where you are. Use a nickname if you like.</small>
   </form>
   <div class="menu">
+    <button id="btnRace" type="button">Race</button>
     <button id="btnControls">Controls</button>
     <button id="btnSettings">Settings</button>
     <button id="btnCredits">Credits</button>
@@ -123,6 +158,8 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
   <div class="box"><h2>Paused</h2>
     <div class="menu">
       <button class="primary" id="btnResume">Resume</button>
+      <button id="btnRace2">Race</button>
+      <button id="btnLeaveRace" class="hidden">Leave the race</button>
       <button id="btnRespawn">Respawn at main entrance</button>
       <button id="btnSettings2">Settings</button>
       <button id="btnControls2">Controls</button>
@@ -138,6 +175,8 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
     <div class="row"><label for="setSens">Mouse sensitivity</label><input id="setSens" type="range" min="0.3" max="2.5" step="0.1"></div>
     <div class="row"><label for="setInvert">Invert Y</label><input id="setInvert" type="checkbox"></div>
     <div class="row"><label for="setLabels">Building labels</label><input id="setLabels" type="checkbox"></div>
+    <div class="row"><label for="setChat">Chat</label><input id="setChat" type="checkbox"></div>
+    <div class="row"><label for="setBubbles">Chat bubbles over heads</label><input id="setBubbles" type="checkbox"></div>
     <div class="row"><label for="setVol">Volume</label><input id="setVol" type="range" min="0" max="1" step="0.05"></div>
     <div class="actions"><button class="primary" data-close>Done</button></div>
   </div>
@@ -149,10 +188,14 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
       <kbd>W A S D</kbd><span>Move (arrow keys work too)</span>
       <kbd>Shift</kbd><span>Run</span>
       <kbd>Space</kbd><span>Jump</span>
-      <kbd>E</kbd><span>Get on or off the bike (it is marked on the minimap)</span>
-      <kbd>On the bike</kbd><span>W pedal, S brake, A D steer, Shift faster</span>
+      <kbd>E</kbd><span>Get on or off the motorbike (it is marked on the minimap)</span>
+      <kbd>On the motorbike</kbd><span>W throttle, S brake, A D steer, Shift boost</span>
       <kbd>Mouse</kbd><span>Look around (click the view first)</span>
       <kbd>Scroll</kbd><span>Camera distance</span>
+      <kbd>Enter or /</kbd><span>Chat with everyone on campus (Enter sends, Esc closes)</span>
+      <kbd>F</kbd><span>Join a race, at a start arch (or Race in the menu)</span>
+      <kbd>R</kbd><span>Ready, in a race's lobby; back to the last gate, in a race</span>
+      <kbd>Q</kbd><span>Leave a race's lobby</span>
       <kbd>L</kbd><span>Building labels on/off</span>
       <kbd>N</kbd><span>Mute</span>
       <kbd>Esc</kbd><span>Pause menu</span>

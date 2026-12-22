@@ -15,11 +15,12 @@ const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 export const room = (local ? 'dev-' : '') + (wanted || 'main');
 
 export class Net {
-  // getState() -> null on the landing page, or {name, x, y, h, a, v, ride, steer, lean, ped, foot, shirt}
+  // getState() -> null on the landing page, or {name, x, y, h, a, v, ride, steer, lean, thr, foot, shirt}
   constructor(getState) {
     this.peers = new Map(); this.stats = { in: 0, out: 0 }; this.onJoin = this.onLeave = null;
-    const hooks = { join: p => this.onJoin?.(p), leave: p => this.onLeave?.(p), notice: text => this.onNotice?.(text) };
-    this.onNotice = null;
+    const hooks = { join: p => this.onJoin?.(p), leave: p => this.onLeave?.(p), notice: text => this.onNotice?.(text),
+      chat: l => this.onChat?.(l, false), history: list => this.onHistory?.(list), chatNo: why => this.onChatNo?.(why) };
+    this.onNotice = this.onChat = this.onHistory = this.onChatNo = null;
     // the server keeps the public copies of the campus apart by itself; a private room keeps its name
     this.link = new ServerLink(getState, this.peers, this.stats, hooks, wanted, () => {
       console.info('no game server here: using the public relays');
@@ -33,4 +34,8 @@ export class Net {
   get online() { return this.peers.size + 1; }
   get playing() { let n = 0; for (const p of this.peers.values()) if (p.play) n++; return n; }
   update() { this.link.update(); } // every frame, before the other players are drawn
+  // chat goes through the game server only: the relays carry positions and nothing else
+  get canChat() { return this.via === 'server' && this.connected; }
+  get channel() { return this.via === 'server' ? this.link.channel : null; }
+  chat(text) { if (this.canChat) this.link.chat(text); }
 }

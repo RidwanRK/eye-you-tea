@@ -7,13 +7,16 @@ import { Room, TICK_HZ } from './room.js';
 import { Collision } from '../shared/collision.js';
 import collisionData from '../data/collision.json';
 import campus from '../data/campus.json';
+import { TRACKS } from '../shared/tracks.js';
 
 const col = Collision.fromJSON(collisionData); // what stops people, the same for every copy of the campus
+// where a race puts riders at once: its start grid, and each gate (riding back to the last one)
+const jumps = TRACKS.flatMap(t => [...t.grid, ...t.gates].map(p => ({ x: p.x, y: p.y })));
 
 export class Channel extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.room = new Room({ col, spawn: campus.spawn });
+    this.room = new Room({ col, spawn: campus.spawn, jumps });
     this.timer = null;
     for (const ws of ctx.getWebSockets()) { // back after a restart: the players are still connected
       const was = ws.deserializeAttachment();
@@ -59,4 +62,11 @@ export class Channel extends DurableObject {
   size() { return this.room.size; }
   list() { return this.room.list(); }
   kick(id) { this.room.kick(Number(id), 'removed by a moderator'); }
+  chatLog() { return this.room.chatLog(); }
+  announce(text) { this.room.announce(String(text)); } // from a race (server/race.js): who won
+  mute(id) {
+    const n = Number(id); if (!this.room.mute(n)) return false;
+    for (const ws of this.ctx.getWebSockets()) { const a = ws.deserializeAttachment(); if (a?.id === n) ws.serializeAttachment({ ...a, muted: true }); } // still muted after a restart
+    return true;
+  }
 }

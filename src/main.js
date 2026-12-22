@@ -11,14 +11,17 @@ import { createSky, createSun, hookMaterial, scheduleCascades } from './sky.js';
 import { buildWater } from './ground.js';
 import { buildWorld } from './world.js';
 import { FreeRoam } from './modes/free-roam.js';
+import { RaceMode } from './modes/race.js';
+import { Racing } from './racing.js';
 import { Collision } from '../shared/collision.js';
 import { loadCharacter } from './character.js';
-import { Bike } from './bike.js';
+import { Motorbike } from './motorbike.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
 import { Net, cleanName, room } from './net.js';
 import { copyState } from '../shared/sim.js';
 import { Others, SHIRTS } from './others.js';
+import { Chat } from './chat.js';
 import { Ambience } from './audio.js';
 import { GrassField } from './grass.js';
 import { Perf, median } from './perf.js';
@@ -33,7 +36,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SHORT = { ab1: 'Acad 1', ab2: 'Acad 2', ab3: 'Acad 3', north_hall: 'North Hall', south_hall: 'South Hall', ub_hall: 'UB Hall', mosque: 'Mosque', cafeteria: 'Cafeteria', auditorium: 'Auditorium', admin: 'Admin', students_centre: 'Gym', cds: 'CDS', female_hall: 'Female Hall', east_field: 'Field', gate5: 'Five Gates', main_gate: 'Main Gate', courts: 'Courts', tree_park: 'Tree Park' };
 
 let grass = null, fans, rooms = [], cats, fish;
-let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, net, others;
+let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, net, others, chat, racing, freeRoam, raceMode;
 let presetName, preset, state = 'loading', flyT = 0, trans = null, mode = null, perf, benching = false, frameNo = 0, compiling = 0;
 const audio = new Ambience();
 const clock = new THREE.Timer();
@@ -91,7 +94,7 @@ async function boot() {
   progress(0.84, 'Bringing in the student…'); await nextFrame();
   character = await loadCharacter(asset('models/student.glb'), M);
   scene.add(character.root);
-  bike = new Bike(); scene.add(bike.group);
+  bike = new Motorbike(); scene.add(bike.group);
 
   others = new Others(scene, camera, col, character, bike, useSun);
 
@@ -103,6 +106,13 @@ async function boot() {
   startNet();
   player = new Player(camera, { col, spawn: data.spawn }, character, renderer.domElement, bike);
   mode = new FreeRoam({ player, hud, audio, toast, $, audioEnv }); // what happens while you play: see src/modes/
+  chat = new Chat({ net, others, player, $ });
+  freeRoam = mode; raceMode = new RaceMode({ player, hud, audio, $, audioEnv });
+  racing = new Racing({ scene, player, net, others, toast, $, setMode, freeRoam, raceMode }); // races: see src/racing.js
+  hud.peers = racing.view;
+  // other explorers to bump into: those drawn solid, near, on the same level (a race has its own: shared/sim.js)
+  player.crowd = () => { const out = []; for (const p of racing.view.values()) if (p.play && p.s && !p.ghost && !p.s.race && Math.abs(p.s.h - player.sim.h) < 1.2) out.push(p.s); return out; };
+  for (const m of racing.arches.materials()) useSun(m);
   character.onStep = speed => audio.step(surfaceAt(player.x, player.y), speed);
   wireUI();
   progress(0.95, 'Preparing graphics…');
@@ -135,7 +145,7 @@ function setupQuality() {
   if (csm) { csm.remove(); for (const l of csm.lights) l.dispose(); csm.dispose(); }
   csm = createSun(scene, camera, preset);
   for (const m of Object.values(M)) useSun(m);
-  for (const r of [character.root, bike.group, others.group]) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) useSun(m); });
+  for (const r of [character.root, bike.group, others.group, racing?.arches.group].filter(Boolean)) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) useSun(m); });
   for (const m of others.shirts.values()) useSun(m); // dyed shirts not being worn just now
   if (water) { scene.remove(water); water.material.uniforms?.mirrorSampler?.value.renderTarget?.dispose(); water.geometry.dispose(); water.material.dispose(); }
   water = buildWater(data, preset, M); water.userData.noAO = true; scene.add(water);
@@ -174,6 +184,9 @@ function setupQuality() {
 // previous sun's values with it. With other players around, that broke every frame after a change of preset (a shirt
 // dyed under Low, then worn under Medium). Only the compiled shaders go; the material and its textures stay.
 const sunOf = new WeakMap(); // not in userData: cloning a material copies that as JSON (the dyed shirts are clones)
+// What happens while you play: free roam, or a race from its countdown until you finish (src/modes/).
+function setMode(m) { if (m === mode) return; mode.exit(); mode = m; mode.enter(); }
+
 function useSun(m) {
   if (sunOf.get(m) === csm) return;
   sunOf.set(m, csm); m.dispose(); hookMaterial(csm, m);
@@ -293,7 +306,7 @@ const onCampusNow = () => ['enter', 'play', 'pause'].includes(state);
 function myState() {
   if (!onCampusNow()) return null;
   const b = bike, still = state === 'pause';
-  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, steer: b.steer, lean: b.lean, ped: still ? 0 : b.pedalling, foot: b.footDown, shirt: settings.shirt };
+  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, race: !!racing?.racing, steer: b.steer, lean: b.lean, thr: still ? 0 : b.throttle, foot: b.footDown, shirt: settings.shirt };
 }
 function startNet() {
   net = new Net(myState); hud.peers = net.peers;
@@ -334,7 +347,8 @@ function showLookHint() { $('look').textContent = 'Drag with the mouse to look a
 
 function pause() {
   if (state !== 'play' && state !== 'enter') return;
-  state = 'pause'; player.enabled = false; player.keys.clear(); audio.suspend();
+  chat.close(); state = 'pause'; player.enabled = false; player.keys.clear(); audio.suspend();
+  show('btnRespawn', !racing.racing); show('btnRace2', !racing.inSession); show('btnLeaveRace', racing.inSession);
   show('pause'); $('btnResume').focus();
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -350,6 +364,9 @@ function wireUI() {
   if (room !== 'main') { $('roomTxt').textContent = `Room: ${room}`; show('roomTxt'); }
   $('btnResume').onclick = resume;
   $('btnRespawn').onclick = () => { player.respawn(); resume(); };
+  $('btnRace').onclick = () => { if (state === 'start') { startGame(); racing.quickJoin(); } };
+  $('btnRace2').onclick = () => { resume(); racing.quickJoin(); };
+  $('btnLeaveRace').onclick = () => { racing.leave(); resume(); };
   const open = id => () => { show(id); fillSettings(); const b = $(id).querySelector('button'); b && b.focus(); };
   for (const [b, id] of [['btnSettings', 'settings'], ['btnSettings2', 'settings'], ['btnControls', 'controls'], ['btnControls2', 'controls'], ['btnCredits', 'credits'], ['btnCredits2', 'credits']]) $(b).onclick = open(id);
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { closePanels(); (state === 'pause' ? $('btnResume') : $('btnStart')).focus(); });
@@ -357,15 +374,20 @@ function wireUI() {
   $('setSens').oninput = e => { settings.sens = +e.target.value; saveSettings(); };
   $('setInvert').onchange = e => { settings.invertY = e.target.checked; saveSettings(); };
   $('setLabels').onchange = e => { settings.labels = e.target.checked; saveSettings(); hud.setLabels(settings.labels); };
+  $('setChat').onchange = e => { settings.chat = e.target.checked; saveSettings(); chat.apply(); };
+  $('setBubbles').onchange = e => { settings.bubbles = e.target.checked; saveSettings(); chat.apply(); };
   $('setVol').oninput = e => { settings.volume = +e.target.value; settings.muted = settings.volume === 0; saveSettings(); audio.applyVolume(); };
   hud.setLabels(settings.labels);
   document.addEventListener('pointerlockchange', () => {
-    if (!document.pointerLockElement && state === 'play' && !player.dragLook) pause();
+    // Esc in the chat box also lets go of the mouse: that closes the box, and is no reason to pause
+    if (!document.pointerLockElement && state === 'play' && !player.dragLook) { if (chat.typing || performance.now() - chat.closedAt < 400) chat.close(); else pause(); }
   });
   renderer.domElement.addEventListener('click', () => { if (state === 'play' && !document.pointerLockElement && !player.dragLook) lockPointer(); });
   addEventListener('keydown', e => {
     if (e.code === 'Escape') { if (state === 'play' || state === 'enter') pause(); else if (state === 'pause' && !panelsOpen()) resume(); else closePanels(); }
     if (state !== 'play') return;
+    if (['Enter', 'NumpadEnter', 'Slash'].includes(e.code) && !e.repeat) { e.preventDefault(); chat.open(); return; } // kept out of the box: it opens empty
+    if (racing.key(e)) return;
     if (e.code === 'KeyE' && !e.repeat) player.use();
     if (e.code === 'KeyL') { settings.labels = !settings.labels; saveSettings(); hud.setLabels(settings.labels); toast(settings.labels ? 'Labels on' : 'Labels off', 1500); }
     if (e.code === 'KeyN') { settings.muted = !settings.muted; saveSettings(); audio.applyVolume(); toast(settings.muted ? 'Sound off' : 'Sound on', 1500); }
@@ -375,7 +397,7 @@ function wireUI() {
 const panelsOpen = () => ['settings', 'controls', 'credits'].some(id => !$(id).classList.contains('hidden'));
 function fillSettings() {
   $('setQuality').value = settings.quality; $('setSens').value = settings.sens; $('setInvert').checked = settings.invertY;
-  $('setLabels').checked = settings.labels; $('setVol').value = settings.muted ? 0 : settings.volume;
+  $('setLabels').checked = settings.labels; $('setChat').checked = settings.chat; $('setBubbles').checked = settings.bubbles; $('setVol').value = settings.muted ? 0 : settings.volume;
 }
 
 function onResize() {
@@ -414,9 +436,11 @@ function frame() {
   } else if (state === 'play') {
     mode.update(dt, real);
     watchFps(dt);
-  }
+  } else if (state === 'pause' && player.race) player.update(real); // a race goes on through the menu, with no keys pressed
   net.update();
-  others.update(dt, net.peers, onCampusNow());
+  racing.update(dt);
+  others.update(dt, racing.peers(net.peers), onCampusNow());
+  chat?.update();
   if (grass && player) grass.update(player.x, player.y);
   fans.userData.turn(dt, camera.position.x, -camera.position.z);
   for (const r of rooms) { // furnished rooms are drawn, and their fans turn, only when you are close by
@@ -460,6 +484,12 @@ window.EYT = {
   bench: opts => runBench(benchGame(), opts), get perf() { return perf; }, spot: id => openSpotNear(id),
   collision: () => col.toJSON(), // compared with data/collision.json by the tests' browser check
   walk(code, on = true) { on ? player.keys.add(code) : player.keys.delete(code); player.enabled = true; },
+  // drawing a race track: ride it, then paste what stop() prints into a file in data/tracks (scripts/make-track.js)
+  track: {
+    record() { const pts = []; clearInterval(this.t); this.t = setInterval(() => { const l = pts.at(-1); if (!l || Math.hypot(player.x - l[0], player.y - l[1]) > 8) pts.push([Math.round(player.x), Math.round(player.y)]); }, 200); this.pts = pts; return 'recording: ride the route, then EYT.track.stop()'; },
+    stop() { clearInterval(this.t); const s = JSON.stringify(this.pts || []); console.log(s); return s; },
+  },
+  get racing() { return racing; },
   get player() { return player; }, get bike() { return bike; }, get character() { return character; }, get net() { return net; }, get others() { return others; }, get state() { return state; },
 };
 

@@ -1,6 +1,6 @@
 // Player names come from strangers (shared/names.js).
 import { describe, it, expect } from 'vitest';
-import { cleanName, NAME_MAX } from '../shared/names.js';
+import { cleanName, cleanText, NAME_MAX, CHAT_MAX } from '../shared/names.js';
 
 describe('cleanName', () => {
   it('keeps ordinary names, in English and in Bengali', () => {
@@ -21,5 +21,18 @@ describe('cleanName', () => {
 
   it('turns anything that is not text into nothing', () => {
     for (const v of [null, undefined, 42, {}, ['a']]) expect(cleanName(v)).toBe('');
+  });
+});
+
+describe('cleanText', () => {
+  it('keeps a chat line as written, in English and in Bengali, and any words', () => {
+    expect(cleanText('কেমন আছো? see you at the CDS, damn it')).toBe('কেমন আছো? see you at the CDS, damn it');
+  });
+  it(`removes the same tricks as names, and cuts at ${CHAT_MAX} characters`, () => {
+    expect(cleanText('a\u202eb\n\nc')).toBe('a b c');
+    expect(Array.from(cleanText('😀'.repeat(400))).length).toBe(CHAT_MAX);
+  });
+  it('flattens towers of stacked accents', () => {
+    expect(cleanText('a' + '\u0301'.repeat(40))).toBe('\u00e1' + '\u0301'.repeat(3)); // a and the first accent become one letter, á
   });
 });
