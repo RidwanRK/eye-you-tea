@@ -34,7 +34,22 @@ the site (`wrangler.jsonc`): pushing to `main` publishes both.
 | 20 / 100 / 200 stand-in players, crowded round the main gate | 4.3 / 6.6 / 5.8 KB/s received by each, so it stays flat: no one is sent more than 30 players |
 | 200 stand-ins | the first 100 in `main-1`, the other 100 told it was full and moved to `main-2`; none sent away by the checks |
 | A browser among 10 stand-ins | sees all 10 by name; the largest step any of them made between two frames was 9 cm (no jumps) |
-| Updates received | 11–13 a second instead of 15, locally, with 200 simulated players on the same computer as the server. To check on Cloudflare. |
+| Updates received | 11–13 a second instead of 15, locally, with 200 simulated players on the same computer as the server. |
+
+**On Cloudflare** (22 December 2026, from a laptop in Bangladesh, in a private room with stand-in players):
+
+| | Result |
+|---|---|
+| Updates received | **15 a second**, stamped exactly 66 ms apart |
+| Round trip to the server | 60–75 ms (the first, as the copy of the campus starts up: about 0.8 s) |
+| How old an update is when it arrives | usually 27–54 ms; about once every few seconds the network holds them back for up to about 0.36 s, and they then come together |
+
+When updates are held back longer than the 120 ms the game draws others in the past, those players stand still for a
+moment and then catch up with a small jump. One remedy was tried and **not kept**: carrying players on along their
+last direction through a stall, with the delay following the connection (100–300 ms). Measured against the version
+that is live, in turns on the same server, it gave more visible jumps (41 and 52 against 15 and 25 in 15 s), because
+carrying on overshoots whenever someone turns, and the correction is bigger than the stall. Players testing it for
+real will say whether the jumps are noticeable at all.
 
 ## What it costs
 
@@ -86,4 +101,6 @@ ban for all of them. Bans are left for later, with sign-in (Phase 4 of the roadm
 
 - **Remove the public relays** once the server has run a release without trouble (the roadmap's plan): then a player
   over the limits plays alone rather than through strangers' relays.
-- Check the update rate (15 a second) and the costs on Cloudflare with real players.
+- Check how smooth others look, and the costs, with real players on campus. Two things measured but not yet explained,
+  the same with either version of the smoothing: now and then a drawn player moves 13–16 m in one frame, and a measure
+  of players standing still while moving read about a third of frames (perhaps the measure, not the game).

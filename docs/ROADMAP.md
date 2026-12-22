@@ -79,16 +79,17 @@ same draw calls).
 
 ## Phase 3 — Our own multiplayer server (free roam)
 
-**Built and tested locally (2026-12-22); goes live with the next push to `main`.** How it works, what it costs and how
-to moderate: [SERVER.md](SERVER.md). 31 tests pass (`npm test`), 11 of them for the server's rules.
+**Live (2026-12-22)** at the Cloudflare Worker, with 15 updates a second and a 60–75 ms round trip from Bangladesh. How
+it works, what it costs, how to moderate, and what was measured live: [SERVER.md](SERVER.md). 31 tests pass
+(`npm test`), 11 of them for the server's rules.
 
 | Plan | Outcome |
 |---|---|
 | Cloudflare Workers + Durable Objects | **Done.** One Worker serves the site and the server (`wrangler.jsonc`), so a push publishes both. The Hibernation API is used for the sockets; each copy of the campus runs its tick while anyone is in it, and stops when it empties. SQLite-backed objects, as the free plan requires. |
 | One object per copy of the campus, ~100 players | **Done.** `main-1`; when full, the next player is told so and goes on to `main-2` (up to 50) rather than to the emptiest: people see each other. `?room=name` is its own copy. With 200 stand-ins, 100 went to each. |
 | Binary messages | **Done.** 16 bytes from a player (positions to 1.2 cm), 17 per player to them; names once, as JSON. |
-| 15–20 updates a second, only the players near you | **Done.** 15 a second, the 30 nearest within 150 m, and everyone on the map every 2 s. Measured: 4.3 / 6.6 / 5.8 KB/s per player with 20 / 100 / 200 players crowded together, flat as planned. One tick for 100 players: 1.64 ms. Locally 11–13 updates a second arrived instead of 15 (the server shared the computer with 200 simulated players): to check on Cloudflare. |
-| Drawing others in the past, on the server's clock | **Done.** 120 ms behind, between two updates, the clock set by pings. The largest step a drawn player made between frames: 9 cm. |
+| 15–20 updates a second, only the players near you | **Done.** 15 a second, the 30 nearest within 150 m, and everyone on the map every 2 s. Measured: 4.3 / 6.6 / 5.8 KB/s per player with 20 / 100 / 200 players crowded together, flat as planned. One tick for 100 players: 1.64 ms. On Cloudflare: 15.2 updates a second. |
+| Drawing others in the past, on the server's clock | **Done.** 120 ms behind, between two updates, the clock set by pings. Locally the largest step a drawn player made between frames was 9 cm. Live, the network sometimes holds updates back for about 0.36 s, which shows as a brief stop and a small jump; carrying players on through it was tried and made it worse (SERVER.md). |
 | The server checks moves | **Done.** Speed (14 m/s, with leeway), walls and posts (`data/collision.json`), height, message rate; refused moves are ignored, persistent ones send the player away. Moves made by the real movement rules are never refused (200 stand-ins, none sent away). |
 | Safety, kick and ban | **Done, without bans.** Size and rate limits, names cleaned, moderators can see who is in a copy of the campus and send someone away (behind a secret token). A player sent away is told why and does not fall back to the relays. **Bans: later** (built, then left out for now). Without accounts a ban can only be against an internet address, and on campus Wi-Fi one address is many students; sign-in (Phase 4) would let a ban touch one person. |
 | Relays as a fallback for one release, then removed | **Fallback done** (`src/net.js` tries the server, `src/net-relays.js` is the old code). **Removing it** waits, as planned, for a release of the server without trouble. |
