@@ -5,17 +5,31 @@ Fan-made, not affiliated with IUT.
 
 ## Run it
 
-It is a static site: no build step.
+You need [Node.js](https://nodejs.org) 20 or newer. Once, in this folder: `npm install`.
 
-- **GitHub Pages:** put these files in a repository, then Settings → Pages → deploy from the main branch, root folder.
-- **Netlify:** drag this folder onto app.netlify.com/drop.
-- **On your own computer:** run `python -m http.server` in this folder and open http://localhost:8000. Opening index.html directly from disk will not work, because browsers block module scripts from `file://`.
+| Command | What it does |
+|---|---|
+| `npm run dev` | Runs the game at http://localhost:5173, reloading as you change files |
+| `npm run build` | Makes the site in `dist/`: everything a web host needs, and nothing else |
+| `npm run preview` | Serves `dist/` at http://localhost:4173, to try the built site |
+| `npm test` | Checks the movement rules, the collision world, the multiplayer encoding and player names |
+| `npm run check` | Checks the types of the code shared with the game server (`shared/`) |
+| `npm run export:collision` | Writes `data/collision.json` for the game server. **Run it after changing the world**: `npm test` fails until you do |
 
-three.js 0.187.0 loads from jsDelivr, so the page needs an internet connection.
+The built site keeps itself on each player's computer (a service worker): a second visit starts without downloading
+anything, and with no connection at all the campus still opens, without other players. three.js is part of the build,
+so nothing loads from elsewhere apart from the multiplayer relays.
+
+### Putting it online
+
+- **Cloudflare Pages** (recommended): connect the repository, with build command `npm run build` and output folder
+  `dist`. `public/_headers` tells browsers how long to keep each file.
+- **Any other static host** (GitHub Pages, Netlify…): run `npm run build` and upload the contents of `dist/`. All links
+  are relative, so it works from any folder.
 
 ## Controls
 
-WASD move · Shift run · Space jump · E get on/off the bike · Mouse look · Wheel zoom · L labels · N mute · Esc menu
+WASD move · Shift run · Space jump · E get on/off the bike · Mouse look · Wheel zoom · L labels · N mute · Esc menu · F3 performance overlay
 
 On the bike: W pedal · S brake · A/D steer · Shift faster. It waits by the main entrance, stays where you leave it
 (marked on the minimap), and comes back when you respawn.
@@ -29,17 +43,29 @@ There is no server of our own. Names and positions are passed on by two free pub
 broker.hivemq.com). They are open to anyone, come with no guarantee, and room names are not secret. If both are down the
 game still works alone. The relay list is at the top of `src/net.js`.
 
+## Performance
+
+Press F3 for frame time, draw calls and network traffic. Open the game with `?bench` to measure the busiest places on
+campus, and `?bench=all&bots=24` for every preset with 24 stand-in players. See `docs/PERFORMANCE.md` for the budgets and
+the baseline, and `docs/ROADMAP.md` for the plan to scale up.
+
 ## Needs
 
 A laptop or desktop with a browser that supports WebGL2 (Chrome, Edge, Firefox, Safari 15+). Phones are not supported.
 
 ## Files
 
-- `index.html` — page, menus and import map
-- `src/` — game code (plain ES modules)
-- `data/` — campus layout (OpenStreetMap, corrected against satellite imagery), landmark texts, minimap
+- `index.html` — page and menus
+- `src/` — game code (plain ES modules); `src/modes/` — what happens while you play (free roam; a race later)
+- `shared/` — code the game shares with the game server to come: movement rules, collision, the multiplayer encoding, names
+- `tests/` — the tests (`npm test`)
+- `scripts/` — `export-collision.js` (see above)
+- `build/` — the service worker, made at build time
+- `public/` — copied into the build as it is (`_headers`)
+- `data/` — campus layout (OpenStreetMap, corrected against satellite imagery), landmark texts, minimap, and `collision.json` (made by `npm run export:collision`)
 - `tex/1k`, `tex/2k` — textures generated in code (1k loads first, 2k swaps in on High/Ultra)
-- `models/` — the student character
+- `models/` — the student character (`models/README.md` says how it was made)
+- `docs/` — the roadmap, and how performance is measured
 
 ## Credits
 

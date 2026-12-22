@@ -1,0 +1,36 @@
+// Free roam: walk and cycle anywhere on campus, alone or with whoever else is on. A game mode decides what happens while
+// you play; the campus, the other players and the screens around play (loading, start, pause: main.js) stay the same
+// whatever the mode. A race (Phase 4 of docs/ROADMAP.md) will be another mode with the same three methods:
+//   enter()             play begins in this mode
+//   update(dt, real)    every frame while playing; dt is capped at 50 ms for smoothing, real is the time that passed
+//   exit()              play in this mode ends
+// g: what a mode may use, from main.js: { player, hud, audio, toast, $, audioEnv }
+export class FreeRoam {
+  constructor(g) { this.g = g; this.promptOn = false; this.hint = 0; }
+
+  enter() {
+    this.g.player.onEvent = e => this.bikeSays(e);
+    this.hint = 10; this.g.$('hint').style.opacity = 1; // the controls, at the bottom, for the first ten seconds
+  }
+
+  update(dt, real) {
+    const { player, hud, audio, $ } = this.g;
+    player.update(real);
+    hud.update(player, dt);
+    if (player.nearBike !== this.promptOn) { this.promptOn = player.nearBike; $('prompt').classList.toggle('show', this.promptOn); }
+    audio.update(dt, { ...this.g.audioEnv(), roll: player.riding ? player.speed : 0 });
+    if (this.hint > 0 && (this.hint -= dt) <= 0) $('hint').style.opacity = 0;
+  }
+
+  exit() {
+    this.g.player.onEvent = null;
+    this.promptOn = false; this.g.$('prompt').classList.remove('show');
+  }
+
+  bikeSays(r) {
+    const { toast } = this.g;
+    if (r === 'on') toast('W pedal · S brake · A D steer · Shift faster · E get off', 5000);
+    else if (r === 'fast') toast('Slow down to get off', 1800);
+    else if (r === 'blocked') toast('No room to get off here', 1800);
+  }
+}

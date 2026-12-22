@@ -65,7 +65,40 @@ export function createSun(scene, camera, preset) {
   });
   csm.fade = true;
   for (const l of csm.lights) { l.color.set(0xffe0b0); l.shadow.normalBias = 0.04; }
+  // size the cascades again now that they fade (otherwise that only happened at the first resize), and keep the
+  // far ones padded whenever they are sized
+  const size = csm.updateFrustums.bind(csm);
+  csm.updateFrustums = () => { size(); padFar(csm); };
+  csm.updateFrustums();
   return csm;
+}
+
+// ---------------------------------------------------------------- drawing the far cascades less often
+// The campus and the sun never move, so a far cascade's picture only changes when the view has moved far enough to
+// shift it, or when people, bikes and cats move, and at a third of a metre per pixel a shadow one frame old cannot be
+// told apart. So the first cascade, with the student's own shadow, is drawn every frame, and the far ones take turns:
+// the second on even frames, the others sharing the odd ones, so that every frame does about the same work.
+// Each far cascade is a little wider than its slice of the view needs, and is drawn at once when the view has moved
+// further than that, so a map a frame or two old still covers everything on screen.
+const PAD = 0.04;
+function padFar(csm) {
+  csm.lights.forEach((l, i) => {
+    if (!i) return;
+    const c = l.shadow.camera, w = (c.right - c.left) * PAD, h = (c.top - c.bottom) * PAD;
+    c.left -= w; c.right += w; c.bottom -= h; c.top += h; c.updateProjectionMatrix();
+  });
+}
+// After csm.update(), every frame. frame: a counter that goes up by one each frame.
+export function scheduleCascades(csm, frame) {
+  const n = csm.lights.length;
+  csm.lights.forEach((l, i) => {
+    if (!i) return;
+    const s = l.shadow, c = s.camera, at = (l.userData.drawnAt ??= new THREE.Vector3(Infinity, 0, 0));
+    const turn = i === 1 ? frame % 2 === 0 : frame % 2 === 1 && (frame >> 1) % (n - 2) === i - 2;
+    const moved = at.distanceTo(l.position) > (c.right - c.left) * PAD * 0.5;
+    s.autoUpdate = false;
+    if (turn || moved) { s.needsUpdate = true; at.copy(l.position); }
+  });
 }
 
 // CSM rewrites onBeforeCompile; keep our own shader tweaks running too.

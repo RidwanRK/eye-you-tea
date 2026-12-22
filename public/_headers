@@ -1,0 +1,12 @@
+# Cloudflare Pages: how long browsers may keep each file (copied into the build as dist/_headers).
+# Files in assets/ have a fingerprint of their contents in their name, so they never change: keep them for a year.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The page and the service worker name everything else, so they are always checked for a newer version.
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache

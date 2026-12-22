@@ -1,16 +1,17 @@
 // Multiplayer over free public MQTT relays: this site is static, so players pass small messages through a
 // relay instead of a game server. Two relays are used at once and repeats are dropped, so one may fail.
 // Everything that arrives comes from strangers: it is size-limited, range-checked and never used as HTML.
-import { cleanName } from './names.js';
+import { cleanName } from '../shared/names.js';
 export { cleanName };
 
 const RELAYS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const EXPIRE = 11, MAX_PEERS = 60, HIDDEN_LIMIT = 240;
 const enc = new TextEncoder(), dec = new TextDecoder();
 
-// ?room=name gives a private-ish room; local testing never mixes with the live site.
+// ?room=name gives a private-ish room; local testing never mixes with the live site, and a benchmark (?bench) gets a
+// room of its own so that real players do not change its numbers.
 const params = new URLSearchParams(location.search);
-const wanted = (params.get('room') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
+const wanted = params.has('bench') ? `bench-${Math.random().toString(36).slice(2, 8)}` : (params.get('room') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 export const room = (local ? 'dev-' : '') + (wanted || 'main');
 const BASE = `eyeyoutea/v1/${room}/`;
@@ -24,18 +25,21 @@ function packet(type, body) {
   return new Uint8Array([type, ...len, ...body]);
 }
 class Relay {
-  constructor(url, id, will, onMessage) { Object.assign(this, { url, id, will, onMessage, open: false, wait: 2, buf: new Uint8Array(0) }); this.connect(); }
+  // stats: { in, out } bytes, shared by all relays (the performance overlay shows them per second)
+  constructor(url, id, will, onMessage, stats) { Object.assign(this, { url, id, will, onMessage, stats, open: false, wait: 2, buf: new Uint8Array(0) }); this.connect(); }
+  put(bytes) { this.stats.out += bytes.length; this.ws.send(bytes); }
   connect() {
     if (this.closed) return;
     let ws; try { ws = new WebSocket(this.url, 'mqtt'); } catch (e) { return this.retry(); }
     this.ws = ws; ws.binaryType = 'arraybuffer'; this.buf = new Uint8Array(0);
     const giveUp = setTimeout(() => ws.close(), 12000);
-    ws.onopen = () => ws.send(packet(0x10, [...str('MQTT'), 4, 0x06, 0, 40, ...str(this.id), ...str(BASE + this.id), ...str(this.will)]));
+    ws.onopen = () => this.put(packet(0x10, [...str('MQTT'), 4, 0x06, 0, 40, ...str(this.id), ...str(BASE + this.id), ...str(this.will)]));
     ws.onmessage = e => this.read(new Uint8Array(e.data), giveUp);
     ws.onclose = () => { clearTimeout(giveUp); clearInterval(this.ping); this.open = false; this.retry(); };
   }
   retry() { if (this.closed) return; clearTimeout(this.timer); this.timer = setTimeout(() => this.connect(), this.wait * 1000 * (0.7 + Math.random() * 0.6)); this.wait = Math.min(45, this.wait * 1.8); }
   read(chunk, giveUp) {
+    this.stats.in += chunk.length;
     let b = chunk; if (this.buf.length) { b = new Uint8Array(this.buf.length + chunk.length); b.set(this.buf); b.set(chunk, this.buf.length); }
     let i = 0;
     while (b.length - i >= 2) {
@@ -46,8 +50,8 @@ class Relay {
       if (type === 2) {
         if (body[1] !== 0) { this.ws.close(); return; }
         clearTimeout(giveUp); this.open = true; this.wait = 2;
-        this.ws.send(packet(0x82, [0, 1, ...str(BASE + '+'), 0]));
-        clearInterval(this.ping); this.ping = setInterval(() => this.ws.readyState === 1 && this.ws.send(new Uint8Array([0xc0, 0])), 25000);
+        this.put(packet(0x82, [0, 1, ...str(BASE + '+'), 0]));
+        clearInterval(this.ping); this.ping = setInterval(() => this.ws.readyState === 1 && this.put(new Uint8Array([0xc0, 0])), 25000);
       } else if (type === 3 && len < 700) {
         const tl = (body[0] << 8) | body[1];
         this.onMessage(dec.decode(body.subarray(2, 2 + tl)), dec.decode(body.subarray(2 + tl + (head & 6 ? 2 : 0))));
@@ -55,7 +59,7 @@ class Relay {
     }
     this.buf = b.slice(i); if (this.buf.length > 65536) this.buf = new Uint8Array(0);
   }
-  send(text) { if (this.open && this.ws.readyState === 1 && this.ws.bufferedAmount < 20000) this.ws.send(packet(0x30, [...str(BASE + this.id), ...enc.encode(text)])); }
+  send(text) { if (this.open && this.ws.readyState === 1 && this.ws.bufferedAmount < 20000) this.put(packet(0x30, [...str(BASE + this.id), ...enc.encode(text)])); }
   close() { this.closed = true; clearTimeout(this.timer); clearInterval(this.ping); try { this.ws.close(); } catch (e) { /* already closed */ } }
 }
 
@@ -69,7 +73,8 @@ export class Net {
     this.id = Array.from(crypto.getRandomValues(new Uint8Array(10)), n => 'abcdefghijklmnopqrstuvwxyz234567'[n & 31]).join('');
     this.getState = getState; this.peers = new Map(); this.seq = 0; this.last = 0; this.lastKey = ''; this.onJoin = this.onLeave = null; this.since = 0;
     const bye = JSON.stringify({ i: this.id, q: 1e15, b: 1 });
-    this.relays = RELAYS.map(u => new Relay(u, this.id, bye, (t, m) => this.receive(t, m)));
+    this.stats = { in: 0, out: 0 };
+    this.relays = RELAYS.map(u => new Relay(u, this.id, bye, (t, m) => this.receive(t, m), this.stats));
     this.timer = setInterval(() => this.tick(), 125);
     addEventListener('pagehide', () => { for (const r of this.relays) r.send(bye); });
     addEventListener('pageshow', e => { if (e.persisted) this.last = 0; });

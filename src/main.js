@@ -7,27 +7,23 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { settings, saveSettings } from './settings.js';
 import { PRESETS, lower } from './quality.js';
 import { loadTextures, buildMaterials, M } from './materials.js';
-import { createSky, createSun, hookMaterial } from './sky.js';
-import { Batch } from './kit.js';
-import { buildGround, buildWater } from './ground.js';
-import { buildBuildings } from './buildings.js';
-import { buildFans } from './cds.js';
-import { buildInteriors } from './interiors.js';
-import { buildFeatures, buildLamps } from './features.js';
-import { buildVegetation } from './vegetation.js';
-import { buildGarden } from './garden.js';
-import { Collision } from './collision.js';
+import { createSky, createSun, hookMaterial, scheduleCascades } from './sky.js';
+import { buildWater } from './ground.js';
+import { buildWorld } from './world.js';
+import { FreeRoam } from './modes/free-roam.js';
+import { Collision } from '../shared/collision.js';
 import { loadCharacter } from './character.js';
 import { Bike } from './bike.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
 import { Net, cleanName, room } from './net.js';
-import { copyState } from './sim.js';
+import { copyState } from '../shared/sim.js';
 import { Others, SHIRTS } from './others.js';
-import { Cats } from './cats.js';
-import { Fish } from './fish.js';
 import { Ambience } from './audio.js';
 import { GrassField } from './grass.js';
+import { Perf, median } from './perf.js';
+import { asset } from './assets.js';
+import { runBench, benchRequest } from './bench.js';
 import { distToPoly, distToSeg, pointInPoly, isTouchOnly, nextFrame, clamp } from './util.js';
 
 const $ = id => document.getElementById(id);
@@ -38,7 +34,7 @@ const SHORT = { ab1: 'Acad 1', ab2: 'Acad 2', ab3: 'Acad 3', north_hall: 'North 
 
 let grass = null, fans, rooms = [], cats, fish;
 let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, net, others;
-let presetName, preset, state = 'loading', flyT = 0, trans = null, hintTimer = 0;
+let presetName, preset, state = 'loading', flyT = 0, trans = null, mode = null, perf, benching = false, frameNo = 0, compiling = 0;
 const audio = new Ambience();
 const clock = new THREE.Timer();
 const fpsWin = { t: 0, n: 0, low: 0 };
@@ -68,6 +64,8 @@ async function boot() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   $('view').appendChild(renderer.domElement);
+  perf = new Perf(renderer, () => ({ preset: presetName, shown: others?.shown.size ?? 0, known: net?.peers.size ?? 0, net: net?.stats }));
+  perf.watch('shadow', renderer.shadowMap);
   renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); if (state === 'play') pause(); toast('Recovering graphics…', 6000); });
   renderer.domElement.addEventListener('webglcontextrestored', () => toast('Graphics recovered'));
   addEventListener('asset-missing', () => toast("Some details didn't load", 5000));
@@ -76,7 +74,7 @@ async function boot() {
   camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 1700);
 
   progress(0.03, 'Loading campus map…');
-  [data, landmarks] = await Promise.all([fetchJSON('./data/campus.json'), fetchJSON('./data/landmarks.json')]);
+  [data, landmarks] = await Promise.all([fetchJSON(asset('data/campus.json')), fetchJSON(asset('data/landmarks.json'))]);
   for (const l of landmarks) { l.short = SHORT[l.id]; l.mini = !!SHORT[l.id]; }
   progress(0.1, 'Loading textures…');
   await loadTextures('1k', f => progress(0.1 + f * 0.4));
@@ -86,23 +84,16 @@ async function boot() {
   const { sky } = createSky(renderer, scene);
   sky.userData.follow = true; scene.userData.sky = sky;
   col = new Collision();
-  const batch = new Batch(100);
-  buildGround(data, batch, col); progress(0.58); await nextFrame();
-  const occ = buildBuildings(data, batch, col); progress(0.7); await nextFrame();
-  col.addOccluders(occ);
-  buildFeatures(data, batch, col); progress(0.76); await nextFrame();
-  scene.add(batch.build(M));
-  scene.add(buildLamps(data, M, col));
-  fans = buildFans(data, M, reduceMotion); scene.add(fans);
-  rooms = buildInteriors(data, col, M); for (const r of rooms) scene.add(r.group);
-  cats = new Cats(data, M, reduceMotion); fish = new Fish(data, M, reduceMotion); scene.add(cats.group, fish.group);
-  vegGroup = buildVegetation(data, M, col); scene.add(vegGroup); scene.add(buildGarden(data, M, col));
+  const world = await buildWorld(data, col, M, { still: reduceMotion, step: async f => { progress(f); await nextFrame(); } });
+  ({ fans, rooms, cats, fish, vegetation: vegGroup } = world);
+  scene.add(world.batch, world.lamps, fans); for (const r of rooms) scene.add(r.group);
+  scene.add(cats.group, fish.group, vegGroup, world.garden);
   progress(0.84, 'Bringing in the student…'); await nextFrame();
-  character = await loadCharacter('./models/student.gltf', M);
+  character = await loadCharacter(asset('models/student.glb'), M);
   scene.add(character.root);
   bike = new Bike(); scene.add(bike.group);
 
-  others = new Others(scene, camera, col, character, bike, m => { csm.setupMaterial(m); m.needsUpdate = true; });
+  others = new Others(scene, camera, col, character, bike, useSun);
 
   buildSurfaceGrid();
   setupQuality();
@@ -111,34 +102,51 @@ async function boot() {
   hud = new HUD(landmarks, camera, col);
   startNet();
   player = new Player(camera, { col, spawn: data.spawn }, character, renderer.domElement, bike);
-  player.onEvent = bikeSays;
+  mode = new FreeRoam({ player, hud, audio, toast, $, audioEnv }); // what happens while you play: see src/modes/
   character.onStep = speed => audio.step(surfaceAt(player.x, player.y), speed);
   wireUI();
+  progress(0.95, 'Preparing graphics…');
+  await prepareShaders();
   progress(1, 'Ready');
   await nextFrame();
   show('loading', false); show('start');
   state = 'start';
-  if (presetName !== 'low' && preset.tex === '2k') loadTextures('2k');
+  useTextures(preset.tex);
   addEventListener('resize', onResize);
   renderer.setAnimationLoop(frame);
-  if (settings.quality === 'auto' && !settings.resolved) benchmark();
+  // Keep the game on this computer for the next visit and for playing offline (build/service-worker.js).
+  // The worker is registered under the name of this build's code file (which changes whenever anything in the build
+  // does), so opening a new version of the game installs the new worker, and its copy of the old version is cleared
+  // away. Asking an installed worker to update() did not work reliably in Chrome; a changed address always does.
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    const build = new URL(import.meta.url).pathname.split('/').pop();
+    navigator.serviceWorker.register(`./sw.js?build=${encodeURIComponent(build)}`, { updateViaCache: 'none' }).catch(e => console.warn('no offline copy:', e));
+  }
+  const asked = benchRequest();
+  if (asked) runBench(benchGame(), asked);
+  else if (settings.quality === 'auto' && !settings.resolved) benchmark();
 }
 
 // ---------------------------------------------------------------- quality
+// Everything made for the previous preset is given back to the graphics card here: before, nothing was, and each
+// change of preset left its shadow maps (on Ultra four of 4096 px), shading buffers and pond reflection behind, until a
+// laptop sharing its memory with the graphics chip slowed to a crawl.
 function setupQuality() {
-  if (csm) { csm.remove(); csm.dispose(); }
+  if (csm) { csm.remove(); for (const l of csm.lights) l.dispose(); csm.dispose(); }
   csm = createSun(scene, camera, preset);
-  for (const m of Object.values(M)) hookMaterial(csm, m);
-  for (const r of [character.root, bike.group, others.group]) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { csm.setupMaterial(m); m.needsUpdate = true; } });
-  if (water) { scene.remove(water); water.geometry.dispose(); water.material.dispose(); }
+  for (const m of Object.values(M)) useSun(m);
+  for (const r of [character.root, bike.group, others.group]) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) useSun(m); });
+  for (const m of others.shirts.values()) useSun(m); // dyed shirts not being worn just now
+  if (water) { scene.remove(water); water.material.uniforms?.mirrorSampler?.value.renderTarget?.dispose(); water.geometry.dispose(); water.material.dispose(); }
   water = buildWater(data, preset, M); water.userData.noAO = true; scene.add(water);
-  if (grass) { scene.remove(grass.mesh); grass = null; }
-  if (presetName === 'ultra') { grass = new GrassField((x, y) => surfaceAt(x, y) === 'grass' && onCampus(x, y) && !inWaterOrBuilding(x, y)); csm.setupMaterial(grass.mat); grass.mat.needsUpdate = true; scene.add(grass.mesh); }
+  if (grass) { scene.remove(grass.mesh); grass.mesh.geometry.dispose(); grass.mesh.dispose(); grass.mat.dispose(); grass = null; }
+  if (presetName === 'ultra') { grass = new GrassField((x, y) => surfaceAt(x, y) === 'grass' && onCampus(x, y) && !inWaterOrBuilding(x, y)); useSun(grass.mat); scene.add(grass.mesh); }
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * preset.scale);
+  others.limit = preset.players;
   scene.fog.density = 0.2 / preset.far + 0.00055;
   const w = innerWidth, h = innerHeight;
   const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: preset.msaa });
-  if (composer) composer.dispose();
+  if (composer) { for (const pass of composer.passes) pass.dispose?.(); composer.dispose(); }
   composer = new EffectComposer(renderer, rt);
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.setSize(w, h);
@@ -151,30 +159,77 @@ function setupQuality() {
     // leaf cards would otherwise cast square shading halos: leave them out of the shading pass
     const ov = ao._overrideVisibility.bind(ao);
     ao._overrideVisibility = () => { ov(); scene.traverse(o => { if (o.userData.noAO && o.visible) { o.visible = false; ao._visibilityCache.push(o); } }); };
+    // The shading pass draws the scene again for its normals, and three.js would redraw every shadow map with it:
+    // twice the shadow work for nothing, as the main view has just drawn them (the pond reflection skips them likewise)
+    const aoRender = ao.render.bind(ao);
+    ao.render = (...a) => { const sm = renderer.shadowMap, was = sm.autoUpdate; sm.autoUpdate = false; try { return aoRender(...a); } finally { sm.autoUpdate = was; } };
+    perf.watch('ao', ao);
     composer.addPass(ao);
   }
   composer.addPass(new OutputPass());
 }
 
-function applyPreset(name, why) {
-  if (name === presetName) return;
-  presetName = name; preset = PRESETS[name];
-  setupQuality();
-  if (preset.tex === '2k') loadTextures('2k'); else loadTextures('1k');
-  if (why) toast(why);
+// Point a material at the current sun (its shadow cascades). Shaders compiled for the previous sun are thrown away
+// first: three.js keeps one per material and setting, and coming back to a setting used before brings back the
+// previous sun's values with it. With other players around, that broke every frame after a change of preset (a shirt
+// dyed under Low, then worn under Medium). Only the compiled shaders go; the material and its textures stay.
+const sunOf = new WeakMap(); // not in userData: cloning a material copies that as JSON (the dyed shirts are clones)
+function useSun(m) {
+  if (sunOf.get(m) === csm) return;
+  sunOf.set(m, csm); m.dispose(); hookMaterial(csm, m);
 }
 
+function applyPreset(name, why) {
+  if (name === presetName) return Promise.resolve();
+  presetName = name; preset = PRESETS[name];
+  setupQuality();
+  if (why) toast(why);
+  return Promise.all([prepareShaders(), useTextures(preset.tex)]);
+}
+
+// Compile every material's shaders before they are needed: rooms not yet walked into, the other preset's shadows.
+// The browser compiles them side by side without blocking the page where it can (KHR_parallel_shader_compile), and
+// the view holds still meanwhile (see frame()), instead of stuttering through them one by one while you play.
+// They have to be compiled as the frame draws them: into the composer's buffer (no tone mapping, linear colour), not to
+// the screen. Compiled for the screen, they were all the wrong variants, and the real ones were still compiled one by
+// one in the middle of play (on Ultra for several seconds).
+async function prepareShaders() {
+  compiling++;
+  try {
+    const target = renderer.getRenderTarget();
+    renderer.setRenderTarget(composer.readBuffer);
+    const done = renderer.compileAsync(scene, camera); // starts compiling at once, for the target set now
+    renderer.setRenderTarget(target);
+    await done;
+  } catch (e) { console.warn('shaders were not compiled ahead', e); } finally { compiling--; }
+}
+// Swap the texture set only when the resolution changes, one swap at a time so a slow one cannot land last.
+let texRes = '1k', texReady = Promise.resolve();
+function useTextures(res) {
+  if (res !== texRes) { texRes = res; texReady = texReady.then(() => loadTextures(res)); }
+  return texReady;
+}
+
+// First visit with quality on Auto: the start screen (the whole campus from above, as heavy a view as any) is drawn on
+// Medium; once the first frames have settled, 3 s are measured and the preset picked from the time a frame takes.
+// Where the browser can time the graphics card, its time counts, as the frame rate stops at the screen's refresh rate
+// and would hide the headroom. On a Radeon 780M Medium takes about 11.7 ms there and High about 1.45 times as long, so
+// High needs Medium at 10.5 ms or less to keep 60 fps. Ultra is never picked by itself.
 async function benchmark() {
-  const t0 = performance.now(); let n = 0;
-  while (performance.now() - t0 < 3000) { await nextFrame(); n++; }
-  const fps = n / 3;
-  const pick = fps >= 52 ? 'high' : fps >= 30 ? 'medium' : 'low';
+  const settled = performance.now() + 1500;
+  while (performance.now() < settled || document.hidden || state !== 'start' && state !== 'play') await nextFrame();
+  perf.record(); const t0 = performance.now();
+  while (performance.now() - t0 < 3000) await nextFrame();
+  const r = perf.stop();
+  if (!r || r.frames.length < 20) return; // the tab went to the background: try again on the next visit
+  const gpu = r.gpu.length >= 10 ? Math.max(median(r.gpu), median(r.cpu)) : null, cost = gpu ?? median(r.frames);
+  const pick = gpu !== null ? (cost <= 10.5 ? 'high' : cost <= 22 ? 'medium' : 'low') : (cost <= 19 ? 'high' : cost <= 33 ? 'medium' : 'low');
   settings.resolved = pick; saveSettings();
-  if (settings.quality === 'auto') applyPreset(pick);
+  if (settings.quality === 'auto' && !benching) applyPreset(pick);
 }
 
 function watchFps(dt) {
-  if (settings.quality !== 'auto' || state !== 'play') return;
+  if (settings.quality !== 'auto' || state !== 'play' || benching) return;
   fpsWin.t += dt; fpsWin.n++;
   if (fpsWin.t >= 1) {
     const fps = fpsWin.n / fpsWin.t; fpsWin.t = 0; fpsWin.n = 0;
@@ -219,14 +274,19 @@ function audioEnv() {
   return { pond, road, trees };
 }
 
-// ---------------------------------------------------------------- screens and input
-function bikeSays(r) {
-  if (r === 'on') toast('W pedal · S brake · A D steer · Shift faster · E get off', 5000);
-  else if (r === 'fast') toast('Slow down to get off', 1800);
-  else if (r === 'blocked') toast('No room to get off here', 1800);
+// The nearest open spot to a landmark where someone could stand: outside buildings and ponds, clear of walls, at
+// ground level, paved if possible. Searched in rings, so it follows the world as it changes.
+function openSpotNear(id) {
+  const l = landmarks.find(m => m.id === id); if (!l) return null;
+  const free = (x, y) => onCampus(x, y) && !data.water.some(w => pointInPoly(x, y, w)) && !data.buildings.some(b => b.poly && pointInPoly(x, y, b.poly)) && !col.blocked(x, y, 0.8) && col.floor(x, y, 0.5) < 0.05;
+  for (const paved of [true, false]) for (let r = 6; r <= 80; r += 2) for (let k = 0; k < 36; k++) {
+    const a = (k / 36) * Math.PI * 2, x = l.x + Math.cos(a) * r, y = l.y + Math.sin(a) * r;
+    if ((!paved || surfaceAt(x, y) === 'brick') && free(x, y)) return { x, y, face: Math.atan2(-(l.x - x), l.y - y) }; // face: the camera turned towards the landmark
+  }
+  return null;
 }
-let promptOn = false;
-function bikePrompt() { if (player.nearBike !== promptOn) { promptOn = player.nearBike; $('prompt').classList.toggle('show', promptOn); } }
+
+// ---------------------------------------------------------------- screens and input
 
 // ---------------------------------------------------------------- other players
 const onCampusNow = () => ['enter', 'play', 'pause'].includes(state);
@@ -259,7 +319,7 @@ function startGame() {
   player.update(0);
   trans = { t: 0, from: camera.position.clone(), fromQ: camera.quaternion.clone() };
   lockPointer();
-  hintTimer = 10; $('hint').style.opacity = 1;
+  mode.enter();
 }
 
 function lockPointer() {
@@ -335,6 +395,8 @@ function flyover(dt) {
 }
 
 function frame() {
+  if (compiling) return; // shaders are being compiled side by side: hold the picture still rather than stutter
+  perf.begin();
   renderer.info.reset();
   clock.update();
   // movement follows the real clock even when frames are slow, so a weak computer is not a slow player
@@ -349,11 +411,7 @@ function frame() {
     hud.update(player, dt);
     if (k >= 1) { state = 'play'; player.enabled = true; }
   } else if (state === 'play') {
-    player.update(real);
-    hud.update(player, dt);
-    bikePrompt();
-    audio.update(dt, { ...audioEnv(), roll: player.riding ? player.speed : 0 });
-    if (hintTimer > 0 && (hintTimer -= dt) <= 0) $('hint').style.opacity = 0;
+    mode.update(dt, real);
     watchFps(dt);
   }
   others.update(dt, net.peers, onCampusNow());
@@ -365,8 +423,30 @@ function frame() {
   }
   cats.update(dt, camera.position, player); fish.update(dt, camera.position, player, state === 'play');
   scene.userData.sky.position.copy(camera.position);
-  csm.update();
+  csm.update(); scheduleCascades(csm, frameNo++);
   composer.render(dt);
+  perf.end();
+}
+
+// what the benchmark (bench.js) may do to the game
+function benchGame() {
+  const from = state, at = copyState(player.sim), view = ['yaw', 'pitch', 'dist', 'zoom', 'camDist'].map(k => [k, player[k]]);
+  return {
+    perf, net, get preset() { return presetName; }, setPreset: applyPreset, busy(on) { benching = on; }, spot: openSpotNear,
+    stand(x, y, yaw) { window.EYT.go(x, y, yaw, 0.3, 5); },
+    look(yaw) { player.yaw = yaw; },
+    air(t) { // the start screen's view, but all the way round
+      state = 'shot'; show('start', false); show('hud', false);
+      const a = t * Math.PI * 2, c = { x: 45, y: 15 };
+      camera.position.set(c.x + Math.cos(a) * 175, 46, -(c.y + Math.sin(a) * 175)); camera.lookAt(c.x, 10, -c.y);
+      return c;
+    },
+    restore() { // back where the benchmark found the student, camera and screen
+      Object.assign(player.sim, at); player.prev = copyState(at); for (const [k, v] of view) player[k] = v;
+      if (from === 'start') { state = 'start'; player.enabled = false; show('hud', false); show('start'); }
+      else { state = 'play'; player.update(0); show('hud'); show('start', false); }
+    },
+  };
 }
 
 // small hook used for automated screenshots during development
@@ -375,6 +455,8 @@ window.EYT = {
   go(x, y, yaw, pitch = 0.3, dist = 5) { this.warp(x, y, yaw + Math.PI); player.yaw = yaw; player.pitch = pitch; player.dist = player.zoom = player.camDist = dist; state = 'play'; player.enabled = true; show('start', false); show('hud'); player.update(0.016); },
   view(px, py, ph, tx, ty, th) { state = 'shot'; show('start', false); show('hud', false); camera.position.set(px, ph, -py); camera.lookAt(tx, th, -ty); },
   quality: n => applyPreset(n), info: () => ({ preset: presetName, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
+  bench: opts => runBench(benchGame(), opts), get perf() { return perf; }, spot: id => openSpotNear(id),
+  collision: () => col.toJSON(), // compared with data/collision.json by the tests' browser check
   walk(code, on = true) { on ? player.keys.add(code) : player.keys.delete(code); player.enabled = true; },
   get player() { return player; }, get bike() { return bike; }, get character() { return character; }, get net() { return net; }, get others() { return others; }, get state() { return state; },
 };

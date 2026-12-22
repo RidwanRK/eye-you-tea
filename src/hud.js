@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { distToPoly } from './util.js';
 import { shirtColor } from './others.js';
+import { asset } from './assets.js';
 
 const MM = { S: 2, X0: -330, Y1: 260, RANGE: 150 };
 const SHOW = 15, HIDE = 20, LABEL_RANGE = 120, MAX_LABELS = 6;
@@ -18,7 +19,7 @@ export class HUD {
       this.layer.appendChild(d); l.el = d; l.anchor = new THREE.Vector3(l.x, l.labelH, -l.y);
     }
     this.mm = document.getElementById('mm'); this.ctx = this.mm.getContext('2d');
-    this.img = new Image(); this.img.src = './data/minimap.png';
+    this.img = new Image(); this.img.src = asset('data/minimap.png');
     this.v = new THREE.Vector3();
   }
   setLabels(on) { this.enabled = on; if (!on) for (const l of this.lm) l.el.style.opacity = 0; }

@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clamp, lerp } from './util.js';
 
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
@@ -17,11 +19,12 @@ function frameQ(a, b, out = new THREE.Quaternion()) {
 }
 
 export async function loadCharacter(url, M) {
-  const gltf = await new GLTFLoader().loadAsync(url);
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url); // models/student.glb: meshopt-compressed (see models/README.md)
   const model = gltf.scene;
+  mergeParts(model);
   model.traverse(o => {
     if (o.isMesh) {
-      o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+      o.castShadow = true; o.receiveShadow = true;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of mats) { m.envMapIntensity = 0.7; if (m.name === 'hair') { m.alphaTest = 0.45; m.side = THREE.DoubleSide; } }
     }
@@ -35,6 +38,9 @@ export async function loadCharacter(url, M) {
   model.scale.multiplyScalar(1.78 / h);
   model.position.y = -bb.min.y * (1.78 / h);
   model.updateMatrixWorld(true);
+  // A sphere round each part in the rest pose, made big enough for any pose (striding, sitting on the bike), so that
+  // characters off screen or outside a shadow cascade are skipped. Clones keep it.
+  model.traverse(o => { if (o.isSkinnedMesh) { o.computeBoundingSphere(); o.boundingSphere.radius *= 1.35; } });
   const template = clone(model); // untouched rest pose, copied for every other player
   const me = new Animator(root, model);
   template.traverse(o => { if (o.isMesh && o.material.name === 'body') me.bodyMaterial = o.material; });
@@ -46,6 +52,33 @@ export async function loadCharacter(url, M) {
     return new Animator(r, m);
   };
   return me;
+}
+
+// The model comes as seven parts but only three materials (body, head, hair). Parts that share a material, a skeleton
+// and a place are merged, so that a student costs three draw calls in each pass instead of seven.
+function mergeParts(model) {
+  const sets = new Map();
+  model.traverse(o => {
+    if (!o.isSkinnedMesh) return;
+    const k = sets.get(o.material) || []; k.push(o); sets.set(o.material, k);
+  });
+  for (const [material, list] of sets) {
+    const [first] = list, same = list.filter(o => o.parent === first.parent && o.skeleton === first.skeleton && o.matrix.equals(first.matrix) && o.bindMatrix.equals(first.bindMatrix));
+    if (same.length < 2) continue;
+    // parts that share one list of vertices (as in the optimised model) only need their triangle lists joined
+    const a0 = first.geometry.attributes, shared = same.every(o => o.geometry.index && Object.keys(a0).every(k => o.geometry.attributes[k] === a0[k]) && Object.keys(o.geometry.attributes).length === Object.keys(a0).length);
+    let g;
+    if (shared) {
+      const idx = same.flatMap(o => Array.from(o.geometry.index.array)), n = a0.position.count;
+      g = new THREE.BufferGeometry(); for (const k in a0) g.setAttribute(k, a0[k]);
+      g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
+    } else g = mergeGeometries(same.map(o => o.geometry), false);
+    if (!g) continue; // the parts carry different attributes: leave them as they are
+    const m = new THREE.SkinnedMesh(g, material); m.name = first.name; m.bindMode = first.bindMode;
+    m.matrix.copy(first.matrix); m.matrix.decompose(m.position, m.quaternion, m.scale);
+    first.parent.add(m); m.bind(first.skeleton, first.bindMatrix);
+    for (const o of same) { o.parent.remove(o); if (!shared) o.geometry.dispose(); } // shared vertices live on in the merged part
+  }
 }
 
 class Animator {

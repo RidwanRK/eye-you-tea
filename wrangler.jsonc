@@ -1,0 +1,10 @@
+// Cloudflare Workers: serves the built game (dist/) as static files. `npm run build` makes dist/, then
+// `npx wrangler deploy` uploads it. dist/_headers (from public/_headers) sets how long browsers keep each file.
+// "name" must be the same as the Worker's name in the Cloudflare dashboard.
+{
+  "name": "eye-you-tea",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}

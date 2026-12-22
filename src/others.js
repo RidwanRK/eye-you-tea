@@ -4,7 +4,15 @@ import * as THREE from 'three';
 import { Bike } from './bike.js';
 import { clamp } from './util.js';
 
-const MAX_SHOWN = 24, TAG_RANGE = 70;
+const TAG_RANGE = 70;
+// Players further away cost less. Beyond NEAR they are left out of the shading (AO) pass and their limbs move at half
+// the rate (a quarter beyond MID); beyond SHADOW they throw no shadow (by then it would be a smudge a few pixels wide in
+// the far cascade); beyond FAR they are not drawn at all, only shown on the minimap. Characters off screen are skipped
+// by three.js itself (see the bounding spheres in character.js).
+const NEAR = 30, SHADOW = 40, MID = 60, FAR = 120;
+// When choosing whom to draw, someone already drawn counts as this many metres closer, so that a player at the edge
+// of the cut does not flicker in and out.
+const STICK = 5;
 export const SHIRTS = [null, '#e6e2d8', '#3f8f5b', '#d9a53a', '#8e2f3c', '#7a5fb0', '#e07b39', '#2e8f95', '#d982a5'];
 export const shirtColor = i => SHIRTS[i % SHIRTS.length] || '#9db7d3';
 
@@ -13,6 +21,9 @@ export class Others {
     Object.assign(this, { camera, col, character, bikeMats: bike.mats, prepare });
     this.group = new THREE.Group(); scene.add(this.group);
     this.shown = new Map(); this.layer = document.getElementById('tags'); this.v = new THREE.Vector3(); this.shirts = new Map();
+    this.limit = 24; // how many are drawn at most: set from the quality preset
+    this.people = []; this.bikes = []; // students and bikes no longer needed, kept for the next to come along
+    this.frame = 0; this.slot = 0;
   }
   // The student's body material with the shirt dyed; made once per colour.
   shirt(i) {
@@ -21,22 +32,32 @@ export class Others {
     const m = this.shirts.get(k); this.prepare(m); return m;
   }
   add(p) {
-    const c = this.character.spawn(this.shirt(p.s.shirt)); c.root.rotation.order = 'YXZ'; this.group.add(c.root);
+    const c = this.people.pop() || this.character.spawn(null), body = this.shirt(p.s.shirt) || this.character.bodyMaterial;
+    c.model.traverse(m => { if (m.isMesh && m.material.name.startsWith('body')) m.material = body; });
+    c.standUp(); c.root.rotation.order = 'YXZ'; c.root.visible = true; this.group.add(c.root);
     const tag = document.createElement('div'); tag.className = 'tag'; tag.style.setProperty('--c', shirtColor(p.s.shirt)); this.layer.appendChild(tag);
-    const o = { p, c, tag, bike: null, x: p.s.x, y: p.s.y, h: p.s.h, up: 0, a: p.s.a, v: 0, riding: false }; this.shown.set(p.id, o); return o;
+    const o = { p, c, tag, bike: null, x: p.s.x, y: p.s.y, h: p.s.h, up: 0, a: p.s.a, v: 0, riding: false, shadow: true, slot: this.slot++, acc: 0, fresh: true };
+    this.castShadow(o, true); this.shown.set(p.id, o); return o;
   }
   remove(id) {
     const o = this.shown.get(id); if (!o) return;
-    this.group.remove(o.c.root); o.c.dispose(); this.dropBike(o); o.tag.remove(); this.shown.delete(id);
+    this.group.remove(o.c.root); this.dropBike(o); o.tag.remove(); this.shown.delete(id);
+    if (this.people.length < this.limit) this.people.push(o.c); else o.c.dispose();
   }
-  dropBike(o) { if (!o.bike) return; this.group.remove(o.bike.group); o.bike.group.traverse(m => m.geometry?.dispose()); o.bike = null; }
+  dropBike(o) { if (!o.bike) return; this.group.remove(o.bike.group); this.bikes.push(o.bike); o.bike = null; }
+  castShadow(o, on) {
+    o.shadow = on;
+    o.c.model.traverse(m => { if (m.isMesh) m.castShadow = on; });
+    o.bike?.group.traverse(m => { if (m.isMesh) m.castShadow = on; });
+  }
 
   update(dt, peers, tags) {
     const cam = this.camera.position, list = [];
-    for (const p of peers.values()) if (p.play) list.push([Math.hypot(p.s.x - cam.x, p.s.y + cam.z), p]);
-    list.sort((a, b) => a[0] - b[0]); list.length = Math.min(list.length, MAX_SHOWN);
+    for (const p of peers.values()) if (p.play) list.push([Math.hypot(p.s.x - cam.x, p.s.y + cam.z) - (this.shown.has(p.id) ? STICK : 0), p]);
+    list.sort((a, b) => a[0] - b[0]); list.length = Math.min(list.length, this.limit);
     const keep = new Set(list.map(([, p]) => p.id));
     for (const id of [...this.shown.keys()]) if (!keep.has(id)) this.remove(id);
+    this.frame++;
     for (const [, p] of list) this.move(this.shown.get(p.id) || this.add(p), dt, tags);
   }
   move(o, dt, tags) {
@@ -48,17 +69,29 @@ export class Others {
     // height above the ground is what gets smoothed, so nobody floats on their way down steps
     const up = s.h - this.col.floor(s.x, s.y, s.h); o.up += ((up < 0.06 ? 0 : up) - o.up) * ease(14); o.h = this.col.floor(o.x, o.y, s.h) + o.up;
     o.a += Math.atan2(Math.sin(s.a - o.a), Math.cos(s.a - o.a)) * ease(10); o.v += (s.v - o.v) * ease(8);
-    const root = o.c.root;
+
+    const cam = this.camera.position, d = Math.hypot(o.x - cam.x, o.y + cam.z), root = o.c.root;
+    const drawn = d < FAR;
+    root.visible = drawn; if (o.bike) o.bike.group.visible = drawn;
+    if (drawn && (d < SHADOW) !== o.shadow) this.castShadow(o, d < SHADOW);
+    root.userData.noAO = d > NEAR; if (o.bike) o.bike.group.userData.noAO = d > NEAR;
+    // the limbs: every frame close by, else every second or fourth frame, players taking turns so frames even out
+    o.acc += dt;
+    const every = d < NEAR ? 1 : d < MID ? 2 : 4, limbs = drawn && (o.fresh || (this.frame + o.slot) % every === 0), step = o.acc;
+    if (limbs) { o.acc = 0; o.fresh = false; } // a student new here (or passed on from someone who left) is posed at once
+
     if (s.ride) {
-      if (!o.bike) { o.bike = new Bike(this.bikeMats); this.group.add(o.bike.group); }
+      if (!o.bike) { o.bike = this.bikes.pop() || new Bike(this.bikeMats); o.bike.group.visible = drawn; o.bike.group.traverse(m => { if (m.isMesh) m.castShadow = o.shadow; }); this.group.add(o.bike.group); }
       const b = o.bike; b.ridden = true; b.x = o.x; b.y = o.y; b.heading = o.a; b.v = o.v;
       b.steer += (s.steer - b.steer) * ease(9); b.lean += (s.lean - b.lean) * ease(9); b.pedalling += (s.ped - b.pedalling) * ease(8); b.footDown += (s.foot - b.footDown) * ease(8);
-      b.roll(dt); b.sync(); root.position.copy(b.group.position); root.rotation.copy(b.group.rotation); o.c.ride(dt, b); o.riding = true;
+      b.roll(dt); b.sync(); root.position.copy(b.group.position); root.rotation.copy(b.group.rotation); o.riding = true;
+      if (limbs) o.c.ride(step, b);
     } else {
       if (o.riding) { o.riding = false; o.c.standUp(); this.dropBike(o); }
-      root.position.set(o.x, o.h, -o.y); root.rotation.set(0, o.a, 0); o.c.update(dt, o.v < 0.05 ? 0 : o.v, o.up > 0.02);
+      root.position.set(o.x, o.h, -o.y); root.rotation.set(0, o.a, 0);
+      if (limbs) o.c.update(step, o.v < 0.05 ? 0 : o.v, o.up > 0.02);
     }
-    this.label(o, tags);
+    this.label(o, tags && drawn);
   }
   label(o, on) {
     const el = o.tag, cam = this.camera, v = this.v.set(o.x, o.h + (o.riding ? 2.05 : 2.0), -o.y), d = v.distanceTo(cam.position);

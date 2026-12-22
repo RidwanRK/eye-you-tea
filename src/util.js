@@ -1,7 +1,7 @@
 // Small shared helpers. Map coordinates: x = metres east, y = metres north.
 // Three.js world: (x, height, -y).
 import * as THREE from 'three';
-import { clamp, lerp, pointInPoly } from './math.js';
+import { clamp, lerp, pointInPoly } from '../shared/math.js';
 export { clamp, lerp, pointInPoly };
 
 export const smooth = t => t * t * (3 - 2 * t);

@@ -1,5 +1,6 @@
 // Texture loading and the shared material library.
 import * as THREE from 'three';
+import { asset } from './assets.js';
 import { drawArt, drawTiles } from './cds-art.js';
 import { foliageTexture } from './trees.js';
 import { drawBoards, stainTexture } from './details-art.js';
@@ -27,14 +28,32 @@ function prep(t, tile, srgb) {
   return t;
 }
 
+// Images are decoded away from the main thread (ImageBitmap) where the browser does that correctly, as three.js's own
+// glTF loader decides. With <img>, each texture is decoded only when it is first drawn, on the main thread, and the
+// 2k set froze the game for seconds at a time when High was chosen.
+const ua = navigator.userAgent;
+const safari = /^((?!chrome|android).)*safari/i.test(ua) ? parseInt(ua.match(/Version\/(\d+)/)?.[1] ?? '0', 10) : Infinity;
+const firefox = ua.includes('Firefox') ? parseInt(ua.match(/Firefox\/(\d+)\./)?.[1] ?? '0', 10) : Infinity;
+const BITMAPS = typeof createImageBitmap !== 'undefined' && safari >= 17 && firefox >= 98;
+function textureLoader() {
+  if (!BITMAPS) return new THREE.TextureLoader();
+  // flipped while decoding, as a bitmap cannot be flipped on upload; colours left exactly as stored (normal maps)
+  const bitmaps = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  return { load: (url, done, progress, fail) => bitmaps.load(url, b => { const t = new THREE.Texture(b); t.flipY = false; t.needsUpdate = true; done(t); }, progress, fail) };
+}
+
 export async function loadTextures(res, onProgress) {
-  const loader = new THREE.TextureLoader();
+  const loader = textureLoader();
   const jobs = [];
   for (const [name, tile, kinds] of TEX) for (const k of kinds) jobs.push([`${name}_${k}`, tile, k === 'c']);
   for (const s of SINGLE) jobs.push([s, 1, s !== 'water_n']);
   let done = 0;
-  await Promise.all(jobs.map(([key, tile, srgb]) => loadOne(loader, `./tex/${res}/${key}.webp`).then(t => {
-    if (textures[key]) { textures[key].dispose(); textures[key].image = t.image; textures[key].needsUpdate = true; }
+  await Promise.all(jobs.map(([key, tile, srgb]) => loadOne(loader, asset(`tex/${res}/${key}.webp`)).then(t => {
+    if (textures[key]) {
+      const old = textures[key].image;
+      textures[key].dispose(); textures[key].image = t.image; textures[key].flipY = t.flipY; textures[key].needsUpdate = true;
+      old?.close?.(); // a bitmap holds its decoded pixels until closed
+    }
     else textures[key] = prep(t, tile, srgb);
     onProgress && onProgress(++done / jobs.length);
   })));

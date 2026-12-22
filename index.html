@@ -71,6 +71,10 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #prompt kbd{background:var(--accent);color:#1b1410;border-radius:6px;padding:2px 9px;margin-right:8px;font:700 14px/1.5 ui-monospace,monospace}
 #look{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(20,16,14,.75);border-radius:10px;padding:10px 16px}
 #notes{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:40;background:#3b2b22;border:1px solid #6b4a3a;border-radius:10px;padding:8px 14px;font-size:14px}
+#perf{position:fixed;left:10px;top:10px;z-index:50;pointer-events:none;white-space:pre;background:rgba(10,8,7,.78);color:#e8f3e0;border-radius:8px;padding:8px 11px;font:12px/1.45 ui-monospace,Consolas,monospace}
+#benchOut{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;max-width:96vw;max-height:90vh;overflow:auto;background:#17120f;border:1px solid rgba(255,255,255,.2);border-radius:12px;padding:16px 18px}
+#benchOut pre{margin:0 0 12px;font:12px/1.45 ui-monospace,Consolas,monospace;color:#e8f3e0}
+#benchOut button{margin-right:8px}
 #msg{background:#17120f;padding:24px}
 #msg .box{max-width:520px}
 </style>
@@ -173,9 +177,6 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 <div id="msg" class="screen hidden"><div class="box"><h1 style="font-size:34px">EYE YOU TEA</h1><p class="sub" id="msgText"></p></div></div>
 <div id="notes" class="hidden">EYE YOU TEA works best in a window at least 1024 px wide.</div>
 
-<script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}
-</script>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

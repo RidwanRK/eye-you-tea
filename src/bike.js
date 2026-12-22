@@ -2,8 +2,8 @@
 // Bike space matches the student's: origin on the ground between the wheels, +x = left, +z = forward.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { clamp, lerp } from './math.js';
-import { WHEEL, GEAR, PARK_LEAN } from './sim.js';
+import { clamp, lerp } from '../shared/math.js';
+import { WHEEL, GEAR, PARK_LEAN } from '../shared/sim.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
@@ -24,10 +24,29 @@ const flip = p => V(-p.x, p.y, p.z);
 // ring (or arc) around a hub, in the plane of the wheel
 const ring = (R, r, arc = Math.PI * 2, from = 0, seg = 48) => flat(new THREE.TorusGeometry(R, r, 8, seg, arc).rotateZ(from).rotateY(-Math.PI / 2));
 
+// The finishes: colour, roughness, metalness.
+const FINISH = { paint: [0x0f5f73, 0.32, 0.25], chrome: [0xc9ced2, 0.25, 0.9], rubber: [0x17181a, 0.85, 0], leather: [0x5a3420, 0.6, 0], red: [0xb3261e, 0.35, 0], lens: [0xf4f1e2, 0.2, 0] };
+// One material for a whole bike, every vertex carrying its own colour, roughness and metalness, so that a bike is one
+// draw call per moving part (frame, two wheels, bars, cranks, two pedals, stand: 8) instead of one per part and finish
+// (18), in every pass. It looks the same as one material per finish.
+function finishMaterial() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }); m.name = 'bikeFinish';
+  m.userData.macro = s => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 finish;\nvarying vec2 vFinish;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\n\tvFinish = finish;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFinish;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = vFinish.x;')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n\tmetalnessFactor = vFinish.y;');
+  };
+  m.onBeforeCompile = s => m.userData.macro(s);
+  return m;
+}
+
 export class Bike {
+  // mats: leave out for a bike that is drawn. The parked bikes frozen into the campus (medical.js) pass one stand-in per
+  // finish instead, and get one mesh per finish, which they sort into the campus's own materials.
   constructor(mats) {
-    const std = (color, roughness, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-    this.mats = mats || { paint: std(0x0f5f73, 0.32, 0.25), chrome: std(0xc9ced2, 0.25, 0.9), rubber: std(0x17181a, 0.85), leather: std(0x5a3420, 0.6), red: std(0xb3261e, 0.35), lens: std(0xf4f1e2, 0.2) };
+    this.mats = mats || { finish: finishMaterial() };
     this.group = new THREE.Group(); this.group.rotation.order = 'YXZ'; this.group.name = 'bike';
     this.x = 0; this.y = 0; this.heading = 0; this.v = 0; this.steer = 0; this.lean = -PARK_LEAN;
     this.crank = 0.9; this.spin = 0; this.pedalling = 0; this.footDown = 0; this.ridden = false;
@@ -36,10 +55,21 @@ export class Bike {
     this.sync();
   }
   add(parent, parts, matrix) {
+    const put = (g, material) => { if (matrix) g.applyMatrix4(matrix); const m = new THREE.Mesh(g, material); m.castShadow = m.receiveShadow = true; parent.add(m); };
+    if (!this.mats.finish) { for (const [mat, list] of Object.entries(parts)) put(mergeGeometries(list), this.mats[mat]); return; }
+    const all = [];
     for (const [mat, list] of Object.entries(parts)) {
-      const g = mergeGeometries(list); if (matrix) g.applyMatrix4(matrix);
-      const m = new THREE.Mesh(g, this.mats[mat]); m.castShadow = m.receiveShadow = true; parent.add(m);
+      const [hex, rough, metal] = FINISH[mat], c = new THREE.Color(hex);
+      for (let g of list) {
+        if (g.index) g = g.toNonIndexed();
+        for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+        const n = g.attributes.position.count, col = new Float32Array(n * 3), fin = new Float32Array(n * 2);
+        for (let i = 0; i < n; i++) { col.set([c.r, c.g, c.b], i * 3); fin.set([rough, metal], i * 2); }
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('finish', new THREE.BufferAttribute(fin, 2));
+        all.push(g);
+      }
     }
+    put(mergeGeometries(all), this.mats.finish);
   }
   build() {
     const G = this.group;

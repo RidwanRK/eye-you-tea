@@ -1,7 +1,14 @@
+// @ts-check
 // The movement rules: walking, jumping and cycling, in fixed steps of 1/60 s.
 // Fixed steps keep the speed the same on slow and fast computers. No drawing code here.
 // Map coordinates: x = metres east, y = metres north, h = height, angles are three.js yaw.
 import { clamp, lerp, angleTo } from './math.js';
+
+/** @typedef {import('./collision.js').Collision} Collision */
+/** @typedef {{ x: number, y: number, heading: number, v: number, steer: number, lean: number, pedalling: number, footDown: number }} BikeState */
+/** @typedef {{ x: number, y: number, h: number, vx: number, vy: number, vz: number, heading: number, speed: number, ride: boolean, bike: BikeState }} PlayerState */
+/** @typedef {{ col: Collision, spawn: { x: number, y: number, heading: number } }} World spawn.heading is a map angle, as in campus.json */
+/** @typedef {'on' | 'off' | 'fast' | 'blocked' | 'respawn' | null} StepEvent */
 
 export const TICK = 1 / 60;
 // What a player can ask for in one step. USE and RESPAWN are set for a single step per key press.
@@ -12,27 +19,35 @@ export const RAD = 0.33; // a person on foot
 export const WHEEL = 0.34, BASE = 1.06, GEAR = 2.6, PARK_LEAN = 0.1;
 const CRUISE = 5.5, SPRINT = 12, BACK = -1.0, REACH = 1.7;
 
-// world = { col: Collision, spawn: { x, y, heading } }  (spawn.heading is a map angle, as in campus.json)
+/** @param {World} world @returns {PlayerState} */
 export function newPlayer(world) {
+  /** @type {PlayerState} */
   const s = { x: 0, y: 0, h: 0, vx: 0, vy: 0, vz: 0, heading: 0, speed: 0, ride: false, bike: { x: 0, y: 0, heading: 0, v: 0, steer: 0, lean: 0, pedalling: 0, footDown: 0 } };
   toSpawn(s, world); return s;
 }
+/** @param {PlayerState} s @returns {PlayerState} */
 export function copyState(s) { return { ...s, bike: { ...s.bike } }; }
 
+/** @param {PlayerState} s @param {World} world */
 function toSpawn(s, { spawn }) {
   const dx = Math.cos(spawn.heading), dy = Math.sin(spawn.heading), a = Math.atan2(dx, -dy);
   Object.assign(s, { x: spawn.x, y: spawn.y, h: 0, vx: 0, vy: 0, vz: 0, heading: a, speed: 0, ride: false });
   // the bike waits a few steps ahead of the main entrance, to the right of the path
   park(s.bike, spawn.x + dx * 2.6 + dy * 1.3, spawn.y + dy * 2.6 - dx * 1.3, a + 0.5);
 }
+/** @param {BikeState} b @param {number} x @param {number} y @param {number} heading */
 function park(b, x, y, heading) { Object.assign(b, { x, y, heading, v: 0, steer: 0.22, lean: -PARK_LEAN, pedalling: 0, footDown: 0 }); }
 
 // forward direction on the map
+/** @type {(a: number) => [number, number]} */
 const ahead = a => [Math.sin(a), -Math.cos(a)];
+/** @type {(s: PlayerState) => boolean} */
 export const nearBike = s => !s.ride && s.h < 0.02 && Math.hypot(s.x - s.bike.x, s.y - s.bike.y) < REACH;
 
-// One step. Returns what happened, if anything: 'on' | 'off' | 'fast' | 'blocked' | 'respawn'.
+// One step. Returns what happened, if anything.
+/** @param {PlayerState} s changed in place @param {number} keys KEY bits @param {number} yaw the camera's turn (walking is relative to it) @param {World} world @returns {StepEvent} */
 export function step(s, keys, yaw, world) {
+  /** @type {StepEvent} */
   let event = null;
   if (keys & KEY.RESPAWN) { toSpawn(s, world); return 'respawn'; }
   if (keys & KEY.USE) event = useBike(s, world.col);
@@ -42,6 +57,7 @@ export function step(s, keys, yaw, world) {
 }
 
 // E: get on when close enough, get off when riding.
+/** @param {PlayerState} s @param {Collision} col @returns {StepEvent} */
 function useBike(s, col) {
   const b = s.bike;
   if (!s.ride) {
@@ -61,11 +77,14 @@ function useBike(s, col) {
   return 'off';
 }
 
+/** @type {(k: number) => number} */
 const EASE = k => 1 - Math.exp(-TICK * k);
 const E_GROUND = EASE(10), E_RUN = EASE(5.5), E_AIR = EASE(2.5), E_SPEED = EASE(12), E_TURN = EASE(10);
 
+/** @type {(s: PlayerState, col: Collision) => boolean} */
 const onGround = (s, col) => s.h <= col.floor(s.x, s.y, s.h) + 1e-4;
 
+/** @param {PlayerState} s @param {number} f @param {number} r @param {number} yaw @param {boolean} running @param {boolean} jump @param {Collision} col */
 function walk(s, f, r, yaw, running, jump, col) {
   // camera forward on the map (map y = north = -z)
   const fx = -Math.sin(yaw), fy = Math.cos(yaw);
@@ -85,6 +104,7 @@ function walk(s, f, r, yaw, running, jump, col) {
   if (s.h === floor && s.vz < 0) s.vz = 0;
 }
 // Someone on foot cannot walk through their parked bike.
+/** @param {BikeState} b @param {number} x @param {number} y @returns {[number, number]} */
 function keepOut(b, x, y) {
   const [dx, dy] = ahead(b.heading), t = clamp((x - b.x) * dx + (y - b.y) * dy, -0.7, 0.75);
   const cx = b.x + dx * t, cy = b.y + dy * t, ex = x - cx, ey = y - cy, d = Math.hypot(ex, ey), min = RAD + 0.12;
@@ -92,6 +112,7 @@ function keepOut(b, x, y) {
 }
 
 // go: -1..1 (brake/back .. pedal), turn: -1..1 (right .. left)
+/** @param {PlayerState} s @param {number} go @param {number} turn @param {boolean} sprint @param {Collision} col */
 function ride(s, go, turn, sprint, col) {
   const b = s.bike, dt = TICK;
   if (go > 0) b.v = b.v < 0 ? Math.min(0, b.v + 6 * dt) : lerp(b.v, sprint ? SPRINT : CRUISE, EASE(sprint ? 0.9 : 0.75));

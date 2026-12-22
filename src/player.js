@@ -2,9 +2,9 @@
 // smoothly between steps, and moves the camera. WASD relative to the camera, Shift to run, Space to jump,
 // E for the bike, mouse orbit with pointer lock (drag-to-look fallback), scroll zoom, wall-aware camera.
 import * as THREE from 'three';
-import { clamp, lerp, angleTo } from './math.js';
+import { clamp, lerp, angleTo } from '../shared/math.js';
 import { settings } from './settings.js';
-import { TICK, KEY, step, newPlayer, copyState, nearBike } from './sim.js';
+import { TICK, KEY, step, newPlayer, copyState, nearBike } from '../shared/sim.js';
 
 const HELD = [[KEY.FWD, 'KeyW', 'ArrowUp'], [KEY.BACK, 'KeyS', 'ArrowDown'], [KEY.LEFT, 'KeyA', 'ArrowLeft'], [KEY.RIGHT, 'KeyD', 'ArrowRight'], [KEY.RUN, 'ShiftLeft', 'ShiftRight'], [KEY.JUMP, 'Space', 'Space']];
 

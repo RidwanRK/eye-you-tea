@@ -189,7 +189,7 @@ export class Batch {
       const g = mergeGeometries(list, false);
       if (!g) continue;
       g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, materials[mat]);
+      const m = new THREE.Mesh(g, materials[mat]); m.name = mat;
       m.castShadow = shadows && !FLAT.has(mat);
       m.userData.noAO = mat === 'pane' || mat === 'chain' || mat === 'stain'; // clear glass, wire
       m.receiveShadow = true;
