@@ -17,7 +17,8 @@ const read = f => JSON.parse(readFileSync(fileURLToPath(new URL(f, import.meta.u
 const col = Collision.fromJSON(read('../data/collision.json')), campus = read('../data/campus.json');
 
 const CORNER = 11, STEP = 2, GATE_EVERY = 40, GATE_HALF = 9, SLOTS = 12, ROOM = 2.2;
-const paved = (x, y) => campus.paved.some(p => pointInPoly(x, y, p.outer) && !p.holes.some(h => pointInPoly(x, y, h)));
+const paved = (x, y) => campus.paved.some(p => pointInPoly(x, y, p.outer) && !p.holes.some(h => pointInPoly(x, y, h)))
+  && !campus.terraces.some(t => pointInPoly(x, y, t.ring)); // a raised promenade is not road
 const open = (x, y, r = 0.5) => !col.blocked(x, y, r);
 const r2 = v => Math.round(v * 100) / 100;
 const at = (P, i) => P[((i % P.length) + P.length) % P.length];

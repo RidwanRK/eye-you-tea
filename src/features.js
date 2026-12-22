@@ -9,6 +9,7 @@ import { buildNorth } from './north.js';
 import { buildSports } from './sports.js';
 import { buildBeds } from './garden.js';
 import { buildDetails } from './details.js';
+import { buildTerraces } from './terraces.js';
 import { boardPicture } from './details-art.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -35,6 +36,7 @@ export function buildFeatures(data, batch, col) {
   for (const line of data.hedges) polyline(line, (m, L, a, b) => { put(batch, 'hedge', m, L, 0.75, 0.9, L / 2, 0.375, 0); col.addWall(...a, ...b, 0.4); });
   // short white posts along the footpath in front of the gym
   for (const line of data.posts) polyline(line, (m, L, a, b) => { const n = Math.round(L / 2.6); for (let i = 0; i <= n; i++) { const t = i / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; put(batch, 'cream', m, 0.14, 0.9, 0.14, t * L, 0.45, 0); col.addCircle(x, y, 0.1); } });
+  buildTerraces(data, batch, col);
   buildWalks(data, batch, col);
   buildYard(data, batch, col);
   buildNorth(data, batch, col);
@@ -202,15 +204,17 @@ function bank(m, L, a, b, ponds, batch) {
   const s = wet(1) ? 1 : wet(-1) ? -1 : 0; if (!s) return;
   batch.add('brick', box(L, 0.1, 1.5).rotateX(s * 0.42).translate(L / 2, -0.24, s * 0.86), m);
 }
-// Portal where the causeway from the south road reaches the mosque.
+// Portal where the causeway from the south road reaches the mosque: as wide as the causeway, the pond walls and the
+// screen running into its piers.
 function portal(p, batch, col) {
-  const m = toM(p.x, p.y, p.rot), W = 7.2, D = 4.6, H = 7.4, w = 2.6;
-  for (const z of [D / 2, -D / 2 + 0.6]) batch.add('brick', wallGeometry(W, H, 0.6, [{ x: (W - w) / 2, y: 0, w, h: 5.2, type: 'pointed', k: 0.95, glass: false }], { back: true }), shift(m, -W / 2, 0, z));
+  const m = toM(p.x, p.y, p.rot), W = 7.6, D = 4.6, H = 7.4, w = 4.0, A = 6.0; // A: the arch's height
+  for (const z of [D / 2, -D / 2 + 0.6]) batch.add('brick', wallGeometry(W, H, 0.6, [{ x: (W - w) / 2, y: 0, w, h: A, type: 'pointed', k: 0.95, glass: false }], { back: true }), shift(m, -W / 2, 0, z));
+  const r = (W - w) / 4 - 0.05, c = (W + w) / 4 + 0.05; // each pier, from the passage's side walls out to the end
   for (const s of [-1, 1]) {
-    put(batch, 'brick', m, 0.6, H - 0.05, D - 0.1, s * (W / 2 - 0.31), H / 2, 0); put(batch, 'brick', m, 0.3, 5.4, D - 1.1, s * (w / 2 + 0.2), 2.7, 0);
-    wallLocal(col, m, s * (w / 2 + 1.15), -D / 2 + 1.05, s * (w / 2 + 1.15), D / 2 - 1.05, 1.05);
+    put(batch, 'brick', m, 0.6, H - 0.05, D - 0.1, s * (W / 2 - 0.31), H / 2, 0); put(batch, 'brick', m, 0.3, A + 0.2, D - 1.1, s * (w / 2 + 0.2), (A + 0.2) / 2, 0);
+    wallLocal(col, m, s * c, -D / 2 + r, s * c, D / 2 - r, r);
   }
-  put(batch, 'roof', m, W - 0.2, 0.3, D - 0.2, 0, H - 0.3, 0); put(batch, 'slab', m, w + 0.4, 0.2, D - 1.1, 0, 5.4, 0);
+  put(batch, 'roof', m, W - 0.2, 0.3, D - 0.2, 0, H - 0.3, 0); put(batch, 'slab', m, w + 0.4, 0.2, D - 1.1, 0, A + 0.2, 0);
 }
 
 // White lines painted on the plaza: rows of separate squares with a gap between them. Where a wall or a pond comes in the

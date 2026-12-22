@@ -28,6 +28,7 @@ import { Perf, median } from './perf.js';
 import { asset } from './assets.js';
 import { runBench, benchRequest } from './bench.js';
 import { distToPoly, distToSeg, pointInPoly, isTouchOnly, nextFrame, clamp } from './util.js';
+import { groundAt } from './terraces.js';
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
@@ -150,7 +151,7 @@ function setupQuality() {
   if (water) { scene.remove(water); water.material.uniforms?.mirrorSampler?.value.renderTarget?.dispose(); water.geometry.dispose(); water.material.dispose(); }
   water = buildWater(data, preset, M); water.userData.noAO = true; scene.add(water);
   if (grass) { scene.remove(grass.mesh); grass.mesh.geometry.dispose(); grass.mesh.dispose(); grass.mat.dispose(); grass = null; }
-  if (presetName === 'ultra') { grass = new GrassField((x, y) => surfaceAt(x, y) === 'grass' && onCampus(x, y) && !inWaterOrBuilding(x, y)); useSun(grass.mat); scene.add(grass.mesh); }
+  if (presetName === 'ultra') { grass = new GrassField((x, y) => surfaceAt(x, y) === 'grass' && onCampus(x, y) && !inWaterOrBuilding(x, y), (x, y) => groundAt(data, x, y)); useSun(grass.mat); scene.add(grass.mesh); }
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * preset.scale);
   others.limit = preset.players;
   scene.fog.density = 0.2 / preset.far + 0.00055;
@@ -266,6 +267,7 @@ function buildSurfaceGrid() {
   for (const c of data.courts) poly(c.slab, '#f00');
   for (const a of data.aprons) poly(a, '#f00');
   g.strokeStyle = '#f00'; for (const p of data.paths) { g.lineWidth = p.w + 0.6; g.beginPath(); p.pts.forEach((q, i) => { const [a, b] = tr(q); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); }
+  for (const t of data.terraces) poly(t.ring, t.top === 'grass' ? '#000' : '#f00'); // the raised promenade and apron are paved
   for (const b of data.buildings) if (['arcade', 'cafeteria', 'mosque', 'academic', 'admin', 'auditorium', 'student', 'link', 'longshed', 'medical'].includes(b.kind)) poly(b.poly, '#f00');
   surf = g.getImageData(0, 0, 700, 560).data;
 }

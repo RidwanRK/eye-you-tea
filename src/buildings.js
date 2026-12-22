@@ -87,7 +87,12 @@ export const coping = (batch, e, top, t = T) => put(batch, 'band', e.m, e.L + 0.
 
 function walls(poly, b, ctx) {
   const top = b.height + PARAPET, S = SIDES[b.kind] || SIDES.generic;
-  for (const e of edges(poly)) { const f = S[e.side] || S.all; if (!f) continue; f(ctx, e, top, b); coping(ctx.batch, e, top); }
+  const es = edges(poly);
+  es.forEach((e, i) => {
+    const prev = es[(i + es.length - 1) % es.length], next = es[(i + 1) % es.length];
+    const core = b.kind === 'academic' && e.side === 's' && prev.ay < e.ay - 3 && next.by < e.by - 3; // the notch in the front, beside the east cylinder
+    const f = core ? stairCore : S[e.side] || S.all; if (!f) return; f(ctx, e, top, b); coping(ctx.batch, e, top);
+  });
   ctx.batch.add(PALE_ROOF[b.id] || 'roof', flatGeometry([shapeFromRing(poly)], b.height));
   if (b.kind === 'link') { ctx.batch.add('slab', flatGeometry([shapeFromRing(poly)], FH - 0.4)); ctx.batch.add('pavers', flatGeometry([shapeFromRing(poly)], 0.04)); }
 }
@@ -153,6 +158,34 @@ function slitEnd(ctx, e, top, b) {
   for (let f = 0; f < b.floors; f++) ops.push({ x: x - 0.95, y: f * FH + (f ? 0.35 : 0.1), w: 1.9, h: f ? 2.75 : 3.0, type: 'rect', dim: true });
   wall(ctx, e, top, ops, { t: 0.7, glassZ: -0.65 });
   for (let f = 1; f < b.floors; f++) put(ctx.batch, 'concrete', e.m, 1.88, 0.16, 0.5, x, f * FH + 0.44, -0.3);
+}
+
+// Academic buildings, the notch in the front beside the east cylinder: the open stair core. On every floor above the
+// ground a wide opening over a brick parapet with a white edge and rail, the landing behind it; at the foot the glass
+// entrance doors with a notice board beside them.
+function stairCore(ctx, e, top, b) {
+  const { batch } = ctx, m = e.m, x0 = 1.0, x1 = e.L - 1.0, w = x1 - x0, xc = (x0 + x1) / 2, D = 2.2, n = b.floors;
+  const door = { x: e.L * 0.62 - 0.95, y: 0.15, w: 1.9, h: 2.6, type: 'rect', dim: true }, ops = [door];
+  for (let f = 1; f < n; f++) ops.push({ x: x0, y: f * FH + 1.0, w, h: FH - 1.4, type: 'rect', glass: false });
+  wall(ctx, e, top, ops);
+  // the landings: floors, back wall with a door on each, side cheeks
+  const hi = n * FH, lo = FH;
+  put(batch, 'brick', m, w + 0.4, hi - lo, 0.2, xc, (lo + hi) / 2, -D - 0.1);
+  for (const x of [x0 - 0.1, x1 + 0.1]) put(batch, 'brick', m, 0.2, hi - lo, D - T, x, (lo + hi) / 2, -(T + D) / 2);
+  for (let f = 1; f <= n; f++) put(batch, 'soffit', m, w, 0.2, D - T, xc, f * FH - 0.12, -(T + D) / 2);
+  for (let f = 1; f < n; f++) {
+    const y = f * FH;
+    put(batch, 'dark', m, 1.1, 2.2, 0.04, xc + w * 0.22, y + 1.1, -D + 0.02);
+    put(batch, 'plainWhite', m, w + 0.1, 0.1, T + 0.12, xc, y + 1.05, -T / 2 + 0.06); // painted edge on the parapet
+    put(batch, 'plainWhite', m, w, 0.05, 0.05, xc, y + 1.9, -0.25);                   // rail
+    for (const x of spread(w, 1.3)) put(batch, 'plainWhite', m, 0.04, 0.85, 0.04, x0 + x, y + 1.5, -0.25);
+  }
+  // entrance: a white frame round the doors, a canopy over them, the notice board
+  const dc = door.x + door.w / 2;
+  for (const s of [-1, 1]) put(batch, 'plainWhite', m, 0.12, door.h + 0.12, 0.1, dc + s * (door.w / 2 + 0.06), door.y + door.h / 2, 0.03);
+  put(batch, 'plainWhite', m, door.w + 0.24, 0.12, 0.1, dc, door.y + door.h + 0.06, 0.03);
+  put(batch, 'concrete', m, door.w + 1.0, 0.15, 1.0, dc, door.y + door.h + 0.35, 0.5);
+  put(batch, 'plainWhite', m, 1.1, 0.8, 0.04, door.x - 1.0, 1.55, 0.02);
 }
 
 // Between two hall towers: a set-back wall, open at the ground, with an arched opening on top.

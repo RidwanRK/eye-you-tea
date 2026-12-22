@@ -5,8 +5,8 @@ import { textures } from './materials.js';
 
 const CELL = 1.7, R = 26; // grid of (2R+1)^2 tufts
 export class GrassField {
-  constructor(isLawn) {
-    this.isLawn = isLawn;
+  constructor(isLawn, heightAt = () => 0) {
+    this.isLawn = isLawn; this.heightAt = heightAt;
     const a = new THREE.PlaneGeometry(0.9, 0.38); a.translate(0, 0.19, 0);
     // each card twice, back to back, so both sides are lit from above (no dark backs)
     const parts = [];
@@ -30,7 +30,7 @@ export class GrassField {
       const px = (gi + f - 0.5) * CELL, py = (gj + f2 - 0.5) * CELL;
       if (!this.isLawn(px, py)) continue;
       const s = 0.7 + f * 0.7;
-      this.m.makeRotationY(f2 * 6.28).scale(new THREE.Vector3(s, s * (0.8 + f2 * 0.5), s)).setPosition(px, 0, -py);
+      this.m.makeRotationY(f2 * 6.28).scale(new THREE.Vector3(s, s * (0.8 + f2 * 0.5), s)).setPosition(px, this.heightAt(px, py), -py);
       this.mesh.setMatrixAt(k++, this.m);
     }
     this.mesh.count = k;

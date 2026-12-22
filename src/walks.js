@@ -2,6 +2,7 @@
 // round brick planters, flower beds, the red spikes and steel lattice of the pond walls, and the gate of the halls.
 import * as THREE from 'three';
 import { wallGeometry, glassGeometry, archRing, edgeMatrix, box, cylinder, metricUV } from './kit.js';
+import { groundAt } from './terraces.js';
 
 const toM = (x, y, rot = 0) => new THREE.Matrix4().makeRotationY(rot).setPosition(x, 0, -y);
 const shift = (m, x, y, z, r = 0) => m.clone().multiply(new THREE.Matrix4().makeRotationY(r).setPosition(x, y, z));
@@ -16,7 +17,7 @@ export function buildWalks(data, batch, col) {
     batch.add('pole', cylinder(0.075, 9.6, 8, true, 0.045), m); batch.add('concrete', cylinder(0.2, 0.12, 10, false), m); col.addCircle(x, y, 0.12);
   }
   for (const b of [...data.beds, ...data.gateBeds]) bed(b, batch, col);
-  for (const [x, y, r] of data.planters) planter(x, y, r, batch, col);
+  for (const [x, y, r] of data.planters) planter(x, y, r, groundAt(data, x, y), batch, col); // round the palms, and the trees in front of the halls
   for (const b of data.bumps) speedBump(b, batch);
   mapBoard(data.mapBoard, batch, col);
   hallGate(data.hallGate, batch, col);
@@ -39,8 +40,8 @@ export function bed({ pts: [a, b], w, h, mat }, batch, col) {
   }
 }
 
-function planter(x, y, r, batch, col) {
-  const m = toM(x, y), h = 0.52, t = 0.24;
+function planter(x, y, r, base, batch, col) {
+  const m = new THREE.Matrix4().makeTranslation(x, base, -y), h = 0.52, t = 0.24;
   batch.add('brick', cylinder(r, h, 24), m);
   batch.add('band', new THREE.RingGeometry(r - t, r + 0.03, 24).rotateX(-Math.PI / 2).translate(0, h, 0), m);
   batch.add('band', cylinder(r + 0.03, 0.09, 24).translate(0, h - 0.09, 0), m);
