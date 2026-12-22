@@ -74,7 +74,13 @@ export const medSign = () => canvas(1160, 280, (g, w, h) => {
   g.fillStyle = '#f6f6f3'; g.fillRect(22, 36, 200, 208); g.fillStyle = '#d3202b'; g.beginPath(); g.arc(122, 140, 82, 0, 7); g.fill(); g.fillStyle = '#f6f6f3'; g.beginPath(); g.arc(150, 140, 66, 0, 7); g.fill();
   g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `700 200px "Arial Narrow", ${SANS}`; g.fillText('IUT MEDICAL CENTRE', 238, 152, w - 262);
 });
-export const medPlate = () => canvas(520, 100, (g, w, h) => { g.fillStyle = '#17653f'; g.fillRect(0, 0, w, h); g.fillStyle = '#eef3ea'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `600 ${h * 0.58}px ${SANS}`; g.fillText('MEDICAL CENTRE', w / 2, h * 0.54, w * 0.9); });
+// the plate in the deep bay beside the entrance: white, the name in green, the university's emblem on the right
+export const medPlate = () => canvas(520, 200, (g, w, h) => {
+  g.fillStyle = '#f4f5f1'; g.fillRect(0, 0, w, h); g.strokeStyle = '#9aa39c'; g.lineWidth = 4; g.strokeRect(2, 2, w - 4, h - 4);
+  g.fillStyle = '#17653f'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `700 ${h * 0.2}px ${SANS}`; g.fillText('UNIVERSITY MEDICAL CENTER', 18, h * 0.3, w * 0.7);
+  g.font = `500 ${h * 0.1}px ${SANS}`; for (const [t, y] of [['ISLAMIC UNIVERSITY OF TECHNOLOGY (IUT)', 0.54], ['ORGANISATION OF ISLAMIC COOPERATION (OIC)', 0.68], ['BOARD BAZAR, GAZIPUR', 0.82]]) g.fillText(t, 18, h * y, w * 0.7);
+  g.strokeStyle = '#17653f'; g.lineWidth = 7; g.beginPath(); g.arc(w - 72, h / 2, 50, 0, 7); g.stroke(); g.fillStyle = '#17653f'; g.beginPath(); g.arc(w - 80, h / 2, 30, 0, 7); g.fill(); g.fillStyle = '#f4f5f1'; g.beginPath(); g.arc(w - 68, h / 2 - 4, 26, 0, 7); g.fill();
+});
 export const laundrySign = () => canvas(720, 158, board('#17653f', '#eef3ea', [['IUT LAUNDRY', 0.56, 0.55, SANS]]));
 export const foldGate = () => { const t = canvas(64, 160, (g, w, h) => {
   g.strokeStyle = '#4a372d'; g.lineWidth = 7; g.beginPath(); for (const y of [0, h / 2]) { g.moveTo(0, y); g.lineTo(w, y + h / 2); g.moveTo(w, y); g.lineTo(0, y + h / 2); } g.stroke();

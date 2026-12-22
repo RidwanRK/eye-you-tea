@@ -97,6 +97,15 @@ export function cylinder(r, h, n = 24, open = true, r2 = r, from = 0, arc = Math
   return g;
 }
 
+// Faces turned inside out, to be seen from within (the underside of the Medical Centre's canopy).
+// g: non-indexed.
+export function inward(g) {
+  const p = g.attributes.position.array, n = g.attributes.normal.array, uv = g.attributes.uv.array;
+  for (let t = 0; t < p.length; t += 9) for (let j = 0; j < 3; j++) { [p[t + 3 + j], p[t + 6 + j]] = [p[t + 6 + j], p[t + 3 + j]]; [n[t + 3 + j], n[t + 6 + j]] = [n[t + 6 + j], n[t + 3 + j]]; }
+  for (let t = 0; t < uv.length; t += 6) for (let j = 0; j < 2; j++) [uv[t + 2 + j], uv[t + 4 + j]] = [uv[t + 4 + j], uv[t + 2 + j]];
+  for (let j = 0; j < n.length; j++) n[j] = -n[j]; return g;
+}
+
 // ---------------------------------------------------------------- walls
 // A wall in local space: x along [0, len], y up [0, h], occupying z in [-t, 0] (z+ = outside).
 export function wallGeometry(len, h, t, openings = [], { back = false } = {}) {
