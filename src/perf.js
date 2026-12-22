@@ -117,7 +117,7 @@ export class Perf {
       `tris  ${(this.tris / 1e6).toFixed(2)} M / ${(b.tris / 1e6).toFixed(1)} M${over(this.tris, b.tris)}`,
       `geo ${r.info.memory.geometries}  tex ${r.info.memory.textures}  shaders ${r.info.programs?.length ?? '?'}  heap ${heap}`,
       `players ${x.shown} drawn / ${x.known} known`,
-      `net in ${(this.rate.in / 1024).toFixed(1)} KB/s  out ${(this.rate.out / 1024).toFixed(1)} KB/s`,
+      `net in ${(this.rate.in / 1024).toFixed(1)} KB/s  out ${(this.rate.out / 1024).toFixed(1)} KB/s  via ${x.via ?? '?'}`,
     ].join('\n');
   }
 }

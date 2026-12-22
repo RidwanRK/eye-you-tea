@@ -1,3 +1,5 @@
 node_modules/
 Recording*.mp4
 dist/
+.dev.vars
+.wrangler/

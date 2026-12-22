@@ -64,7 +64,7 @@ async function boot() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   $('view').appendChild(renderer.domElement);
-  perf = new Perf(renderer, () => ({ preset: presetName, shown: others?.shown.size ?? 0, known: net?.peers.size ?? 0, net: net?.stats }));
+  perf = new Perf(renderer, () => ({ preset: presetName, shown: others?.shown.size ?? 0, known: net?.peers.size ?? 0, net: net?.stats, via: net?.via }));
   perf.watch('shadow', renderer.shadowMap);
   renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); if (state === 'play') pause(); toast('Recovering graphics…', 6000); });
   renderer.domElement.addEventListener('webglcontextrestored', () => toast('Graphics recovered'));
@@ -300,6 +300,7 @@ function startNet() {
   const quietUntil = () => performance.now() < (startNet.t || Infinity) + 4000;
   net.onJoin = p => { if (onCampusNow() && !quietUntil()) toast(`${p.name} joined the campus`, 2500); };
   net.onLeave = p => { if (onCampusNow() && !quietUntil()) toast(`${p.name} left`, 2000); };
+  net.onNotice = text => toast(text, 8000);
   setInterval(showOnline, 500); showOnline();
 }
 function showOnline() {
@@ -414,6 +415,7 @@ function frame() {
     mode.update(dt, real);
     watchFps(dt);
   }
+  net.update();
   others.update(dt, net.peers, onCampusNow());
   if (grass && player) grass.update(player.x, player.y);
   fans.userData.turn(dt, camera.position.x, -camera.position.z);

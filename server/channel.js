@@ -1,0 +1,62 @@
+// A Cloudflare Durable Object: one copy of the campus, holding the WebSockets of the players in it. The rules are in
+// server/room.js; this connects them to the sockets and runs the tick, 15 times a second while anyone is here.
+// Sockets are accepted with the WebSocket Hibernation API, and each carries its player's id and name, so that if the
+// object is restarted, it knows its players again.
+import { DurableObject } from 'cloudflare:workers';
+import { Room, TICK_HZ } from './room.js';
+import { Collision } from '../shared/collision.js';
+import collisionData from '../data/collision.json';
+import campus from '../data/campus.json';
+
+const col = Collision.fromJSON(collisionData); // what stops people, the same for every copy of the campus
+
+export class Channel extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.room = new Room({ col, spawn: campus.spawn });
+    this.timer = null;
+    for (const ws of ctx.getWebSockets()) { // back after a restart: the players are still connected
+      const was = ws.deserializeAttachment();
+      if (was?.id) this.room.adopt(this.conn(ws), was);
+    }
+    if (this.room.size) this.start();
+  }
+
+  async fetch(request) {
+    if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected a WebSocket', { status: 426 });
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server);
+    const id = this.room.join(this.conn(server));
+    if (id !== null) { server.serializeAttachment({ id }); this.start(); }
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  conn(ws) {
+    return {
+      send: data => { try { ws.send(data); } catch (e) { /* closing already */ } },
+      close: (code, reason) => { try { ws.close(code, reason); } catch (e) { /* closed already */ } },
+    };
+  }
+
+  webSocketMessage(ws, message) {
+    const a = ws.deserializeAttachment(); if (!a?.id) return;
+    this.room.message(a.id, message);
+    const p = this.room.players.get(a.id);
+    if (p && (p.name !== a.name || p.shirt !== a.shirt)) ws.serializeAttachment({ ...a, name: p.name, shirt: p.shirt }); // remembered for a restart
+  }
+  webSocketClose(ws, code) { this.gone(ws); try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch (e) { /* closed already */ } }
+  webSocketError(ws) { this.gone(ws); }
+  gone(ws) {
+    const a = ws.deserializeAttachment();
+    if (a?.id) this.room.leave(a.id);
+    if (!this.room.size) this.stop();
+  }
+
+  start() { this.timer ??= setInterval(() => this.room.tick(), 1000 / TICK_HZ); }
+  stop() { clearInterval(this.timer); this.timer = null; }
+
+  // for moderators (server/worker.js)
+  size() { return this.room.size; }
+  list() { return this.room.list(); }
+  kick(id) { this.room.kick(Number(id), 'removed by a moderator'); }
+}

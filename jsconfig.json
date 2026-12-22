@@ -1,5 +1,5 @@
 {
-  "//": "Type checks for the code the game and the server share (npm run check). Plain JavaScript with JSDoc types: no build step for it.",
+  "//": "Type checks for the code the game and the server share, and the server's game logic (npm run check). Plain JavaScript with JSDoc types: no build step for it.",
   "compilerOptions": {
     "allowJs": true,
     "checkJs": true,
@@ -11,5 +11,5 @@
     "strict": true,
     "skipLibCheck": true
   },
-  "include": ["shared/**/*.js"]
+  "include": ["shared/**/*.js", "server/room.js"]
 }

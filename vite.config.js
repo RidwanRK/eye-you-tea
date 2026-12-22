@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import { serviceWorker } from './build/service-worker.js';
 
 export default defineConfig({
-  // relative links, so the built site works from any folder (Cloudflare Pages, GitHub Pages, a USB stick behind a server)
+  // relative links, so the built site works from any folder (the Cloudflare Worker, a local server, a USB stick)
   base: './',
   build: {
     assetsInlineLimit: 0, // every file stays a file: the service worker and the browser cache deal in files

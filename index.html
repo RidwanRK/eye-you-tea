@@ -167,7 +167,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
     <p>Campus layout © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, available under the Open Database Licence (ODbL).</p>
     <p>Building names, storey counts and campus outline from IUT's Students' Guides. Positions checked against satellite imagery (Esri World Imagery), and facades modelled by eye from photographs on Wikimedia Commons, in IUT publications and The Daily Star, and from recent drone videos.</p>
     <p>Student character: <a href="https://github.com/microsoft/Microsoft-Rocketbox">Microsoft Rocketbox Avatar Library</a>, MIT licence.</p>
-    <p>Multiplayer messages (your chosen name and position while you play) pass through the public MQTT relays of EMQX and HiveMQ.</p>
+    <p>Multiplayer messages (your chosen name and position while you play) go through the game's own server on Cloudflare. If the server cannot be reached, messages pass through the public MQTT relays of EMQX and HiveMQ instead.</p>
     <p>3D engine: <a href="https://threejs.org">three.js</a>, MIT licence.</p>
     <p>Textures, animation and sounds are generated in code for this game.</p>
     <div class="actions"><button class="primary" data-close>Done</button></div>

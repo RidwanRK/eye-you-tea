@@ -127,6 +127,26 @@ the world.
 **Known and left:** in the first minute after choosing a preset, 4–6 pauses of 0.1–0.24 s while the last shaders are
 made (see the roadmap). Changing preset holds the picture still for 0.3–1 s.
 
+### A second laptop: Intel integrated graphics
+
+The live site, 22 December 2026: Intel Graphics (0x7DD1), Chrome 159 with its normal frame limit (60 Hz), a window of
+1280×665 on a screen with a pixel ratio of 1.5, so the 3D view is drawn at about 1920×1000.
+
+| Preset | fps | 1% low | CPU ms | GPU ms | Draw calls (avg) |
+|---|---|---|---|---|---|
+| Low | **60** (the screen's limit) | 53 | 5.1 | 8.8 | 478 |
+| Medium | 47 | 23 | 9.5 | 20.0 | 860 |
+| High | 33 | 16 | 10.4 | 30.3 | 1,009 |
+| Ultra | 25 | 12 | 11.8 | 38.6 | 1,205 |
+
+- **Low meets its target with room to spare** (30 fps or more on integrated graphics: 60, slowest 1 % at 53).
+- The graphics chip is the limit here (GPU time about twice the CPU time), and the high-resolution screen is a large part
+  of it: 1.5 × 1.5 = 2.25 times the pixels of an ordinary one.
+- Auto judges by the view of the whole campus on Medium: 22.1 ms here, just over the 22 ms line, so it picks **Low**,
+  which runs smoothly. It is close: a laptop a little faster gets Medium at about 47 fps. If that proves too slow in
+  practice, drawing Medium and below at no more than 1.25 times the screen's resolution on such screens would bring
+  Medium to about 60 fps here (about 30 % fewer pixels).
+
 ## After the player fixes
 
 Same computer and settings, 22 December 2026. Other players now cost less (`others.js`, `character.js`):

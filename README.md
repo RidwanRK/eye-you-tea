@@ -10,22 +10,29 @@ You need [Node.js](https://nodejs.org) 20 or newer. Once, in this folder: `npm i
 | Command | What it does |
 |---|---|
 | `npm run dev` | Runs the game at http://localhost:5173, reloading as you change files |
-| `npm run build` | Makes the site in `dist/`: everything a web host needs, and nothing else |
+| `npm run build` | Writes `data/collision.json`, then makes the site in `dist/`: everything a web host needs, and nothing else |
 | `npm run preview` | Serves `dist/` at http://localhost:4173, to try the built site |
 | `npm test` | Checks the movement rules, the collision world, the multiplayer encoding and player names |
 | `npm run check` | Checks the types of the code shared with the game server (`shared/`) |
-| `npm run export:collision` | Writes `data/collision.json` for the game server. **Run it after changing the world**: `npm test` fails until you do |
+| `npm run export:collision` | Writes `data/collision.json` for the game server, as `npm run build` does. Run it after changing the world for `npm test` to pass, and commit the file |
+| `npm run serve` | Builds the site and runs it with the game server, as on Cloudflare, at http://localhost:8787 |
+| `npm run bots -- --n 20` | Stand-in players for the game server (`docs/SERVER.md`) |
 
 The built site keeps itself on each player's computer (a service worker): a second visit starts without downloading
 anything, and with no connection at all the campus still opens, without other players. three.js is part of the build,
-so nothing loads from elsewhere apart from the multiplayer relays.
+so nothing loads from elsewhere.
 
 ### Putting it online
 
-- **Cloudflare Pages** (recommended): connect the repository, with build command `npm run build` and output folder
-  `dist`. `public/_headers` tells browsers how long to keep each file.
-- **Any other static host** (GitHub Pages, Netlify…): run `npm run build` and upload the contents of `dist/`. All links
-  are relative, so it works from any folder.
+The game is served by a Cloudflare Worker named `eye-you-tea` (`wrangler.jsonc`), which serves the files in `dist/` and
+runs the game server (`server/worker.js`, `docs/SERVER.md`).
+`public/_headers` tells browsers how long to keep each file.
+
+- **Automatic**: connect the repository in the Worker's Settings → Builds, with build command `npm run build` and
+  deploy command `npx wrangler deploy`. Every push to `main` then goes live.
+- **By hand**: `npm run build`, then `npx wrangler deploy`.
+
+The site is not served through GitHub Pages: GitHub Pages would serve the unbuilt source, which browsers cannot run.
 
 ## Controls
 
@@ -39,9 +46,15 @@ On the bike: W pedal · S brake · A/D steer · Shift faster. It waits by the ma
 Everyone who has the page open is online together: enter a name and you see other players walking and cycling, with name tags
 and dots on the minimap. Add `?room=anything` to the address for a separate room with friends.
 
-There is no server of our own. Names and positions are passed on by two free public MQTT relays (broker.emqx.io and
-broker.hivemq.com). They are open to anyone, come with no guarantee, and room names are not secret. If both are down the
-game still works alone. The relay list is at the top of `src/net.js`.
+Names and positions go through the game's own server (`server/`), which runs in the same Cloudflare Worker as the site.
+Each public copy of the campus holds 100 players; when it is full, the next one opens. Each player is sent the 30
+players nearest them, 15 times a second, and everyone else as dots on the map. The server checks every move against the
+campus's walls and a bike's top speed, and moderators can send players away. How it works, what it costs and how to
+moderate: `docs/SERVER.md`.
+
+Where the server cannot be reached (in `npm run dev`, or on a host without it), the game falls back to two free public
+MQTT relays (broker.emqx.io and broker.hivemq.com, listed at the top of `src/net-relays.js`), and if those are down too it
+still works alone.
 
 ## Performance
 
@@ -59,7 +72,8 @@ A laptop or desktop with a browser that supports WebGL2 (Chrome, Edge, Firefox, 
 - `src/` — game code (plain ES modules); `src/modes/` — what happens while you play (free roam; a race later)
 - `shared/` — code the game shares with the game server to come: movement rules, collision, the multiplayer encoding, names
 - `tests/` — the tests (`npm test`)
-- `scripts/` — `export-collision.js` (see above)
+- `server/` — the game server, on Cloudflare (`docs/SERVER.md`)
+- `scripts/` — `export-collision.js` and `bots.js` (see above)
 - `build/` — the service worker, made at build time
 - `public/` — copied into the build as it is (`_headers`)
 - `data/` — campus layout (OpenStreetMap, corrected against satellite imagery), landmark texts, minimap, and `collision.json` (made by `npm run export:collision`)

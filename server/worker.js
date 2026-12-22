@@ -1,0 +1,51 @@
+// The Cloudflare Worker: serves the game (dist/), and its multiplayer server.
+//   /ws                 a player connecting: to the first public copy of the campus with room (?ch=1, 2, … when
+//                       full), or to a private room (?room=name)
+//   /admin/…            for moderators, with the ADMIN_TOKEN secret (docs/SERVER.md); off when the secret is not set
+//   anything else       the game's files
+export { Channel } from './channel.js';
+
+const ROOM = /^[a-z0-9-]{1,24}$/, CHANNELS = 50;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === '/ws') return connect(request, env, url);
+    if (url.pathname.startsWith('/admin/')) return admin(request, env, url);
+    return env.ASSETS.fetch(request);
+  },
+};
+
+// The copies of the campus, placed in Asia-Pacific, near Dhaka.
+const channel = (env, name) => env.CHANNELS.get(env.CHANNELS.idFromName(name), { locationHint: 'apac' });
+function channelName(url) {
+  const room = (url.searchParams.get('room') || '').toLowerCase();
+  if (room) return ROOM.test(room) ? `room:${room}` : null;
+  const ch = parseInt(url.searchParams.get('ch'), 10) || 1;
+  return ch >= 1 && ch <= CHANNELS ? `main-${ch}` : null;
+}
+
+async function connect(request, env, url) {
+  if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected a WebSocket', { status: 426 });
+  const name = channelName(url); if (!name) return new Response('no such room', { status: 404 });
+  return channel(env, name).fetch(request);
+}
+
+// ---------------------------------------------------------------- moderators
+async function admin(request, env, url) {
+  if (!env.ADMIN_TOKEN || !(await same(request.headers.get('Authorization') || '', `Bearer ${env.ADMIN_TOKEN}`))) return new Response('not found', { status: 404 });
+  const json = v => Response.json(v), q = k => url.searchParams.get(k), post = request.method === 'POST';
+  const ch = () => { const n = q('channel') || ''; return /^(main-\d{1,2}|room:[a-z0-9-]{1,24})$/.test(n) ? channel(env, n) : null; };
+  switch (url.pathname) {
+    case '/admin/channels': { // how many are in each public copy of the campus
+      const out = {}; for (let i = 1; i <= 5; i++) out[`main-${i}`] = await channel(env, `main-${i}`).size(); return json(out);
+    }
+    case '/admin/players': { const c = ch(); return c ? json(await c.list()) : new Response('which channel?', { status: 400 }); }
+    case '/admin/kick': { const c = ch(); if (!post || !c) break; await c.kick(q('id')); return json({ ok: true }); }
+  }
+  return new Response('not understood', { status: 400 });
+}
+async function same(a, b) { // compared in constant time, so the token cannot be guessed a letter at a time
+  const [x, y] = await Promise.all([a, b].map(s => crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))));
+  return crypto.subtle.timingSafeEqual(x, y);
+}

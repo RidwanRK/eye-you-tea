@@ -5,11 +5,13 @@
   "description": "A free-roam 3D tour of the IUT campus that runs in the browser.",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "node scripts/export-collision.js && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "check": "tsc -p jsconfig.json",
-    "export:collision": "node scripts/export-collision.js"
+    "export:collision": "node scripts/export-collision.js",
+    "serve": "npm run build && wrangler dev",
+    "bots": "node scripts/bots.js"
   },
   "dependencies": {
     "three": "0.187.0"
@@ -17,6 +19,7 @@
   "devDependencies": {
     "typescript": "5.9.3",
     "vite": "8.4.5",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "wrangler": "4.176.2"
   }
 }

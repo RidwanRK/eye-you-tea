@@ -64,11 +64,11 @@ export class Others {
     const { p } = o, s = p.s, age = Math.min(0.35, (performance.now() - p.at) / 1000), ease = k => 1 - Math.exp(-dt * k);
     // aim a little ahead along their heading, to hide the time messages take
     const tx = s.x + Math.sin(s.a) * s.v * age, ty = s.y - Math.cos(s.a) * s.v * age, gap = Math.hypot(tx - o.x, ty - o.y);
-    const k = gap > 12 ? 1 : ease(9);
+    const k = p.smooth || gap > 12 ? 1 : ease(9); // from the server (net-server.js) they are smooth already
     o.x += (tx - o.x) * k; o.y += (ty - o.y) * k;
     // height above the ground is what gets smoothed, so nobody floats on their way down steps
     const up = s.h - this.col.floor(s.x, s.y, s.h); o.up += ((up < 0.06 ? 0 : up) - o.up) * ease(14); o.h = this.col.floor(o.x, o.y, s.h) + o.up;
-    o.a += Math.atan2(Math.sin(s.a - o.a), Math.cos(s.a - o.a)) * ease(10); o.v += (s.v - o.v) * ease(8);
+    o.a += Math.atan2(Math.sin(s.a - o.a), Math.cos(s.a - o.a)) * (p.smooth ? 1 : ease(10)); o.v += (s.v - o.v) * ease(8);
 
     const cam = this.camera.position, d = Math.hypot(o.x - cam.x, o.y + cam.z), root = o.c.root;
     const drawn = d < FAR;

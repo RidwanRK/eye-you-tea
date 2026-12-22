@@ -69,3 +69,58 @@ export function readState(view, at) {
 export function encodeState(s) { const b = new Uint8Array(STATE_BYTES); writeState(new DataView(b.buffer), 0, s); return b; }
 /** @param {Uint8Array} b @returns {WireState | null} null when it is not exactly one state */
 export function decodeState(b) { return b instanceof Uint8Array && b.length === STATE_BYTES ? readState(new DataView(b.buffer, b.byteOffset, b.length), 0) : null; }
+
+// ---------------------------------------------------------------- messages between the game and the game server
+// Binary messages start with a type byte. Rare messages (hello, who joined, who left) are JSON text instead.
+//   to the server    STATE     [1] [state: 15 bytes]                                       = 16 bytes
+//   to a player      SNAPSHOT  [1] [server time: f64] [n: u16] n x ([id: u16] [state: 15]) the players near you
+//                    MINIMAP   [2] [n: u16] n x ([id: u16] [x: i16] [y: i16], whole metres) everyone, for the map
+export const MSG = { STATE: 1, SNAPSHOT: 1, MINIMAP: 2 };
+
+/** @param {Partial<WireState>} s @returns {Uint8Array} */
+export function encodeStateMessage(s) {
+  const b = new Uint8Array(1 + STATE_BYTES); b[0] = MSG.STATE; writeState(new DataView(b.buffer), 1, s); return b;
+}
+/** @param {ArrayBuffer | Uint8Array} data @returns {WireState | null} */
+export function decodeStateMessage(data) {
+  const b = bytes(data);
+  return b && b.length === 1 + STATE_BYTES && b[0] === MSG.STATE ? readState(new DataView(b.buffer, b.byteOffset, b.length), 1) : null;
+}
+
+/** @typedef {{ id: number, s: Partial<WireState> }} SnapshotEntry */
+/** @param {number} time server time in ms @param {SnapshotEntry[]} entries @returns {Uint8Array} */
+export function encodeSnapshot(time, entries) {
+  const b = new Uint8Array(11 + entries.length * (2 + STATE_BYTES)), v = new DataView(b.buffer);
+  b[0] = MSG.SNAPSHOT; v.setFloat64(1, time); v.setUint16(9, entries.length);
+  entries.forEach((e, i) => { const at = 11 + i * (2 + STATE_BYTES); v.setUint16(at, e.id); writeState(v, at + 2, e.s); });
+  return b;
+}
+/** @param {ArrayBuffer | Uint8Array} data @returns {{ time: number, entries: { id: number, s: WireState }[] } | null} */
+export function decodeSnapshot(data) {
+  const b = bytes(data); if (!b || b.length < 11 || b[0] !== MSG.SNAPSHOT) return null;
+  const v = new DataView(b.buffer, b.byteOffset, b.length), n = v.getUint16(9);
+  if (b.length !== 11 + n * (2 + STATE_BYTES)) return null;
+  const entries = [];
+  for (let i = 0; i < n; i++) { const at = 11 + i * (2 + STATE_BYTES); entries.push({ id: v.getUint16(at), s: readState(v, at + 2) }); }
+  return { time: v.getFloat64(1), entries };
+}
+
+/** @param {{ id: number, x: number, y: number }[]} entries @returns {Uint8Array} */
+export function encodeMinimap(entries) {
+  const b = new Uint8Array(3 + entries.length * 6), v = new DataView(b.buffer);
+  b[0] = MSG.MINIMAP; v.setUint16(1, entries.length);
+  entries.forEach((e, i) => { const at = 3 + i * 6; v.setUint16(at, e.id); v.setInt16(at + 2, clamp(Math.round(finite(e.x)), -32768, 32767)); v.setInt16(at + 4, clamp(Math.round(finite(e.y)), -32768, 32767)); });
+  return b;
+}
+/** @param {ArrayBuffer | Uint8Array} data @returns {{ id: number, x: number, y: number }[] | null} */
+export function decodeMinimap(data) {
+  const b = bytes(data); if (!b || b.length < 3 || b[0] !== MSG.MINIMAP) return null;
+  const v = new DataView(b.buffer, b.byteOffset, b.length), n = v.getUint16(1);
+  if (b.length !== 3 + n * 6) return null;
+  const out = [];
+  for (let i = 0; i < n; i++) { const at = 3 + i * 6; out.push({ id: v.getUint16(at), x: v.getInt16(at + 2), y: v.getInt16(at + 4) }); }
+  return out;
+}
+
+/** @param {unknown} d @returns {Uint8Array | null} */
+function bytes(d) { return d instanceof Uint8Array ? d : d instanceof ArrayBuffer ? new Uint8Array(d) : null; }

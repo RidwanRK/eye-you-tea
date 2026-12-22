@@ -22,7 +22,8 @@ What already holds up well, so we keep it:
 ## Phase 0 — Measure first (do this before any optimising)
 
 **Done (2026-12-22).** F3 overlay (`src/perf.js`), benchmark (`src/bench.js`, `?bench`), budgets and baseline in
-[PERFORMANCE.md](PERFORMANCE.md). Its findings are at the top of the Phase 1 table.
+[PERFORMANCE.md](PERFORMANCE.md). Its findings are at the top of the Phase 1 table. Measured on two laptops: a Radeon 780M
+(mid-range) and Intel integrated graphics on a high-resolution screen, where Low runs at 60 fps.
 
 1. **Performance overlay** (a key such as F3, dev builds only): frame time (average and 1 % low), draw calls, triangles,
    textures and geometries from `renderer.info`, JS heap, number of peers shown, network bytes per second in and out.
@@ -78,24 +79,19 @@ same draw calls).
 
 ## Phase 3 — Our own multiplayer server (free roam)
 
-**Platform:** Cloudflare Workers + Durable Objects (DO), using the WebSocket Hibernation API, so idle rooms cost nothing.
-- One **DO per channel** (a "world instance"), capped at about 100 players. A lobby Worker sends new players to the
-  emptiest channel, and `?room=name` maps to its own DO. Each DO is single-threaded, so we scale by adding channels,
-  not by making one bigger.
-- **Binary protocol** (`shared/protocol.js`). Positions are quantised to uint16 at 2 cm (the campus is about 700 × 560 m),
-  heading to int16, and the animation fields to bytes. That is about 14 bytes per player instead of about 150 bytes of
-  JSON. Names are sent only when someone joins.
-- **Server tick at 15–20 Hz.** The server sends each player a snapshot of only the **players near them** (a spatial grid,
-  for example the 30 nearest within 150 m) plus a coarse minimap list every 1–2 s. Bandwidth per player stays
-  around 5–10 KB/s however many people are online.
-- **Snapshot interpolation** on the client: draw remote players about 100 ms in the past using server timestamps and a
-  clock-sync ping. This replaces today's guess ahead along the heading in `others.js:45`.
-- **Free roam stays client-authoritative with server checks:** a speed cap, teleport detection and a collision check
-  against `collision.json`. It's cheap and feels instant.
-- **Safety:** limits on message size and rate per connection, name filtering (reuse `names.js`), and a kick/ban list in
-  DO storage.
-- **Migration:** put a `Transport` interface behind the existing `Net` API (`peers`, `onJoin`, `onLeave`, `online`,
-  `ready`). Ship the DO transport with the MQTT relays as a fallback for one release, then remove MQTT.
+**Built and tested locally (2026-12-22); goes live with the next push to `main`.** How it works, what it costs and how
+to moderate: [SERVER.md](SERVER.md). 31 tests pass (`npm test`), 11 of them for the server's rules.
+
+| Plan | Outcome |
+|---|---|
+| Cloudflare Workers + Durable Objects | **Done.** One Worker serves the site and the server (`wrangler.jsonc`), so a push publishes both. The Hibernation API is used for the sockets; each copy of the campus runs its tick while anyone is in it, and stops when it empties. SQLite-backed objects, as the free plan requires. |
+| One object per copy of the campus, ~100 players | **Done.** `main-1`; when full, the next player is told so and goes on to `main-2` (up to 50) rather than to the emptiest: people see each other. `?room=name` is its own copy. With 200 stand-ins, 100 went to each. |
+| Binary messages | **Done.** 16 bytes from a player (positions to 1.2 cm), 17 per player to them; names once, as JSON. |
+| 15–20 updates a second, only the players near you | **Done.** 15 a second, the 30 nearest within 150 m, and everyone on the map every 2 s. Measured: 4.3 / 6.6 / 5.8 KB/s per player with 20 / 100 / 200 players crowded together, flat as planned. One tick for 100 players: 1.64 ms. Locally 11–13 updates a second arrived instead of 15 (the server shared the computer with 200 simulated players): to check on Cloudflare. |
+| Drawing others in the past, on the server's clock | **Done.** 120 ms behind, between two updates, the clock set by pings. The largest step a drawn player made between frames: 9 cm. |
+| The server checks moves | **Done.** Speed (14 m/s, with leeway), walls and posts (`data/collision.json`), height, message rate; refused moves are ignored, persistent ones send the player away. Moves made by the real movement rules are never refused (200 stand-ins, none sent away). |
+| Safety, kick and ban | **Done, without bans.** Size and rate limits, names cleaned, moderators can see who is in a copy of the campus and send someone away (behind a secret token). A player sent away is told why and does not fall back to the relays. **Bans: later** (built, then left out for now). Without accounts a ban can only be against an internet address, and on campus Wi-Fi one address is many students; sign-in (Phase 4) would let a ban touch one person. |
+| Relays as a fallback for one release, then removed | **Fallback done** (`src/net.js` tries the server, `src/net-relays.js` is the old code). **Removing it** waits, as planned, for a release of the server without trouble. |
 
 ## Phase 4 — Racing and other games
 

@@ -1,10 +1,22 @@
-// Cloudflare Workers: serves the built game (dist/) as static files. `npm run build` makes dist/, then
-// `npx wrangler deploy` uploads it. dist/_headers (from public/_headers) sets how long browsers keep each file.
-// "name" must be the same as the Worker's name in the Cloudflare dashboard.
+// Cloudflare Workers: the game (dist/, served as files) and its multiplayer server (server/worker.js), as one Worker.
+// `npm run build` makes dist/, then `npx wrangler deploy` uploads both. dist/_headers (from public/_headers) sets how
+// long browsers keep each file. "name" must be the same as the Worker's name in the Cloudflare dashboard.
+// Locally: `npm run serve` (the build, the server and the Durable Objects, on http://localhost:8787).
 {
   "name": "eye-you-tea",
+  "main": "server/worker.js",
   "compatibility_date": "2026-12-01",
   "assets": {
-    "directory": "./dist"
-  }
+    "directory": "./dist",
+    "binding": "ASSETS"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "CHANNELS", "class_name": "Channel" }
+    ]
+  },
+  // the free plan allows only Durable Objects that keep their data in SQLite
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Channel"] }
+  ]
 }
