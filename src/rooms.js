@@ -117,15 +117,18 @@ export const CAT_SCRAPS = [9.05, 11.9]; // where the leftovers lie on the dining
 // ---------------------------------------------------------------- auditorium
 // In from the plaza: up the steps between the arches, through the gate in the north end of the porch, and left out of a small
 // lobby. The stage is at the north end: wooden front, red carpet, black curtains, a white
-// screen on either side. Blue armchairs with white covers in front, then rows of chairs, then long desks.
+// screen on either side. Blue armchairs with white covers in front, then rows of chairs, then wooden chairs in close rows
+// back to the south wall. That wall, after a photograph taken from the stage: dark wooden slats, white columns, and in the
+// middle the projection room looking over the hall through a band of windows; a tall dark door at each end. A white
+// ceiling with long lines of light across it, air conditioners on the side walls.
 export function auditoriumHall(poly, col, M) {
   const W = 40, D = 38.8, k = room(poly, W, D, col), { bx, pb, slab, skin, level, stop, batch, at } = k, FL = 0.75, F = FL + 0.012, C = 10.2, U0 = 4.95, U1 = 35.35, V0 = 4.95, V1 = 37.9, P0 = 12, P1 = 28, VF = 29.4, VW = 31, TOP = FL + 1.0, q = SHELL.aud_e;
   const WALL = 0xe3d7a6, WOOD = 0x3b2a20, INK = 0x15171b, NIGHT = 0x27313b;
   const plate = (hex, u0, u1, v0, v1, y0, y1) => pb(hex, (u0 + u1) / 2, (v0 + v1) / 2, y0, u1 - u0, y1 - y0, v1 - v0);
-  plate(0xa99c84, U0 - 0.2, 35.5, V0 - 0.2, V1 + 0.1, FL - 0.1, F); level(FL, U0 - 0.2, 36.25, V0 - 0.2, V1 + 0.2); plate(0x2a2320, U0 - 0.2, 36, V0 - 0.2, V1 + 0.2, C, C + 0.1);
+  plate(0xa99c84, U0 - 0.2, 35.5, V0 - 0.2, V1 + 0.1, FL - 0.1, F); level(FL, U0 - 0.2, 36.25, V0 - 0.2, V1 + 0.2); plate(0xeeeeea, U0 - 0.2, 36, V0 - 0.2, V1 + 0.2, C, C + 0.1);
   // side walls: dark boards between pairs of cream pilasters, a band of dark cloth high up; cream below
   const door = { x: q.door - AUD_DOOR.w / 2, y: FL, w: AUD_DOOR.w, h: AUD_DOOR.h }; lining(k, q, FL, C, [door], 'plank', undefined, -0.3, 0.1);
-  skin(U0, V0, U0, V1, FL, C, [], 'plank'); skin(U0 - 0.1, V0, 36, V0, FL, C, [], 'plank'); skin(U0, V1, 36, V1, FL, C, [], 'plank');
+  skin(U0, V0, U0, V1, FL, C, [], 'plank'); skin(U0 - 0.1, V0, 36, V0, FL, C, [], 'dark'); skin(U0, V1, 36, V1, FL, C, [], 'plank');
   for (const [u, s] of [[U0 + 0.12, 1], [U1 - 0.02, -1]]) for (let v = 7.4; v < 30; v += 4.6) {
     for (const d of [-0.5, 0.5]) pb(WALL, u, v + d, FL, 0.22, C - FL, 0.42); pb(NIGHT, u - s * 0.04, v + 2.3, FL + 3.6, 0.06, 3.6, 2.9); if (s > 0) pb(WALL, u - s * 0.02, v + 2.3, FL, 0.1, 1.1, 3.4);
   }
@@ -161,20 +164,46 @@ export function auditoriumHall(poly, col, M) {
   for (const [a, b] of [[8.4, 18.4], [21.6, 31.6]]) {
     const m = (a + b) / 2, w = b - a; for (const [r, v] of [27.1, 25.9].entries()) { const n = 11; for (let i = 0; i < n; i++) armchair(k, a + (i + 0.5) * w / n, v, F, 0, r); stop(a + 0.2, v, b - 0.2, v, 0.45); }
     for (const v of [24.5, 23.3, 22.1]) { const n = 15; for (let i = 0; i < n; i++) stackChair(k, a + (i + 0.5) * w / n, v, F, true); stop(a + 0.1, v, b - 0.1, v, 0.36); }
-    for (const v of [19.7, 17.4, 15.1, 12.8]) { for (let i = 0; i < 4; i++) { const u = a + (i + 0.5) * w / 4; set(k, u, v, F, 0, [[2.3, 0.04, 0.5, 0, 0.75, 0, 0xc79a3a], [2.1, 0.32, 0.02, 0, 0.55, -0.2, 0x7a4b22], ...[-0.95, 0.95].flatMap(x => [[0.05, 0.72, 0.05, x, 0.37, 0, 0x1d1f22], [0.05, 0.04, 0.55, x, 0.02, 0, 0x1d1f22]])]); for (const d of [-0.8, -0.27, 0.27, 0.8]) stackChair(k, u + d, v - 0.62, F, false); } stop(a + 0.1, v, b - 0.1, v, 0.3); stop(a + 0.2, v - 0.65, b - 0.2, v - 0.65, 0.3); }
+    for (let v = 20.8; v > 6.6; v -= 0.9) { const n = 18; for (let i = 0; i < n; i++) woodChair(k, a + (i + 0.5) * w / n, v, F); stop(a + 0.1, v, b - 0.1, v, 0.3); }
     void m;
   }
+  for (const v of [20.8, 19.9]) { for (const u of [7.35, 7.9]) stackChair(k, u, v, F, false); stop(7.15, v, 8.4, v, 0.3); } // a few black chairs brought in beside the west block
   // red runner down the middle, from the back of the hall to the stage
   plate(0xa81f34, 19.2, 20.8, 6, VF - 0.6, F, F + 0.008); for (const u of [19.28, 20.72]) plate(0xc9a45a, u - 0.06, u + 0.06, 6, VF - 0.6, F + 0.004, F + 0.012);
 
-  // ---- balcony over the back of the hall, ceiling with sloping wooden boards, strips of light
-  const B = 4.6, BV = 9.6; plate(0x6b5a40, U0, 35.45, V0, BV, B, B + 0.25); slab('woodIn', B + 0.25, B + 1.25, U0, 35.45, BV - 0.12, BV); plate(0x4a2f1a, U0, 35.45, BV - 0.18, BV + 0.05, B + 1.25, B + 1.32); for (const u of [13, 27]) { pb(WALL, u, BV - 0.5, FL, 0.6, B - FL, 0.6); stop(u, BV - 0.5, u + 0.01, BV - 0.5, 0.4); } for (const u of [9, 16.5, 23.5, 31]) bx('tube', u, 7.3, B - 0.06, 1.3, 0.05, 0.14);
-  for (let v = 11.2; v < 30.5; v += 2.4) { batch.add('plank', box(30.6, 0.06, 2.3).rotateX(0.3).translate(0, 0, 0), k.M(20.2, v, C - 0.55)); for (const u of [10, 16.7, 23.4, 30.1]) bx('tube', u, v + 1.12, C - 0.86, 2.2, 0.05, 0.1); }
-  for (const [u, v] of [[12, 14], [28, 14], [12, 21], [28, 21]]) { k.fans.push(k.M(u, v, 6.6)); rod(k, 0xd9d6c8, 0.014, C - 7.5, u, v, 6.8, 0.014, 5); }
+  // ---- the back (south) wall: dark slats, white columns, the projection room's windows, a door at each end
+  {
+    const BW = V0 + 0.06, SLAT = 0x5a3220, LIGHT = 0x9a6439, GLASS = 0x7d8584, COL = 0xebe7dc, Y0 = FL + 2.2, Y1 = FL + 3.7;
+    const cols = [12.3, 15.25, 16.4, 23.9, 25.05, 28.0], doors = [[6.4, 7.95], [31.2, 32.45]], DH = FL + 5.3; // DH: top of the dark glass over the doors
+    for (const u of cols) { pb(COL, u, BW + 0.15, FL, 0.5, C - FL, 0.3); stop(u - 0.2, BW + 0.2, u + 0.2, BW + 0.2, 0.12); }
+    // the projection room: wooden front, windows between the columns with light wooden frames, a beam over them
+    plate(LIGHT, 12.55, 27.75, BW, BW + 0.04, FL, Y0);
+    for (const [a, b] of [[12.55, 15.0], [15.5, 16.15], [16.65, 23.65], [24.15, 24.8], [25.3, 27.75]]) {
+      plate(GLASS, a, b, BW, BW + 0.02, Y0, Y1); bx('pane', (a + b) / 2, BW + 0.08, Y0, b - a, Y1 - Y0, 0.015);
+      const n = Math.max(1, Math.round((b - a) / 1.75)); for (let i = 0; i <= n; i++) pb(LIGHT, a + (b - a) * i / n, BW + 0.06, Y0, 0.07, Y1 - Y0, 0.06);
+      pb(LIGHT, (a + b) / 2, BW + 0.06, Y0 - 0.06, b - a, 0.08, 0.1);
+    }
+    pb(LIGHT, 20.15, BW + 0.08, Y1, 15.2, 0.22, 0.16);
+    // the doors: two dark leaves in a white frame, a white transom, dark glass above it
+    for (const [a, b] of doors) {
+      const m = (a + b) / 2, w = b - a; pb(0x1d1916, m, BW + 0.02, FL, w, 2.5, 0.04); pb(0x0f0d0c, m, BW + 0.045, FL + 0.05, 0.02, 2.4, 0.01); pb(0x161b1f, m, BW + 0.02, FL + 2.62, w, DH - FL - 2.62, 0.04);
+      for (const u of [a - 0.05, b + 0.05]) pb(COL, u, BW + 0.05, FL, 0.1, DH - FL + 0.1, 0.1); pb(COL, m, BW + 0.05, FL + 2.5, w + 0.2, 0.12, 0.1); pb(COL, m, BW + 0.05, DH, w + 0.2, 0.1, 0.1);
+    }
+    // slats over the rest of the wall: up from the floor, or from the beam over the windows, or from over a door
+    for (let u = U0 + 0.15; u < U1 - 0.05; u += 0.3) {
+      if (cols.some(c => Math.abs(u - c) < 0.3)) continue;
+      const y = doors.some(([a, b]) => u > a - 0.15 && u < b + 0.15) ? DH + 0.1 : u > 12.5 && u < 27.8 ? Y1 + 0.22 : FL;
+      pb(SLAT, u, BW + 0.02, y, 0.22, C - y, 0.04);
+    }
+  }
+  // air conditioners on the side walls, under the band of cloth
+  for (const v of [9.7, 18.9]) { pb(0xf2f2ef, U0 + 0.27, v, FL + 3.0, 0.24, 0.32, 1.0); pb(0xf2f2ef, U1 - 0.17, v, FL + 3.0, 0.24, 0.32, 1.0); }
+  // ---- ceiling: white boards sloping a little, a line of light along each step, right across the hall
+  for (let v = 6.4; v < 30.5; v += 2.4) { batch.add('ceil', box(30.6, 0.06, 2.3).rotateX(0.3), k.M(20.2, v, C - 0.55)); for (let u = 5.75; u < 35; u += 1.3) bx('tube', u, v + 1.12, C - 0.86, 1.2, 0.05, 0.1); }
 
   // what the camera cannot pass: the four walls, with the entrance left open, and the ceilings
   const along = x => { const p = new THREE.Vector3(x, 0, -0.2).applyMatrix4(q.m); return [p.x, -p.z]; };
-  col.addOccluders([[at(4.4, 4.4), at(4.4, 38.6)], [at(4.4, 4.4), at(36, 4.4)], [along(0), along(door.x)], [along(door.x + door.w), along(q.L)], [at(U0, VW), at(P0, VW)], [at(P1, VW), at(36, VW)]].map(p => ({ poly: p, h: 12 })).concat([13, 27].map(u => ({ poly: k.ring(u - 0.3, u + 0.3, BV - 0.8, BV - 0.2), h: B })), [{ poly: [at(P0, V1 - 0.4), at(P1, V1 - 0.4)], h: 12 }, { room: k.ring(U0 - 0.2, 36.1, V0 - 0.2, V1), top: C - 1 }, { room: k.ring(U0 - 0.2, 36.1, V0 - 0.2, BV), top: B - 0.1 }]));
+  col.addOccluders([[at(4.4, 4.4), at(4.4, 38.6)], [at(4.4, 4.4), at(36, 4.4)], [along(0), along(door.x)], [along(door.x + door.w), along(q.L)], [at(U0, VW), at(P0, VW)], [at(P1, VW), at(36, VW)]].map(p => ({ poly: p, h: 12 })).concat([{ poly: [at(P0, V1 - 0.4), at(P1, V1 - 0.4)], h: 12 }, { room: k.ring(U0 - 0.2, 36.1, V0 - 0.2, V1), top: C - 1 }]));
   return finish(k, M, 21, 18, 52);
 }
 // The lobby, in the space of the plaza front: x northwards, z towards the plaza.
@@ -204,4 +233,5 @@ function lobby(k, q, FL, col) {
 function armchair(k, u, v, y, ry, row = 0) { // blue, or cream wood in the second row, with a white cloth over the back; faces north
   const C = row ? 0xc8b27a : 0x223f86, B = 0x1f3a7c, W = 0xe9ebec; set(k, u, v, y, ry, [[0.52, 0.16, 0.5, 0, 0.38, 0, B], [0.52, 0.5, 0.12, 0, 0.72, 0.27, B], [0.5, 0.3, 0.15, 0, 0.84, 0.27, W], ...[-0.31, 0.31].flatMap(x => [[0.08, 0.5, 0.58, x, 0.36, 0.02, C]])]);
 }
+function woodChair(k, u, v, y) { set(k, u, v, y, 0, [[0.44, 0.04, 0.42, 0, 0.45, 0, 0x8a5631], [0.42, 0.36, 0.035, 0, 0.75, 0.2, 0x7a4728], ...[-0.2, 0.2].map(x => [0.035, 0.45, 0.4, x, 0.22, 0, 0x5a351f])]); } // faces north
 function stackChair(k, u, v, y, cover) { set(k, u, v, y, 0, [[0.42, 0.05, 0.4, 0, 0.45, 0, 0x1c1e22], [0.4, 0.36, 0.04, 0, 0.74, 0.2, 0x1c1e22], ...(cover ? [[0.42, 0.22, 0.06, 0, 0.84, 0.2, 0xe6e8e8]] : []), ...[-0.18, 0.18].map(x => [0.025, 0.45, 0.4, x, 0.22, 0, 0x3a3d41])]); }

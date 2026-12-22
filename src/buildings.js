@@ -31,6 +31,7 @@ const LOGGIA = {
   auditorium: {
     depth: 4.2, H: 12.0, w: { n: 8, w: 3.7, h: 10.0 }, s: { n: 5, w: 3.8, h: 10.0, to: 0.73, end: true },
     e: { n: 3, w: 3.9, h: 9.6, from: 0.44, to: 0.81, open: true, steps: true },
+    door: { side: 'n', to: 'w' }, // an archway through the closed north wall where the west walkway ends, by the lake
   },
   student: { depth: 3.0, H: 4.9, rings: true, skip: 'w', s: { bay: 3.5, w: 2.7, h: 3.9, open: true, odd: 1 }, e: { bay: 3.5, w: 2.7, h: 3.9, open: true } },
 };
@@ -237,7 +238,13 @@ function loggia(poly, S, ctx) {
     if (S.skip === e.side) continue; // shared with the CDS, which builds it
     const A = S[e.side];
     if (!A || e.L < 5) { // closed sides: narrow slots high up, or small windows
-      wall(ctx, e, top, e.L > 8 ? spread(e.L, 5, 2).map(x => (tall ? { x: x - 0.3, y: 5.2, w: 0.6, h: H - 7, type: 'rect' } : { x: x - 0.7, y: 1.6, w: 1.4, h: 1.2, type: 'rect' })) : [], { t: 0.6, back: true });
+      const ops = e.L > 8 ? spread(e.L, 5, 2).map(x => (tall ? { x: x - 0.3, y: 5.2, w: 0.6, h: H - 7, type: 'rect' } : { x: x - 0.7, y: 1.6, w: 1.4, h: 1.2, type: 'rect' })) : [];
+      const to = S.door?.side === e.side && all.find(o => o.side === S.door.to);
+      if (to) { // the archway into the end of that walkway: between the outer wall of its side and the building behind it
+        const w = S.depth - T2 - 0.6, atEnd = Math.hypot(to.ax - e.bx, to.ay - e.by) < 0.01;
+        ops.push({ x: atEnd ? e.L - T2 - 0.3 - w : T2 + 0.3, y: 0, w, h: 3.6, type: 'pointed', k: 0.8, glass: false });
+      }
+      wall(ctx, e, top, ops, { t: 0.6, back: true });
       coping(batch, e, top, 0.6); continue;
     }
     // the outline runs counter-clockwise, so north and east walls are drawn against the reading direction

@@ -30,6 +30,7 @@ export const ST = { v0: 22.65, v1: 25.15 }; // the steps from the road, along th
 export const cafeteriaWalls = f => ({ s: f.side(6, 5, 34, 5), e: f.side(34, 5, 34, 25.6), w: f.side(6, 23.2, 6, 5) });
 // The east wall has a wide gate as well, reached from the road by the steps beside the pond.
 export const GATE = { v0: 16.35, v1: 18.45 };
+export const SCREEN_U = 12.75; // where the arched screen between plaza and pond (data.screens) meets the south wall
 export function cafeteriaOpenings(L, wall) {
   const o = [], FL = 0.9, plaza = wall === 'w'; let i = 0;
   for (let x = 2.2; x < L - 1.6; x += 4.1, i++) { const open = plaza && (i === 1 || i === 2); o.push({ x: x - 0.8, y: open ? FL : FL + 0.05, w: 1.6, h: open ? 2.55 : 2.5, type: 'rect', dim: true, open, walk: open, glass: !open }, { x: x - 0.8, y: FL + 2.8, w: 1.6, h: 1.3, type: 'rect' }); }
@@ -60,7 +61,8 @@ function cafeteria(poly, ctx) {
   };
 
   // ---- outside
-  arches(side(0, 0, 32.5, 0), 10.6, 32.3, 4, 4.75, false, [{ x: 1.05, y: 0, w: 4.6, h: 4.6, type: 'quarter', glass: false }]); // the half arch faces the plaza
+  // the half arch faces the plaza; then plain wall as far as the arched screen from the pond, where the arches begin
+  arches(side(0, 0, 32.5, 0), SCREEN_U, 32.3, 4, 4.2, false, [{ x: 1.05, y: 0, w: 4.6, h: 4.6, type: 'quarter', glass: false }]);
   // over the terrace two big quarter arches meet at the inner corner and swing down to the outer ones
   for (const [e, x, w, flip] of [[side(32.5, 0, 32.5, 5.5), 0.5, 4.5, false], [side(32.5, 5.5, 39, 5.5), 0.5, 5.4, true]]) { wall(ctx, e, top, [{ x, y: 0, w, h: 5.3, type: 'quarter', flip, glass: false }], { t: 0.5, back: true }); coping(batch, e, top, 0.5); }
   for (const e of [side(32.5, 0, 39, 0), side(39, 0, 39, 5.5)]) { wall(ctx, e, FL + 1, [{ x: 0.7, y: FL + 0.12, w: e.L - 1.4, h: 0.55, type: 'segment', rise: 0.5, glass: false }], { t: 0.4, back: true }); coping(batch, e, FL + 1, 0.4); } // terrace parapet
@@ -92,13 +94,15 @@ function cafeteria(poly, ctx) {
     for (const [a, b] of [[v0 - 0.3, v0], [v1, v1 + 0.3]]) { slab('brick', 0, FL * 0.72, 39, u1 + 0.06, a, b); slab('band', FL * 0.72, FL * 0.72 + 0.08, 38.98, u1 + 0.1, a - 0.03, b + 0.03); stop(39.1, (a + b) / 2, u1, (a + b) / 2, 0.16); }
   }
   stop(2.4, 0.55, 5.8, 0.55); stop(2.0, 0.6, 2.0, 23.2, 0.1, 1); // the platform seen through the half arch; no bicycles on the steps
+  // the walkway along the south wall is shut at its west end, in line with the dining hall's west wall, up to the floor above
+  const shut = side(6, 0.4, 6, 5.15); wall(ctx, shut, F1 - 0.2, [], { t: 0.3, back: true });
   for (const r of [[0.7, 32.4, 0.7, 5], [33.9, 38.4, 5.6, 25.6], [0.7, 6, 5, 23.2]]) { slab('slab', F1 - 0.2, F1, ...r); flat('slab', H - 0.3, ...r); }
   const roofLine = [at(0, 0), at(32.5, 0), at(32.5, 5.5), at(39, 5.5), at(39, D), at(0, D)];
   batch.add('roof', flatGeometry([shapeFromRing(roofLine)], H)); flat('roof', 14.8, 0, 9.5, 28, D);
 
   return [
     // the dining hall's walls (its doors are left open) and what lies north of it
-    ...[[[6, 5], [34, 5]], [[34, 5], [34, GATE.v0]], [[34, GATE.v1], [34, 25.6]], [[34, 25.6], [39, 25.6]], [[39, 25.6], [39, D]], [[39, D], [0, D]], [[0, D], [0, 23.2]], [[0, 23.2], [6, 23.2]], [[6, 23.2], [6, 17.75]], [[6, 16.1], [6, 13.7]], [[6, 12.1], [6, 5]]].map(([a, b]) => ({ poly: [at(...a), at(...b)], h: top })), { poly: roofLine, h: top, from: F1 }, { poly: [at(5.7, 0), at(10.6, 0)], h: F1 }, { poly: ring(0, 9.5, 28, D), h: TOWER, from: 11 },
+    ...[[[6, 5], [34, 5]], [[34, 5], [34, GATE.v0]], [[34, GATE.v1], [34, 25.6]], [[34, 25.6], [39, 25.6]], [[39, 25.6], [39, D]], [[39, D], [0, D]], [[0, D], [0, 23.2]], [[0, 23.2], [6, 23.2]], [[6, 23.2], [6, 17.75]], [[6, 16.1], [6, 13.7]], [[6, 12.1], [6, 5]]].map(([a, b]) => ({ poly: [at(...a), at(...b)], h: top })), { poly: roofLine, h: top, from: F1 }, { poly: [at(5.7, 0), at(SCREEN_U, 0)], h: F1 }, { poly: [at(6, 0.4), at(6, 5.15)], h: F1 }, { poly: ring(0, 9.5, 28, D), h: TOWER, from: 11 },
     { room: ring(0, 32.5, 0, 5), top: F1 - 0.25 }, { room: ring(34, 39, 5.5, 25.6), top: F1 - 0.25 }, { room: ring(0, 6, 5, 23.2), top: F1 - 0.25 },
   ];
 }
