@@ -15,7 +15,7 @@ const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 export const room = (local ? 'dev-' : '') + (wanted || 'main');
 
 export class Net {
-  // getState() -> null on the landing page, or {name, x, y, h, a, v, ride, steer, lean, thr, foot, shirt}
+  // getState() -> null on the landing page, or {name, x, y, h, a, v, ride, solo, steer, lean, thr, foot, shirt}
   constructor(getState) {
     this.peers = new Map(); this.stats = { in: 0, out: 0 }; this.onJoin = this.onLeave = null;
     const hooks = { join: p => this.onJoin?.(p), leave: p => this.onLeave?.(p), notice: text => this.onNotice?.(text),

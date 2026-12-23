@@ -13,7 +13,7 @@ const FIRST_CONTACT = 5000; // no welcome by then: there is no server here, and 
 const r2 = v => Math.round(v * 100) / 100;
 
 export class ServerLink {
-  // getState() -> null on the landing page, or {name, x, y, h, a, v, ride, steer, lean, thr, foot, shirt}
+  // getState() -> null on the landing page, or {name, x, y, h, a, v, ride, solo, steer, lean, thr, foot, shirt}
   // peers, stats, hooks ({ join(p), leave(p) }): shared with net.js; room: a private room's name, or '' for the public
   // copies of the campus; onFail(): called once, if the server cannot be reached at all
   constructor(getState, peers, stats, hooks, room, onFail) {
@@ -80,7 +80,7 @@ export class ServerLink {
     if (now - (this.lastPing || 0) > (this.clock.length < 4 ? 500 : 5000)) { this.lastPing = now; this.send(JSON.stringify({ t: 'ping', c: now })); }
     this.sendProfile();
     const s = this.getState(); if (!s) return;
-    const key = [r2(s.x), r2(s.y), r2(s.h), r2(s.a), s.ride, r2(s.steer)].join();
+    const key = [r2(s.x), r2(s.y), r2(s.h), r2(s.a), s.ride, s.solo, r2(s.steer)].join();
     if (key === this.lastKey && now - this.lastSent < STILL_EVERY) return;
     this.lastKey = key; this.lastSent = now;
     this.send(encodeStateMessage(s));
@@ -155,7 +155,7 @@ export class ServerLink {
       let i = b.length - 1; while (i > 0 && b[i - 1].t > t) i--;
       const B = b[i], A = b[Math.max(0, i - 1)];
       const k = B.t > A.t ? Math.min(1, Math.max(0, (t - A.t) / (B.t - A.t))) : 1, a = A.s, c = B.s, l = (u, v) => u + (v - u) * k;
-      p.s = { x: l(a.x, c.x), y: l(a.y, c.y), h: l(a.h, c.h), a: a.a + angleTo(a.a, c.a) * k, v: l(a.v, c.v), ride: k < 0.5 ? a.ride : c.ride, steer: l(a.steer, c.steer), lean: l(a.lean, c.lean), thr: l(a.thr, c.thr), foot: l(a.foot, c.foot), shirt: c.shirt };
+      p.s = { x: l(a.x, c.x), y: l(a.y, c.y), h: l(a.h, c.h), a: a.a + angleTo(a.a, c.a) * k, v: l(a.v, c.v), ride: k < 0.5 ? a.ride : c.ride, solo: k < 0.5 ? a.solo : c.solo, steer: l(a.steer, c.steer), lean: l(a.lean, c.lean), thr: l(a.thr, c.thr), foot: l(a.foot, c.foot), shirt: c.shirt };
       p.at = now;
     }
   }

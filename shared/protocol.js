@@ -10,14 +10,14 @@
 //   4-5    h       0 .. 40 m              0.6 mm     height of the feet
 //   6-7    a       0 .. 2 pi              0.006 deg  heading (three.js yaw)
 //   8      v       0 .. 25.5 m/s          10 cm/s    speed
-//   9      flags   bit 0: on the motorbike
+//   9      flags   bit 0: on the motorbike; bit 1: in a game played alone (src/games/sports.js), where nobody else is
 //   10     steer   -0.7 .. 0.7 rad        0.3 deg
 //   11     lean    -0.8 .. 0.8 rad        0.4 deg
 //   12     thr     0 .. 1                 1/255      throttle
 //   13     foot    0 .. 1                 1/255      a foot down
 //   14     shirt   0 .. 255
 
-/** @typedef {{ x: number, y: number, h: number, a: number, v: number, ride: boolean, steer: number, lean: number, thr: number, foot: number, shirt: number }} WireState */
+/** @typedef {{ x: number, y: number, h: number, a: number, v: number, ride: boolean, solo?: boolean, steer: number, lean: number, thr: number, foot: number, shirt: number }} WireState */
 
 // Bumped whenever a message changes shape: the server sends away a game of another version (an old copy kept by the
 // browser), asking for a reload, rather than misread it. 2: the motorbike. 3: races taken out.
@@ -43,7 +43,7 @@ export function writeState(view, at, s) {
   const a = finite(s.a) % TAU;
   view.setUint16(at + 6, Math.round(((a < 0 ? a + TAU : a) / TAU) * 65536) % 65536);
   view.setUint8(at + 8, toU(s.v, 0, RANGE.v, 255));
-  view.setUint8(at + 9, s.ride ? 1 : 0);
+  view.setUint8(at + 9, (s.ride ? 1 : 0) | (s.solo ? 2 : 0));
   view.setInt8(at + 10, toI8(s.steer, RANGE.steer));
   view.setInt8(at + 11, toI8(s.lean, RANGE.lean));
   view.setUint8(at + 12, toU(s.thr, 0, 1, 255));
@@ -60,6 +60,7 @@ export function readState(view, at) {
     a: (view.getUint16(at + 6) / 65536) * TAU,
     v: fromU(view.getUint8(at + 8), 0, RANGE.v, 255),
     ride: (view.getUint8(at + 9) & 1) === 1,
+    solo: (view.getUint8(at + 9) & 2) === 2,
     steer: fromI8(view.getInt8(at + 10), RANGE.steer),
     lean: fromI8(view.getInt8(at + 11), RANGE.lean),
     thr: view.getUint8(at + 12) / 255,

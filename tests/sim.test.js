@@ -74,6 +74,74 @@ describe('the motorbike', () => {
   });
 });
 
+describe('the motorbike on raised ground', () => {
+  // A raised lawn behind a 30 cm step, its edge along y = -6, south of a bike facing south at the origin.
+  const lawn = () => { const w = open(); w.col.addFlat([[-20, -6], [20, -6], [20, -30], [-20, -30]], 0.3); return w; };
+  // Where the front of the front tyre is (sim.js: 0.72 + 0.3 ahead of the middle).
+  const nose = s => s.bike.y - Math.cos(s.bike.heading) * 1.02;
+
+  it('stops at the step up to a raised lawn, on the road below it', () => {
+    const w = lawn(), s = newPlayer(w); mount(s, 0, 0, 0, w.col);
+    for (let i = 0; i < 4 / TICK; i++) { step(s, KEY.FWD | KEY.RUN, 0, w); expect(s.h).toBe(0); expect(s.bike.h).toBe(0); }
+    expect(nose(s)).toBeGreaterThan(-6); expect(nose(s)).toBeLessThan(-5.6); // the tyre against the step
+    expect(s.speed).toBeLessThan(0.5);
+  });
+
+  it('slides along the step when it meets it at a slant, as along a wall', () => {
+    const w = lawn(), s = newPlayer(w); mount(s, 0, -4.5, Math.PI / 2 - 0.15, w.col); // east, a little south
+    for (let i = 0; i < 4 / TICK; i++) { step(s, KEY.FWD, 0, w); expect(s.h).toBe(0); expect(nose(s)).toBeGreaterThan(-6); }
+    expect(s.x).toBeGreaterThan(5);
+  });
+
+  it('keeps both tyres off a lawn it rides along, where the edge turns a corner away from it', () => {
+    // the east corner of the lawn by the cafeteria (data/campus.json terraces), moved to the origin
+    const ring = [[0.68, -11.93], [0, 0], [-0.16, 0.37], [-0.52, 0.56], [-10, 0.56], [-10, -11.93]];
+    for (const keys of [KEY.FWD, KEY.FWD | KEY.RUN]) for (const x0 of [0.6, 0.64, 0.7, 0.8]) {
+      const w = open(); w.col.addFlat(ring, 0.3);
+      const s = newPlayer(w); mount(s, x0, -8, Math.PI + 0.08, w.col); // north, drifting west into the edge
+      for (let i = 0; i < 3 / TICK; i++) { step(s, keys, 0, w); expect(s.h).toBe(0); }
+    }
+  });
+
+  it('will not climb a flight of steps, straight at it or creeping up it at a slant', () => {
+    for (const a of [0, 1.2, -1.3]) {
+      const w = open(); w.col.addFloor(0, -3, 0, -4.2, 40, 0, 0.6); w.col.addFloor(0, -4.2, 0, -12, 40, 0.6); // 1 in 2, then level
+      const s = newPlayer(w); mount(s, 0, 0, a, w.col);
+      for (let i = 0; i < 6 / TICK; i++) { step(s, KEY.FWD, 0, w); expect(s.h).toBeLessThan(1e-3); }
+      expect(nose(s)).toBeLessThan(-2.6); expect(nose(s)).toBeGreaterThan(-3.05); // it got there
+    }
+  });
+
+  it('rides up a ramp and along the floor at its top, tyres on the ground and nose up on the way', () => {
+    const w = open(); w.col.addFloor(0, -2, 0, -12, 1.5, 0, 0.5); w.col.addFloor(0, -12, 0, -40, 1.5, 0.5); // 1 in 20
+    const s = newPlayer(w); mount(s, 0, 0, 0, w.col);
+    let pitched = 0;
+    for (let i = 0; i < 4 / TICK; i++) {
+      step(s, KEY.FWD, 0, w); pitched = Math.min(pitched, s.bike.pitch);
+      if (s.y < -3 && s.y > -11) expect(s.h).toBeCloseTo(0.05 * (-2 - s.y), 6);
+    }
+    expect(s.y).toBeLessThan(-14); expect(s.h).toBeCloseTo(0.5, 6);
+    expect(pitched).toBeCloseTo(-Math.atan(0.05), 3); // nose up, as steep as the ramp
+  });
+
+  it('rolls off raised ground it is on, down to the road', () => {
+    const w = open(); w.col.addFlat([[-3, 3], [3, 3], [3, -3], [-3, -3]], 0.3);
+    const s = newPlayer(w); mount(s, 0, 0, 0, w.col);
+    expect(s.h).toBe(0.3);
+    run(s, w, KEY.FWD, 3);
+    expect(s.y).toBeLessThan(-8); expect(s.h).toBe(0); expect(s.bike.pitch).toBe(0);
+  });
+
+  it('can be got on from a raised lawn beside it, and puts the rider on the road', () => {
+    const w = lawn(), s = newPlayer(w);
+    Object.assign(s.bike, { x: 0, y: -4.8, heading: Math.PI / 2 }); // on the road along the edge, facing east
+    Object.assign(s, { x: 0, y: -6.5 }); run(s, w, 0, 0.1); // on the lawn
+    expect(s.h).toBe(0.3);
+    expect(step(s, KEY.USE, 0, w)).toBe('on');
+    expect(s.h).toBe(0);
+  });
+});
+
 describe('determinism', () => {
   it('the same keys give exactly the same result', () => {
     const play = () => {

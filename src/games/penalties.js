@@ -18,6 +18,9 @@ const ux = Math.cos(PITCH.rot), uy = Math.sin(PITCH.rot);
 const GOAL = { x: PITCH.x + ux * PITCH.w / 2, y: PITCH.y + uy * PITCH.w / 2 };
 const OUT = { x: -ux, y: -uy }, SIDE = { x: uy, y: -ux };          // into the field; along the line, to the kicker's right
 export const SPOT = { x: GOAL.x + OUT.x * 11, y: GOAL.y + OUT.y * 11 };
+// What the game takes up: the goal, the box in front of it, the run-up and the camera's place behind the kicker.
+// While you take your penalties, nobody else is drawn here (src/games/sports.js).
+export const penaltyArea = (x, y) => { const dx = x - GOAL.x, dy = y - GOAL.y, lat = dx * SIDE.x + dy * SIDE.y, dep = dx * OUT.x + dy * OUT.y; return Math.abs(lat) < 7.5 && dep > -3 && dep < 19.5; };
 const HALF = 7.32 / 2, BAR = 2.44, POST = 0.06, DEPTH = 2.1, ROOF = DEPTH * 0.45, R = 0.11;
 const DRAG = 0.0125; // air drag: 0.5 x air density x drag coefficient x area / mass of a football
 const heading = (dlat, ddep) => { const x = SIDE.x * dlat + OUT.x * ddep, y = SIDE.y * dlat + OUT.y * ddep; return Math.atan2(x, -y); };

@@ -1,10 +1,11 @@
 // The other players: a student (and a bike when they ride) per person, smoothed between messages,
 // with a name tag above the head, and what they last said in chat as a bubble over it (for BUBBLE_FOR ms, within
 // BUBBLE_RANGE metres). In a mini-game, contestants have their number by their name, greyed once out (badge: set by
-// src/games/plaza-games.js).
+// src/games/plaza-games.js). Some are left out while they play a game alone, or while you do (hide: set by src/games/sports.js).
 import * as THREE from 'three';
 import { Motorbike } from './motorbike.js';
 import { clamp } from './util.js';
+import { bikeGround } from '../shared/sim.js';
 
 const TAG_RANGE = 70, BUBBLE_RANGE = 40, BUBBLE_FOR = 6000;
 // Players further away cost less. Beyond NEAR they are left out of the shading (AO) pass and their limbs move at half
@@ -60,8 +61,8 @@ export class Others {
   }
 
   update(dt, peers, tags) {
-    const cam = this.camera.position, list = [];
-    for (const p of peers.values()) if (p.play) list.push([Math.hypot(p.s.x - cam.x, p.s.y + cam.z) - (this.shown.has(p.id) ? STICK : 0), p]);
+    const cam = this.camera.position, list = [], hide = this.hide?.(peers);
+    for (const p of peers.values()) if (p.play && !hide?.has(p.id)) list.push([Math.hypot(p.s.x - cam.x, p.s.y + cam.z) - (this.shown.has(p.id) ? STICK : 0), p]);
     list.sort((a, b) => a[0] - b[0]); list.length = Math.min(list.length, this.limit);
     const keep = new Set(list.map(([, p]) => p.id));
     for (const id of [...this.shown.keys()]) if (!keep.has(id)) this.remove(id);
@@ -91,6 +92,7 @@ export class Others {
     if (s.ride) {
       if (!o.bike) { o.bike = this.bikes.pop() || new Motorbike(this.bikeMats); o.bike.group.visible = drawn; o.bike.group.traverse(m => { if (m.isMesh) m.castShadow = o.shadow; }); this.group.add(o.bike.group); }
       const b = o.bike; b.ridden = true; b.x = o.x; b.y = o.y; b.heading = o.a; b.v = o.v;
+      const [gh, pitch] = bikeGround(this.col, o.x, o.y, o.a, s.h); b.h = o.h = gh; b.pitch = pitch; // on the ground under its tyres, as their own computer has it
       b.steer += (s.steer - b.steer) * ease(9); b.lean += (s.lean - b.lean) * ease(9); b.throttle += (s.thr - b.throttle) * ease(8); b.footDown += (s.foot - b.footDown) * ease(8);
       b.roll(dt); b.sync(); root.position.copy(b.group.position); root.rotation.copy(b.group.rotation); o.riding = true;
       if (limbs) o.c.ride(step, b);

@@ -85,8 +85,8 @@ export class Motorbike extends Bike {
 
   roll(dt) { this.spin += (this.v * dt) / RW; }
   sync() {
-    this.group.position.set(this.x, 0, -this.y);
-    this.group.rotation.set(0, this.heading, this.lean);
+    this.group.position.set(this.x, this.h, -this.y);
+    this.group.rotation.set(this.pitch, this.heading, this.lean);
     this.bars.rotation.y = this.steer;
     this.front.rotation.x = this.rear.rotation.x = this.spin;
     this.stand.rotation.set(this.ridden ? 1.45 : 0, 0, this.ridden ? -0.4 : 0); // folded up while riding

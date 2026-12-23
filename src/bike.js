@@ -51,7 +51,7 @@ export class Bike {
   constructor(mats) {
     this.mats = mats || { finish: finishMaterial() };
     this.group = new THREE.Group(); this.group.rotation.order = 'YXZ'; this.group.name = 'bike';
-    this.x = 0; this.y = 0; this.heading = 0; this.v = 0; this.steer = 0; this.lean = -PARK_LEAN;
+    this.x = 0; this.y = 0; this.h = 0; this.pitch = 0; this.heading = 0; this.v = 0; this.steer = 0; this.lean = -PARK_LEAN; // h, pitch: on the ground (sim.js bikeGround)
     this.crank = 0.9; this.spin = 0; this.pedalling = 0; this.footDown = 0; this.ridden = false;
     this.seat = V(0, 0.955, -0.25); // where the rider's hips go
     this.build();
@@ -152,8 +152,8 @@ export class Bike {
     this.crank += ((Math.max(0, this.v) * dt) / WHEEL / GEAR) * this.pedalling;
   }
   sync() {
-    this.group.position.set(this.x, 0, -this.y);
-    this.group.rotation.set(0, this.heading, this.lean);
+    this.group.position.set(this.x, this.h, -this.y);
+    this.group.rotation.set(this.pitch, this.heading, this.lean);
     this.bars.rotation.y = this.steer;
     this.front.rotation.x = this.rear.rotation.x = this.spin;
     this.cranks.rotation.x = this.crank;

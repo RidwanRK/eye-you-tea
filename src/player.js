@@ -98,12 +98,12 @@ export class Player {
   show(dt) {
     const q = this.pose(), s = this.sim, B = this.bike, root = this.char.root;
     this.x = q.x; this.y = q.y; this.h = q.h; this.heading = q.a; this.speed = q.v;
-    B.ridden = s.ride; for (const k of ['v', 'steer', 'lean', 'throttle', 'footDown']) B[k] = s.bike[k];
+    B.ridden = s.ride; for (const k of ['v', 'steer', 'lean', 'throttle', 'footDown', 'pitch']) B[k] = s.bike[k];
     if (s.ride) {
-      B.x = this.x; B.y = this.y; B.heading = this.heading; B.roll(dt); B.sync();
+      B.x = this.x; B.y = this.y; B.h = this.h; B.heading = this.heading; B.roll(dt); B.sync();
       root.position.copy(B.group.position); root.rotation.copy(B.group.rotation); this.char.ride(dt, B);
     } else {
-      B.x = s.bike.x; B.y = s.bike.y; B.heading = s.bike.heading; B.sync();
+      B.x = s.bike.x; B.y = s.bike.y; B.h = s.bike.h; B.heading = s.bike.heading; B.sync();
       if (this.riding) this.char.standUp();
       root.position.set(this.x, this.h, -this.y); root.rotation.set(0, this.heading, 0); this.char.update(dt, this.speed, this.h > this.col.floor(this.x, this.y, this.h) + 0.05);
     }

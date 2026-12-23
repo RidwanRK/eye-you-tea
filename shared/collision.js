@@ -17,6 +17,8 @@ import { clamp, pointInPoly } from './math.js';
  * @typedef {{ cell: number, walls: (number | null)[][], circles: (number | null)[][], floors: number[][], flats: { ring: Point[], h: number }[] }} CollisionData */
 
 const STEP = 0.95;
+/** @type {[number, number]} */
+const GROUND = [0, 0];
 const num = (/** @type {number | null} */ v, /** @type {number} */ inf) => (v === null ? inf : v);
 const out = (/** @type {number} */ v) => (Number.isFinite(v) ? Math.round(v * 1000) / 1000 : null);
 
@@ -68,14 +70,18 @@ export class Collision {
   // height of the ground under a point, for someone whose feet are at height `at`: floors more than a big step above
   // them are a ceiling, not ground (the library lies over the cafeteria)
   /** @param {number} x @param {number} y @param {number} [at] @returns {number} */
-  floor(x, y, at = Infinity) {
-    let h = 0; const most = at + STEP;
-    for (const f of this.flats) if (f.h > h && f.h <= most && x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1 && pointInPoly(x, y, f.ring)) h = f.h;
+  floor(x, y, at = Infinity) { return this.ground(x, y, at)[0]; }
+  // The same, and how steep that ground is: [height, rise per metre]. The slope is 0 on level floors and a strip's own
+  // on one that rises (a ramp, or a flight of steps, which are ramps here too). The array is reused by the next call.
+  /** @param {number} x @param {number} y @param {number} [at] @returns {[number, number]} */
+  ground(x, y, at = Infinity) {
+    let h = 0, s = 0; const most = at + STEP;
+    for (const f of this.flats) if (f.h > h && f.h <= most && x >= f.x0 && x <= f.x1 && y >= f.y0 && y <= f.y1 && pointInPoly(x, y, f.ring)) { h = f.h; s = 0; }
     for (const [ax, ay, bx, by, half, h0, h1] of this.floors) {
       const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = ((x - ax) * dx + (y - ay) * dy) / L;
-      if (t >= 0 && t <= 1 && Math.abs((x - ax) * dy - (y - ay) * dx) <= half * Math.sqrt(L)) { const g = h0 + (h1 - h0) * t; if (g > h && g <= most) h = g; }
+      if (t >= 0 && t <= 1 && Math.abs((x - ax) * dy - (y - ay) * dx) <= half * Math.sqrt(L)) { const g = h0 + (h1 - h0) * t; if (g > h && g <= most) { h = g; s = Math.abs(h1 - h0) / Math.sqrt(L); } }
     }
-    return h;
+    GROUND[0] = h; GROUND[1] = s; return GROUND;
   }
   /** @param {number} x @param {number} y @param {number} r */
   addCircle(x, y, r) {

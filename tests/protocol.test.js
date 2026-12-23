@@ -25,6 +25,13 @@ describe('player state', () => {
     expect(d.shirt).toBe(7);
   });
 
+  it('says who is in a game alone, apart from riding', () => {
+    for (const [ride, solo] of [[false, false], [true, false], [false, true]]) {
+      const d = decodeState(encodeState({ ...state, ride, solo }));
+      expect(d.ride).toBe(ride); expect(d.solo).toBe(solo);
+    }
+  });
+
   it('turns any heading into 0 .. 2 pi, the same way round', () => {
     for (const a of [-0.1, -7, 6.3, 100]) expect(angle(decodeState(encodeState({ a })).a, a)).toBeLessThan(1e-4);
   });

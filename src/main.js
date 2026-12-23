@@ -110,8 +110,9 @@ async function boot() {
   freeRoam = mode;
   // the mini-games: Red Light, Green Light and the glass bridge on the plaza, penalties and cricket nets (src/games/)
   games = new Games({ scene, camera, net, player, others, hud, audio, audioEnv, toast, $, col, character, setMode, freeRoam, getMode: () => mode, useSun });
-  // other explorers to bump into: those near, on the same level
-  player.crowd = () => { const out = []; for (const p of net.peers.values()) if (p.play && p.s && Math.abs(p.s.h - player.sim.h) < 1.2) out.push(p.s); return out; };
+  // other explorers to bump into: those near, on the same level, and not in a game alone (it is theirs, and the next to
+  // play it stands where they do)
+  player.crowd = () => { const out = []; for (const p of net.peers.values()) if (p.play && p.s && !p.s.solo && Math.abs(p.s.h - player.sim.h) < 1.2) out.push(p.s); return out; };
   character.onStep = speed => audio.step(surfaceAt(player.x, player.y), speed);
   wireUI();
   progress(0.95, 'Preparing graphics…');
@@ -306,7 +307,7 @@ const onCampusNow = () => ['enter', 'play', 'pause'].includes(state);
 function myState() {
   if (!onCampusNow()) return null;
   const b = bike, still = state === 'pause';
-  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, steer: b.steer, lean: b.lean, thr: still ? 0 : b.throttle, foot: b.footDown, shirt: settings.shirt };
+  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, solo: !!games?.sports.playing(), steer: b.steer, lean: b.lean, thr: still ? 0 : b.throttle, foot: b.footDown, shirt: settings.shirt };
 }
 function startNet() {
   net = new Net(myState); hud.peers = net.peers;
