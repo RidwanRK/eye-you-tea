@@ -21,6 +21,8 @@ const heading = (dlx, dlz) => Math.atan2(dlx * CA + dlz * SA, -(dlx * SA - dlz *
 // What the game takes up: the net, the bowler's run-up beyond its open end and the camera's place behind the stumps.
 // While you bat, nobody else is drawn here (src/games/sports.js).
 export const netLane = (x, y) => { const dx = x - NET.x, dy = y - NET.y, lx = dx * CA + dy * SA, lz = dx * SA - dy * CA; return Math.abs(lx) < NET.W / 2 + 1 && lz > -19.5 && lz < 11.5; };
+// the middle of the batting end, where E starts an over: the pink circle drawn there (src/games/circles.js)
+export const NET_SPOT = { x: NET.x + 5.35 * SA, y: NET.y - 5.35 * CA, r: 2.2 };
 export const inNet = (x, y) => { const dx = x - NET.x, dy = y - NET.y, lx = dx * CA + dy * SA, lz = dx * SA - dy * CA; return Math.abs(lx) < NET.W / 2 && lz > 3 && lz < NET.L / 2; };
 
 const R = 0.036, STUMPS = 6.6, STUMP_H = 0.711, GUARD = { lx: -0.42, lz: 5.55 }, MARK = -17.5, DELIVER = -9.2;

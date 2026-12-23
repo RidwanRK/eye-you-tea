@@ -108,7 +108,7 @@ async function boot() {
   mode = new FreeRoam({ player, hud, audio, toast, $, audioEnv }); // what happens while you play: see src/modes/
   chat = new Chat({ net, others, player, $ });
   freeRoam = mode;
-  // the mini-games: Red Light, Green Light and the glass bridge on the plaza, penalties and cricket nets (src/games/)
+  // the mini-games: the glass bridge over the plaza, penalties and cricket nets (src/games/)
   games = new Games({ scene, camera, net, player, others, hud, audio, audioEnv, toast, $, col, character, setMode, freeRoam, getMode: () => mode, useSun });
   // other explorers to bump into: those near, on the same level, and not in a game alone (it is theirs, and the next to
   // play it stands where they do)
@@ -379,6 +379,8 @@ function wireUI() {
     // Esc in the chat box also lets go of the mouse: that closes the box, and is no reason to pause
     if (!document.pointerLockElement && state === 'play' && !player.dragLook) { if (chat.typing || performance.now() - chat.closedAt < 400) chat.close(); else pause(); }
   });
+  // a left click in a mini-game's pink circle registers for it (or leaves its line), while the mouse is captured
+  renderer.domElement.addEventListener('mousedown', e => { if (e.button === 0 && state === 'play' && document.pointerLockElement) games.click(); });
   renderer.domElement.addEventListener('click', () => { if (state === 'play' && !document.pointerLockElement && !player.dragLook) lockPointer(); });
   addEventListener('keydown', e => {
     if (e.code === 'Escape') { if (state === 'play' || state === 'enter') pause(); else if (state === 'pause' && !panelsOpen()) resume(); else closePanels(); }

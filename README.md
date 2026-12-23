@@ -41,7 +41,7 @@ WASD move · Shift run · Space jump · E get on/off the motorbike · Mouse look
 On the motorbike: W throttle · S brake · A/D steer · Shift boost (cruise 9 m/s, boost 18 m/s). It waits by the main
 entrance, stays where you leave it (marked on the minimap), and comes back when you respawn.
 
-Mini-games: E at the glass bridge's booth to sign up · Q / E on the glass bridge to jump to the left or right panel
+Mini-games: E (or a click) in the glass bridge's pink circle to register, and again to leave the line · Q / E on the glass bridge to jump to the left or right panel
 (A / D too once on the glass) · E at the central field's penalty spot or in the cricket net to play, Q to stop. Penalties:
 mouse aims, hold Space for power and let go. Nets: Space or click swings, Shift held
 as well lofts the shot.
@@ -51,18 +51,21 @@ as well lofts the shot.
 Everyone who has the page open is online together: enter a name and you see other players walking and riding, with name tags
 and dots on the minimap, and can chat with them (Enter). Add `?room=anything` to the address for a separate room with friends.
 
-**Mini-games on the plaza.** While two or more people are near the mosque plaza, the server opens a game every few
-minutes, taking turns, and says so in the chat. Contestants get a number by their name; an announcer, a buzzer and a
-heartbeat do the rest.
+**The glass bridge.** Walk into the pink circle at the booth by the cafeteria (it is on the minimap too) and press E
+or click to register. Once two have registered, the next match is called 20 seconds later, or 6 seconds after there are
+enough for a full one (10), and takes the first in line; the rest wait for the match after. While a match is on, anyone
+can watch from the plaza and more can register; the next match starts only once that one is over. The box at the top
+says how many are in line, when the next match is called and which match will be yours. Leave the plaza, or be on a
+motorbike when your match is called, and you lose your place.
 
-- **Red Light, Green Light**: stand in the pink box by the cafeteria when the lobby closes, then walk west to the line
-  at the auditorium. A wooden watcher hums with its back turned (green), then turns round (red): move after that, run,
-  ride or leave the course and you are out.
-- **The glass bridge**: sign up at the booth by the cafeteria (E) and you are taken up to a deck on the cafeteria roof.
-  Fifteen rows of two glass panels span the plaza to the auditorium roof; in each row one panel holds and one breaks.
-  Jump left or right, row by row, before the time runs out. What has been stood on is known to everyone.
+When your match is called you are taken up to a deck on the cafeteria roof. Fifteen rows of two glass panels span the
+plaza to the auditorium roof; in each row one panel holds and one breaks. Jump left or right, row by row, before the
+time runs out. What has been stood on is known to everyone. Contestants get a number by their name; an announcer, a
+buzzer and a heartbeat do the rest.
 
-In a private room (`?room=name`) one player is enough, to try them alone.
+A match needs at least two players, in a private room (`?room=name`) too, where the countdown is 5 seconds. To try
+it with others on your own computer,
+`npm run serve`, then `npm run game-bots -- --n 8` in another terminal: bots line up and play.
 
 **Penalties** (the central field's north goal) and **cricket nets** (east of the courts) are single-player and keep your
 best score. The student runs up and strikes the ball; a keeper reads the kick or guesses early and dives, and a save is

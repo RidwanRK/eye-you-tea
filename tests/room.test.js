@@ -1,7 +1,7 @@
 // The game server's rules for one copy of the campus (server/room.js).
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { Room, CAPACITY, NEAR, RANGE, HISTORY, CHAT_GAP } from '../server/room.js';
+import { Room, CAPACITY, NEAR, RANGE, HISTORY, CHAT_GAP, KEEP_ALIVE } from '../server/room.js';
 import { Collision } from '../shared/collision.js';
 import { encodeStateMessage, decodeSnapshot, decodeMinimap, MSG, PROTOCOL } from '../shared/protocol.js';
 
@@ -40,7 +40,7 @@ describe('joining and leaving', () => {
     const a = arrive(room, 'Anika');
     expect(texts(c).some(m => m.t === 'join')).toBe(false); // not told then
     room.message(id, JSON.stringify({ t: 'hello', v: PROTOCOL, name: 'Chandni', shirt: 1 }));
-    expect(texts(c).at(-1)).toEqual({ t: 'players', players: [{ id: a.id, name: 'Anika', shirt: 3 }], chat: [] });
+    expect(texts(c).find(m => m.t === 'players')).toEqual({ t: 'players', players: [{ id: a.id, name: 'Anika', shirt: 3 }], chat: [] });
   });
 
   it('sends away a game of another version, asking for a reload', () => {
@@ -128,6 +128,40 @@ describe('who sees whom', () => {
     expect(far.entries.every(e => Math.abs(e.s.x - 180) <= RANGE + 0.1)).toBe(true);
   });
 
+  it('dates each state to when it was true, taking out what the network added', () => {
+    const { room, later } = field(), { id } = arrive(room, 'A', 10, 10), p = room.players.get(id);
+    const clock = 5_000_000, delays = [80, 20, 55, 0, 70, 10, 90, 40, 65, 5, 30]; // ms each message spent on the way
+    const ts = [];
+    for (let i = 0; i < delays.length; i++) {
+      later(i ? 100 - delays[i - 1] + delays[i] : delays[0]); // sent every 100 ms on their clock, arriving unevenly
+      room.message(id, encodeStateMessage({ x: 10 + i * 0.5, y: 10, h: 0, a: 0, v: 5 }, clock + i * 100));
+      ts.push(p.t);
+    }
+    const gaps = ts.slice(4).map((t, i, a) => (i ? t - a[i - 1] : 100)); // from the quickest message (the 4th) on
+    expect(gaps.every(g => g === 100)).toBe(true);
+    expect(ts.every(t => t <= room.now())).toBe(true);
+  });
+
+  it('never dates a state later than it arrived, nor before the one before it, whatever stamp it carries', () => {
+    const { room, later } = field(), { id } = arrive(room, 'A', 10, 10), p = room.players.get(id);
+    let was = p.t;
+    for (const stamp of [0, 4e9, 1, 123, 4e9, 77]) {
+      later(100); room.message(id, encodeStateMessage({ x: 10, y: 10, h: 0, a: 0, v: 0 }, stamp));
+      expect(p.t).toBeLessThanOrEqual(room.now()); expect(p.t).toBeGreaterThan(was); was = p.t;
+    }
+  });
+
+  it(`sends someone again only once they have moved, or ${KEEP_ALIVE} ms later to say they are still near`, () => {
+    const { room, later } = field(), a = arrive(room, 'A', 0, 0), b = arrive(room, 'B', 5, 0);
+    const heard = () => snapshots(a.c).map(s => s.entries.length);
+    room.tick(); later(67); room.tick(); later(67); room.tick();
+    expect(heard()).toEqual([1]); // B, once: nothing new since
+    room.message(b.id, state(5.5, 0)); later(67); room.tick();
+    expect(heard()).toEqual([1, 1]);
+    for (let t = 0; t < KEEP_ALIVE; t += 67) { later(67); room.tick(); }
+    expect(heard()).toEqual([1, 1, 1]); // still near
+  });
+
   it('puts everyone on the map every 2 seconds', () => {
     const { room, later } = field(), a = arrive(room, 'A', 0, 0); arrive(room, 'B', 300, -300);
     room.tick(); later(500); room.tick();
@@ -137,10 +171,16 @@ describe('who sees whom', () => {
   });
 
   it('keeps a tick with 100 players well inside its 66 ms', () => {
-    const { room } = field();
-    for (let i = 0; i < CAPACITY; i++) arrive(room, 'P' + i, (i % 10) * 15, Math.floor(i / 10) * 15);
-    const t0 = performance.now(); for (let i = 0; i < 50; i++) room.tick(); const ms = (performance.now() - t0) / 50;
-    console.log(`one tick with ${CAPACITY} players: ${ms.toFixed(2)} ms`);
+    const { room, later } = field(), all = [];
+    for (let i = 0; i < CAPACITY; i++) all.push(arrive(room, 'P' + i, (i % 10) * 15, Math.floor(i / 10) * 15));
+    // as in play: between two ticks, two thirds of them say they have moved (10 a second, against 15 ticks a second)
+    const t0 = performance.now();
+    for (let k = 0; k < 50; k++) {
+      all.forEach((o, i) => { if ((i + k) % 3) room.message(o.id, encodeStateMessage({ x: (i % 10) * 15 + k * 0.1, y: Math.floor(i / 10) * 15, h: 0, a: 0, v: 1.5 }, k * 67)); });
+      room.tick(); later(67);
+    }
+    const ms = (performance.now() - t0) / 50;
+    console.log(`one tick with ${CAPACITY} players, and the moves before it: ${ms.toFixed(2)} ms`);
     expect(ms).toBeLessThan(10);
   });
 });

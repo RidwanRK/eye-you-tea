@@ -1,12 +1,10 @@
-// What the plaza games put on campus: the watcher and the painted course of Red Light, Green Light, the glass of the
-// bridge and the sign-up booth, and the countdown boards. All of it original: a wooden sentinel with lamp eyes, not
-// anyone's doll; candy-coloured lines; boards with red digits.
+// What the glass bridge puts on campus: the glass, the booth where people register, and the countdown boards with red
+// digits.
 import * as THREE from 'three';
-import { RLGL } from '../../shared/games/plaza.js';
 import { PANELS, BOOTH, FINISH } from '../../shared/games/glass.js';
 
 const facing = (dx, dy) => Math.atan2(dx, -dy);
-const PINK = 0xe8467c, CANDY = 0xffd23f;
+const PINK = 0xe8467c;
 
 // ---------------------------------------------------------------- a board with lines of text, lit by itself
 export class Board {
@@ -34,57 +32,6 @@ export class Board {
   at(x, y, h, dx, dy) { this.group.position.set(x, h, -y); this.group.rotation.y = facing(dx, dy); return this; }
 }
 export const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-
-// ---------------------------------------------------------------- Red Light, Green Light
-export class RedLightView {
-  constructor(useSun) {
-    this.group = new THREE.Group(); this.group.visible = false;
-    this.mats = [];
-    const std = (color, o = {}) => { const m = new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...o }); this.mats.push(m); useSun(m); return m; };
-    // the watcher: a carved wooden figure on a plinth, painted in bands, with a round faceless head and two lamps for eyes
-    const w = new THREE.Group(), wood = std(0xb88a5a), band = std(0xc0392b), cream = std(0xefe3c8), stone = std(0x8d8a84);
-    const part = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.castShadow = true; m.receiveShadow = true; w.add(m); return m; };
-    part(new THREE.BoxGeometry(2.2, 0.8, 2.2), stone, 0.4);
-    part(new THREE.CylinderGeometry(0.72, 1.1, 2.4, 20), wood, 0.8 + 1.2);
-    const skirt = y => 1.1 - (y - 0.8) / 2.4 * 0.38 + 0.025; // the body's radius at a height, and a band painted round it
-    for (const y of [1.3, 2.1, 2.9]) part(new THREE.CylinderGeometry(skirt(y + 0.13), skirt(y - 0.13), 0.26, 20), y === 2.1 ? cream : band, y);
-    part(new THREE.CylinderGeometry(0.55, 0.7, 1.6, 20), cream, 3.2 + 0.8);
-    part(new THREE.CylinderGeometry(0.6, 0.6, 0.2, 20), band, 4.65);
-    for (const s of [-1, 1]) { const arm = part(new THREE.CylinderGeometry(0.16, 0.2, 1.7, 10), wood, 3.9); arm.position.x = s * 0.72; arm.rotation.z = s * 0.12; }
-    const head = new THREE.Group(); head.position.y = 5.6; w.add(head);
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.78, 28, 20), cream); skull.castShadow = true; head.add(skull);
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.08, 28), band); brim.position.y = 0.55; head.add(brim);
-    const hat = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.7, 28), band); hat.position.y = 0.92; head.add(hat);
-    this.eyeMat = new THREE.MeshBasicMaterial({ color: 0x401010, toneMapped: false });
-    for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 8), this.eyeMat); e.position.set(s * 0.26, 0.08, 0.7); head.add(e); }
-    // a searchlight cone from the eyes, sweeping the plaza on red
-    this.beamMat = new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(3.2, 30, 24, 1, true).translate(0, -15, 0).rotateX(-Math.PI / 2 + 0.2), this.beamMat);
-    cone.userData.noAO = true; this.beam = new THREE.Group(); this.beam.add(cone); this.beam.visible = false; head.add(this.beam);
-    w.position.set(RLGL.watcher.x, 0, -RLGL.watcher.y);
-    this.head = head; this.turn = -Math.PI / 2; this.want = -Math.PI / 2; this.sweep = 0;
-    this.group.add(w);
-    // the course: start box and lines, painted in candy colours, a little above the paving
-    const paint = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: opacity === 1 });
-    const strip = (x0, y0, x1, y1, mat) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(Math.abs(x1 - x0) || 0.3, Math.abs(y1 - y0) || 0.3).rotateX(-Math.PI / 2), mat); m.position.set((x0 + x1) / 2, 0.06, -(y0 + y1) / 2); m.userData.noAO = true; this.group.add(m); };
-    const S = RLGL.start, pink = paint(PINK), candy = paint(CANDY);
-    strip(S.x0, S.y0, S.x1, S.y1, paint(PINK, 0.22));
-    for (const [x0, y0, x1, y1] of [[S.x0, S.y0, S.x1, S.y0], [S.x0, S.y1, S.x1, S.y1], [S.x1, S.y0, S.x1, S.y1]]) strip(x0, y0, x1, y1, pink);
-    strip(S.x0, S.y0, S.x0, S.y1, candy); // the start line
-    for (let y = S.y0, i = 0; y < S.y1; y += 1, i++) strip(RLGL.finishX - 0.15, y, RLGL.finishX + 0.15, Math.min(S.y1, y + 1), i % 2 ? pink : paint(0xffffff)); // finish line
-    // the countdown board at the north edge, facing the course
-    this.board = new Board(5.2, 2.4).at(RLGL.board.x, RLGL.board.y, 3.6, 0, -1);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.4, 8), std(0x26282b)); post.position.set(RLGL.board.x, 1.2, -RLGL.board.y - 0.15);
-    this.group.add(this.board.group, post);
-  }
-  // red: the head turns to face the course, fast; green: it turns its back, slowly
-  light(on) { this.want = on === 'red' ? Math.PI / 2 : -Math.PI / 2; this.speed = on === 'red' ? 9 : 2.6; this.eyeMat.color.set(on === 'red' ? 0xff2020 : 0x401010); this.beam.visible = on === 'red'; }
-  update(dt) {
-    if (!this.group.visible) return;
-    this.turn += (this.want - this.turn) * (1 - Math.exp(-dt * (this.speed || 3)));
-    this.sweep += dt; this.head.rotation.y = this.turn; this.beam.rotation.y = Math.sin(this.sweep * 0.9) * 0.35;
-  }
-}
 
 // ---------------------------------------------------------------- the glass bridge
 export class GlassView {

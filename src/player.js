@@ -15,7 +15,7 @@ export class Player {
     this.sim = newPlayer(world); this.prev = copyState(this.sim); this.acc = 0;
     this.press = 0; this.onEvent = null;
     this.crowd = null; // () -> the other explorers near by, to bump into (main.js)
-    this.mask = 0; // keys a mini-game takes away (shared/sim.js KEY bits): no running in Red Light, Green Light
+    this.mask = 0; // keys a mini-game takes away (shared/sim.js KEY bits): on the glass bridge, only jumps
     this.riding = false; this.lookIdle = 9; this.eye = new THREE.Vector3();
     this.yaw = 0; this.pitch = 0.2; this.dist = this.zoom = this.camDist = 3.3; // dist: what the wheel asks for, zoom: eased towards it, camDist: after walls
     this.keys = new Set(); this.enabled = false; this.dragLook = false; this.dragging = false; this.typing = false; // typing: the chat box is open

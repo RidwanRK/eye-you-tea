@@ -1,14 +1,15 @@
 // Multiplayer through the game's own server (server/, on Cloudflare), over a WebSocket at /ws.
-// We say where we are up to 10 times a second while moving (once a second when still). The server sends, 15 times a
-// second, the players near us with the time on its clock, and every 2 seconds everyone's place, for the map.
-// Other players are drawn RENDER_DELAY ms in the past, between two of those updates, on the server's clock: smooth
-// whatever the network does, a fraction of a second behind.
+// We say where we are 10 times a second while moving (once a second when still, and once more on stopping), each time
+// with the time it was true, from the frame loop. The server sends, 15 times a second, those near us who have moved,
+// each with the time their state was true on its clock, and every 2 seconds everyone's place, for the map.
+// Other players are drawn a little in the past at the times their states were true, by shared/smooth.js: an even pace
+// whatever the network does, as little behind as the connection allows.
 // Chat lines go to everyone in the same copy of the campus (server/room.js); a newcomer is given the last few.
 import { encodeStateMessage, decodeSnapshot, decodeMinimap, MSG, PROTOCOL } from '../shared/protocol.js';
 import { cleanName } from '../shared/names.js';
-import { angleTo } from '../shared/math.js';
+import { Smoother, SEND_MS } from '../shared/smooth.js';
 
-const RENDER_DELAY = 120, SEND_EVERY = 100, STILL_EVERY = 1000, HIDDEN_LIMIT = 240e3;
+const TICK_EVERY = 100, STILL_EVERY = 1000, HIDDEN_LIMIT = 240e3;
 const FIRST_CONTACT = 5000; // no welcome by then: there is no server here, and net.js falls back to the relays
 const r2 = v => Math.round(v * 100) / 100;
 
@@ -21,8 +22,9 @@ export class ServerLink {
     const q = new URLSearchParams(location.search).get('server'); // ?server=wss://… to try another server
     this.base = q || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
     this.ch = 1; this.ws = null; this.id = 0; this.welcomed = false; this.ever = false; this.since = 0; this.wait = 1000;
-    this.clock = []; this.offset = 0; this.lastSent = 0; this.lastKey = ''; this.profile = ''; this.closed = false;
-    this.timer = setInterval(() => this.tick(), SEND_EVERY);
+    this.clock = []; this.offset = 0; this.lastSent = 0; this.lastKey = ''; this.moving = false; this.profile = ''; this.closed = false;
+    this.smooth = new Smoother();
+    this.timer = setInterval(() => this.tick(), TICK_EVERY);
     this.onHide = () => this.ws?.close(1000, 'gone');
     addEventListener('pagehide', this.onHide);
     this.connect();
@@ -79,11 +81,16 @@ export class ServerLink {
     if (!this.welcomed) return;
     if (now - (this.lastPing || 0) > (this.clock.length < 4 ? 500 : 5000)) { this.lastPing = now; this.send(JSON.stringify({ t: 'ping', c: now })); }
     this.sendProfile();
+  }
+  // From the frame loop, so the time sent is the frame the state was true in: every SEND_MS while moving, once more
+  // when we stop (else others would carry us on past where we stopped: shared/smooth.js), and every STILL_EVERY after.
+  sendState(now) {
+    if (!this.welcomed || document.hidden || now - this.lastSent < SEND_MS - 8) return; // 8: not a frame late at 60 fps
     const s = this.getState(); if (!s) return;
-    const key = [r2(s.x), r2(s.y), r2(s.h), r2(s.a), s.ride, s.solo, r2(s.steer)].join();
-    if (key === this.lastKey && now - this.lastSent < STILL_EVERY) return;
-    this.lastKey = key; this.lastSent = now;
-    this.send(encodeStateMessage(s));
+    const key = [r2(s.x), r2(s.y), r2(s.h), r2(s.a), s.ride, s.solo, r2(s.steer)].join(), moved = key !== this.lastKey;
+    if (!moved && !this.moving && now - this.lastSent < STILL_EVERY) return;
+    this.moving = moved; this.lastKey = key; this.lastSent = now;
+    this.send(encodeStateMessage(s, now));
   }
 
   // ---------------------------------------------------------------- what we hear
@@ -123,15 +130,16 @@ export class ServerLink {
   person(id, name, shirt) {
     if (id === this.id) return;
     let p = this.peers.get(id);
-    if (!p) { p = { id, play: false, name: '', s: null, buf: [], seen: 0, at: 0, near: 0, smooth: true }; this.peers.set(id, p); }
+    if (!p) { p = { id, play: false, name: '', s: null, ...Smoother.track(), seen: 0, at: 0, near: 0, smooth: true }; this.peers.set(id, p); }
     p.name = cleanName(name) || 'Student'; p.shirt = shirt | 0;
   }
   snapshot(snap, now) {
     if (!snap) return;
-    for (const { id, s } of snap.entries) {
+    const sn = this.serverNow();
+    for (const { id, t, s } of snap.entries) {
       if (id === this.id) continue;
       let p = this.peers.get(id); if (!p) { this.person(id, '', 0); p = this.peers.get(id); }
-      p.buf.push({ t: snap.time, s }); if (p.buf.length > 12) p.buf.shift();
+      this.smooth.add(p, t, s, sn);
       p.seen = p.near = now;
       if (!p.s) p.s = { ...s };
       if (!p.play) { p.play = true; this.hooks.join(p); }
@@ -142,21 +150,16 @@ export class ServerLink {
     for (const { id, x, y } of list) {
       const p = this.peers.get(id); if (!p || id === this.id) continue;
       p.seen = now;
-      if (now - p.near > 1000) { p.s = { ...(p.s || { h: 0, a: 0, v: 0, ride: false, steer: 0, lean: 0, thr: 0, foot: 0, shirt: p.shirt }), x, y }; p.buf.length = 0; p.at = now; }
+      if (now - p.near > 1000) { p.s = { ...(p.s || { h: 0, a: 0, v: 0, ride: false, steer: 0, lean: 0, thr: 0, foot: 0, shirt: p.shirt }), x, y }; p.buf.length = 0; p.ex = p.ey = 0; p.at = now; }
       if (!p.play) { p.play = true; this.hooks.join(p); }
     }
   }
 
-  // Every frame: where each nearby player was RENDER_DELAY ms ago on the server's clock, between two updates.
+  // Every frame: say where we are when it is time to, and work out where each nearby player is to be drawn.
   update() {
-    const now = performance.now(), t = now + this.offset - RENDER_DELAY;
-    for (const p of this.peers.values()) {
-      const b = p.buf; if (!b.length) continue;
-      let i = b.length - 1; while (i > 0 && b[i - 1].t > t) i--;
-      const B = b[i], A = b[Math.max(0, i - 1)];
-      const k = B.t > A.t ? Math.min(1, Math.max(0, (t - A.t) / (B.t - A.t))) : 1, a = A.s, c = B.s, l = (u, v) => u + (v - u) * k;
-      p.s = { x: l(a.x, c.x), y: l(a.y, c.y), h: l(a.h, c.h), a: a.a + angleTo(a.a, c.a) * k, v: l(a.v, c.v), ride: k < 0.5 ? a.ride : c.ride, solo: k < 0.5 ? a.solo : c.solo, steer: l(a.steer, c.steer), lean: l(a.lean, c.lean), thr: l(a.thr, c.thr), foot: l(a.foot, c.foot), shirt: c.shirt };
-      p.at = now;
-    }
+    const now = performance.now();
+    this.sendState(now);
+    const t = this.smooth.frame(now, this.serverNow(), this.peers.values());
+    for (const p of this.peers.values()) { const s = this.smooth.draw(p, t); if (s) { p.s = s; p.at = now; } }
   }
 }

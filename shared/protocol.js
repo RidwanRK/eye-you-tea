@@ -20,8 +20,10 @@
 /** @typedef {{ x: number, y: number, h: number, a: number, v: number, ride: boolean, solo?: boolean, steer: number, lean: number, thr: number, foot: number, shirt: number }} WireState */
 
 // Bumped whenever a message changes shape: the server sends away a game of another version (an old copy kept by the
-// browser), asking for a reload, rather than misread it. 2: the motorbike. 3: races taken out.
-export const PROTOCOL = 3;
+// browser), asking for a reload, rather than misread it. 2: the motorbike. 3: races taken out. 4: states say when they
+// were true (the sender's clock in, the age of each state out), so others are drawn moving at an even pace. 5: plaza
+// games have lines, one per game.
+export const PROTOCOL = 5;
 export const STATE_BYTES = 15;
 export const RANGE = { x: 400, y: 400, h: 40, v: 25.5, steer: 0.7, lean: 0.8 };
 const TAU = Math.PI * 2;
@@ -76,37 +78,50 @@ export function decodeState(b) { return b instanceof Uint8Array && b.length === 
 
 // ---------------------------------------------------------------- messages between the game and the game server
 // Binary messages start with a type byte. Rare messages (hello, who joined, who left) are JSON text instead.
-//   to the server    STATE     [1] [state: 15 bytes]                                       = 16 bytes
-//   to a player      SNAPSHOT  [1] [server time: f64] [n: u16] n x ([id: u16] [state: 15]) the players near you
+//   to the server    STATE     [1] [stamp: u32] [state: 15]                                    = 20 bytes
+//   to a player      SNAPSHOT  [1] [server time: f64] [n: u16] n x ([id: u16] [age: u16] [state: 15])
 //                    MINIMAP   [2] [n: u16] n x ([id: u16] [x: i16] [y: i16], whole metres) everyone, for the map
+// stamp: when the state was true, in ms on the sender's own clock (it wraps after 49 days). The server turns it into
+// its own time (server/room.js), and tells each player how old every state in a snapshot is (age, ms before the
+// snapshot's time), so that states are drawn at the times they were true, not at the times they happened to arrive:
+// a player sending 10 times a second through a server sending 15 times a second is then still drawn at an even pace.
 export const MSG = { STATE: 1, SNAPSHOT: 1, MINIMAP: 2 };
+export const STATE_MESSAGE_BYTES = 5 + STATE_BYTES, ENTRY_BYTES = 4 + STATE_BYTES;
 
-/** @param {Partial<WireState>} s @returns {Uint8Array} */
-export function encodeStateMessage(s) {
-  const b = new Uint8Array(1 + STATE_BYTES); b[0] = MSG.STATE; writeState(new DataView(b.buffer), 1, s); return b;
+/** @param {Partial<WireState>} s @param {number} [stamp] ms on the sender's clock @returns {Uint8Array} */
+export function encodeStateMessage(s, stamp = 0) {
+  const b = new Uint8Array(STATE_MESSAGE_BYTES), v = new DataView(b.buffer);
+  b[0] = MSG.STATE; v.setUint32(1, Math.floor(finite(stamp)) >>> 0); writeState(v, 5, s); return b;
 }
-/** @param {ArrayBuffer | Uint8Array} data @returns {WireState | null} */
+/** @param {ArrayBuffer | Uint8Array} data @returns {{ stamp: number, s: WireState } | null} */
 export function decodeStateMessage(data) {
-  const b = bytes(data);
-  return b && b.length === 1 + STATE_BYTES && b[0] === MSG.STATE ? readState(new DataView(b.buffer, b.byteOffset, b.length), 1) : null;
+  const b = bytes(data); if (!b || b.length !== STATE_MESSAGE_BYTES || b[0] !== MSG.STATE) return null;
+  const v = new DataView(b.buffer, b.byteOffset, b.length);
+  return { stamp: v.getUint32(1), s: readState(v, 5) };
 }
 
-/** @typedef {{ id: number, s: Partial<WireState> }} SnapshotEntry */
+// A snapshot entry: who, when their state was true (server time, ms), and the state, either as values or already
+// written as its 15 bytes (the server writes each player's state once, when it arrives, and copies it after that).
+/** @typedef {{ id: number, t: number, s?: Partial<WireState>, bytes?: Uint8Array }} SnapshotEntry */
 /** @param {number} time server time in ms @param {SnapshotEntry[]} entries @returns {Uint8Array} */
 export function encodeSnapshot(time, entries) {
-  const b = new Uint8Array(11 + entries.length * (2 + STATE_BYTES)), v = new DataView(b.buffer);
+  const b = new Uint8Array(11 + entries.length * ENTRY_BYTES), v = new DataView(b.buffer);
   b[0] = MSG.SNAPSHOT; v.setFloat64(1, time); v.setUint16(9, entries.length);
-  entries.forEach((e, i) => { const at = 11 + i * (2 + STATE_BYTES); v.setUint16(at, e.id); writeState(v, at + 2, e.s); });
+  for (let i = 0, at = 11; i < entries.length; i++, at += ENTRY_BYTES) {
+    const e = entries[i];
+    v.setUint16(at, e.id); v.setUint16(at + 2, clamp(Math.round(time - e.t), 0, 65535) || 0);
+    if (e.bytes) b.set(e.bytes, at + 4); else writeState(v, at + 4, e.s || {});
+  }
   return b;
 }
-/** @param {ArrayBuffer | Uint8Array} data @returns {{ time: number, entries: { id: number, s: WireState }[] } | null} */
+/** @param {ArrayBuffer | Uint8Array} data @returns {{ time: number, entries: { id: number, t: number, s: WireState }[] } | null} */
 export function decodeSnapshot(data) {
   const b = bytes(data); if (!b || b.length < 11 || b[0] !== MSG.SNAPSHOT) return null;
-  const v = new DataView(b.buffer, b.byteOffset, b.length), n = v.getUint16(9);
-  if (b.length !== 11 + n * (2 + STATE_BYTES)) return null;
+  const v = new DataView(b.buffer, b.byteOffset, b.length), n = v.getUint16(9), time = v.getFloat64(1);
+  if (b.length !== 11 + n * ENTRY_BYTES || !Number.isFinite(time)) return null;
   const entries = [];
-  for (let i = 0; i < n; i++) { const at = 11 + i * (2 + STATE_BYTES); entries.push({ id: v.getUint16(at), s: readState(v, at + 2) }); }
-  return { time: v.getFloat64(1), entries };
+  for (let i = 0, at = 11; i < n; i++, at += ENTRY_BYTES) entries.push({ id: v.getUint16(at), t: time - v.getUint16(at + 2), s: readState(v, at + 4) });
+  return { time, entries };
 }
 
 /** @param {{ id: number, x: number, y: number }[]} entries @returns {Uint8Array} */

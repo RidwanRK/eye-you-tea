@@ -1,6 +1,6 @@
 // A player's state on the wire (shared/protocol.js): small, precise enough, and safe with anything a stranger sends.
 import { describe, it, expect } from 'vitest';
-import { encodeState, decodeState, STATE_BYTES, RANGE } from '../shared/protocol.js';
+import { encodeState, decodeState, encodeStateMessage, decodeStateMessage, encodeSnapshot, decodeSnapshot, STATE_BYTES, RANGE } from '../shared/protocol.js';
 
 const state = { x: 123.456, y: -78.9, h: 4.21, a: 2.5, v: 17.3, ride: true, steer: -0.31, lean: 0.12, thr: 0.8, foot: 0.25, shirt: 7 };
 const angle = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -55,5 +55,26 @@ describe('player state', () => {
       expect(Math.abs(d.steer)).toBeLessThanOrEqual(0.7); expect(Math.abs(d.lean)).toBeLessThanOrEqual(0.8);
       expect(d.thr).toBeLessThanOrEqual(1); expect(d.foot).toBeLessThanOrEqual(1);
     }
+  });
+});
+
+describe('messages', () => {
+  it('carries the time a state was true on the sender\'s clock, in 20 bytes', () => {
+    const m = encodeStateMessage(state, 123456.7);
+    expect(m.length).toBe(20);
+    const d = decodeStateMessage(m);
+    expect(d.stamp).toBe(123456); expect(d.s.x).toBeCloseTo(state.x, 1);
+    expect(decodeStateMessage(encodeStateMessage(state, 2 ** 32 + 5)).stamp).toBe(5); // wraps after 49 days
+    expect(decodeStateMessage(encodeStateMessage(state)).stamp).toBe(0);
+    expect(decodeStateMessage(m.slice(0, 19))).toBe(null);
+    expect(decodeStateMessage(new Uint8Array(16))).toBe(null); // the old 16-byte message
+  });
+
+  it('tells how old each state in a snapshot is, from values or from bytes written once', () => {
+    const snap = decodeSnapshot(encodeSnapshot(50000, [{ id: 7, t: 49880, s: state }, { id: 9, t: 49990, bytes: encodeState(state) }, { id: 3, t: -1e9, s: state }]));
+    expect(snap.time).toBe(50000);
+    expect(snap.entries.map(e => [e.id, e.t])).toEqual([[7, 49880], [9, 49990], [3, 50000 - 65535]]); // older than 65 s: as old as can be said
+    expect(snap.entries[1].s).toEqual(snap.entries[0].s);
+    expect(decodeSnapshot(encodeSnapshot(1, [{ id: 1, t: 1, s: state }]).slice(0, -1))).toBe(null);
   });
 });

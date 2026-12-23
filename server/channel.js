@@ -15,6 +15,7 @@ export class Channel extends DurableObject {
     super(ctx, env);
     this.room = new Room({ col, spawn: campus.spawn });
     this.timer = null;
+    this.ids = new WeakMap(); // socket -> player id, so that a position (most messages) does not read the attachment
     for (const ws of ctx.getWebSockets()) { // back after a restart: the players are still connected
       const was = ws.deserializeAttachment();
       if (was?.id) this.room.adopt(this.conn(ws), was);
@@ -30,7 +31,7 @@ export class Channel extends DurableObject {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     const id = this.room.join(this.conn(server));
-    if (id !== null) { server.serializeAttachment({ id }); this.start(); }
+    if (id !== null) { server.serializeAttachment({ id }); this.ids.set(server, id); this.start(); }
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -42,10 +43,13 @@ export class Channel extends DurableObject {
   }
 
   webSocketMessage(ws, message) {
-    const a = ws.deserializeAttachment(); if (!a?.id) return;
-    this.room.message(a.id, message);
-    const p = this.room.players.get(a.id);
-    if (p && (p.name !== a.name || p.shirt !== a.shirt)) ws.serializeAttachment({ ...a, name: p.name, shirt: p.shirt }); // remembered for a restart
+    let id = this.ids.get(ws);
+    if (id === undefined) { id = ws.deserializeAttachment()?.id || 0; this.ids.set(ws, id); } // after a restart
+    if (!id) return;
+    this.room.message(id, message);
+    if (typeof message !== 'string') return; // only text (hello, name) changes who someone is
+    const a = ws.deserializeAttachment(), p = this.room.players.get(id);
+    if (a && p && (p.name !== a.name || p.shirt !== a.shirt)) ws.serializeAttachment({ ...a, name: p.name, shirt: p.shirt }); // remembered for a restart
   }
   webSocketClose(ws, code) { this.gone(ws); try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch (e) { /* closed already */ } }
   webSocketError(ws) { this.gone(ws); }

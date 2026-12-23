@@ -1,58 +1,80 @@
 // @ts-check
-// The mini-games on the mosque plaza, run by the game server inside a copy of the campus (server/room.js), one at a
-// time, taking turns while enough people are near: Red Light, Green Light across the plaza, and the glass bridge from
+// The glass bridge over the mosque plaza, run by the game server inside a copy of the campus (server/room.js): from
 // the cafeteria roof to the auditorium roof. Plain logic with no Cloudflare in it (tests/games.test.js).
 //
-// They cost almost nothing to run. Players already say where they are, many times a second, and that is all Red
-// Light, Green Light needs: who stands in the start box when the lobby closes, who moves on red, who crosses the line.
-// The bridge needs one message per player per round (signing up at the booth); which panel someone lands on, and so
-// whether it breaks, again comes from where they say they are. What the server says goes to everyone as small JSON
-// events ({ t: 'game', g, ev, ... }), and messages from the server cost nothing on Cloudflare.
-import { RLGL, PLAZA, inStartBox, onCourse } from '../shared/games/plaza.js';
+// Lining up (shared/games/plaza.js, LINE). A player registers in the pink circle at the booth
+// ({ t: 'game', g: 'glass', join: 1 }) and can leave the line the same way ({ leave: 1 }). Once LINE.min are in line
+// and no match is being played, the next match is called after a countdown (LINE.call, or LINE.full once there are
+// enough for a full match); the first in line, up to a full match, are taken into it, and the rest wait for the one
+// after. One match at a time: whoever registers while it is on waits for it to end. Leave the plaza, or be on a
+// motorbike when your match is called, and you are taken out of the line and told why.
+//
+// It costs almost nothing to run. Players already say where they are, many times a second, and that is all the game
+// needs to judge them: which panel someone lands on, who falls, who reaches the far deck. A player sends a message only
+// to register or leave the line. What the server says goes to everyone as small JSON events ({ t: 'game', g, ev, ... });
+// the line is told at most every LINE.every ms, however many join at once.
+import { LINE, inArea, inCircle } from '../shared/games/plaza.js';
 import * as G from '../shared/games/glass.js';
 
 /** @typedef {import('./room.js').Room} Room */
 /** @typedef {import('./room.js').Player} Player */
 /** @typedef {import('../shared/protocol.js').WireState} WireState */
-/** Someone playing: their contestant number, and in, out or done (across the line, over the bridge).
- * @typedef {{ id: number, n: number, name: string, st: 'in' | 'out' | 'done', place?: number, why?: string, anchor?: { x: number, y: number } | null }} Entrant */
+/** Someone playing: their contestant number, and in, out or done (over the bridge).
+ * @typedef {{ id: number, n: number, name: string, st: 'in' | 'out' | 'done', place?: number, why?: string }} Entrant */
 /** @typedef {{ x: number, y: number, h: number, a: number }} Spot */
 
 const num = (/** @type {number} */ n) => String(n).padStart(3, '0');
+const HERALD = 120000; // ms: "someone is waiting to play" goes to the chat at most this often
+// a little wider than the circle drawn: the position the server has may be a few steps behind one just walked in
+const REACH = { ...G.BOOTH, r: G.BOOTH.r + LINE.slack };
 
 export class PlazaGames {
-  /** @param {Room} room @param {{ min?: number, random?: () => number }} [o] min: contestants a round needs */
-  constructor(room, { min = 2, random = Math.random } = {}) {
-    this.room = room; this.min = min; this.random = random;
-    /** @type {RedLight | Glass | null} */
+  /** @param {Room} room @param {{ min?: number, random?: () => number }} [o] min: contestants a match needs */
+  constructor(room, { min = LINE.min, random = Math.random } = {}) {
+    this.room = room; this.min = min; this.random = random; this.call = LINE.call;
+    /** ids, first in line first @type {number[]} */
+    this.queue = [];
+    /** @type {Glass | null} */
     this.cur = null;
-    this.next = 0; // when the next lobby opens (0: not planned yet, as too few are near)
-    this.turn = 0; // even: Red Light, Green Light next; odd: the bridge
-    this.only = null; this.first = PLAZA.first; this.gap = PLAZA.gap; // see privateRoom
+    this.callAt = 0;   // when the next match is called (0: not yet, too few in line or a match is on)
+    this.round = 0;    // matches played, for "match 3"
+    this.dirty = false; this.sent = -Infinity; this.heralded = -Infinity;
+    /** id -> when they last registered or left @type {Map<number, number>} */
+    this.acted = new Map();
+    this.fresh = true; // the first tick tells everyone the line is empty: after a restart they may remember a match that is gone
   }
-  // A private room: one contestant is enough, and the games come round quickly. A room whose name has "glass" in it
-  // plays only the glass bridge, one with "rlgl" only Red Light, Green Light: for trying a game out (?room=glass).
+  // A private room: one contestant is enough, and matches are called quickly, for trying the bridge out.
   /** @param {string} name the room's name */
-  privateRoom(name) {
-    this.min = 1; this.first = 5000; this.gap = 15000;
-    this.only = /glass/.test(name) ? 'glass' : /rlgl|redlight/.test(name) ? 'rlgl' : null;
-  }
+  privateRoom(name) { this.min = 1; this.call = 5000; } // eslint-disable-line no-unused-vars
+
+  /** What a newcomer (or everyone, after a restart) is told. */
+  state() { return { g: 'glass', ev: 'state', ...this.lineInfo(), match: this.cur ? this.cur.state() : null }; }
+  lineInfo() { return { q: this.queue, call: this.callAt, max: G.MAX, min: this.min, round: this.round }; }
 
   /** 15 times a second, from Room.tick. @param {number} now */
   tick(now) {
-    if (this.cur) {
-      this.cur.tick(now);
-      if (this.cur.over) { this.cur = null; this.next = now + this.gap; }
-      return;
+    if (this.fresh) { this.fresh = false; this.send(this.state()); }
+    if (!this.cur) this.strays(now);
+    const players = this.room.players;
+    // those in line who have gone (the room has already said) or wandered off
+    for (const id of [...this.queue]) {
+      const p = players.get(id);
+      if (!p) { this.drop(id); continue; }
+      if (p.s && !inArea(p.s.x, p.s.y)) { this.drop(id); this.tell(p, { g: 'glass', ev: 'drop', why: 'far' }); }
     }
-    this.strays(now);
-    let near = 0;
-    for (const p of this.room.players.values()) if (p.name && p.s && Math.hypot(p.s.x - PLAZA.x, p.s.y - PLAZA.y) < PLAZA.near) near++;
-    if (near < this.min) { if (this.next && now >= this.next) this.next = 0; return; }
-    if (!this.next) this.next = now + this.first;
-    if (now >= this.next) { const glass = this.only ? this.only === 'glass' : this.turn % 2 === 1; this.cur = glass ? new Glass(this, now) : new RedLight(this, now); this.turn++; }
+    if (this.cur) { this.cur.tick(now); if (this.cur.over) { this.cur = null; this.dirty = true; } }
+    // the next match: called once enough are in line and the one before has finished being played (its results may
+    // still be showing)
+    const playing = this.cur && this.cur.phase !== 'results';
+    if (!playing && this.queue.length >= this.min) {
+      const free = this.cur ? this.cur.until : now; // results on the boards until then
+      if (!this.callAt) { this.callAt = Math.max(free, now + this.call); this.dirty = true; }
+      if (this.queue.length >= G.MAX) { const soon = Math.max(free, now + LINE.full); if (soon < this.callAt) { this.callAt = soon; this.dirty = true; } }
+      if (now >= this.callAt && !this.cur) this.start(now);
+    } else if (this.callAt) { this.callAt = 0; this.dirty = true; }
+    if (this.dirty && now - this.sent >= LINE.every) { this.dirty = false; this.sent = now; this.send({ g: 'glass', ev: 'queue', ...this.lineInfo() }); }
   }
-  // anyone left up on the bridge's decks with no game going (a restart, a warp that never arrived): put back down
+  // anyone left up on the bridge's decks with no match going (a restart, a warp that never arrived): put back down
   /** @param {number} now */
   strays(now) {
     for (const p of this.room.players.values()) {
@@ -62,9 +84,47 @@ export class PlazaGames {
   }
 
   /** A JSON message with t: 'game' from a player. @param {Player} p @param {Record<string, unknown>} m */
-  text(p, m) { if (this.cur && m.g === this.cur.g) this.cur.text(p, m, this.room.now()); }
+  text(p, m) {
+    if (m.g !== 'glass' || (m.join !== 1 && m.leave !== 1)) return;
+    const now = this.room.now();
+    if (now - (this.acted.get(p.id) ?? -Infinity) < LINE.gap) return;
+    this.acted.set(p.id, now);
+    if (m.leave === 1) { if (this.drop(p.id)) this.tell(p, { g: 'glass', ev: 'drop', why: 'self' }); return; }
+    const no = (/** @type {string} */ why) => this.tell(p, { g: 'glass', ev: 'no', why });
+    if (this.queue.includes(p.id)) return no('already');
+    if (this.cur?.who.get(p.id)?.st === 'in') return no('playing');
+    if (!p.s || p.s.ride) return no('ride');
+    if (p.s.h > 1.5 || !inCircle(REACH, p.s.x, p.s.y)) return no('far');
+    this.queue.push(p.id); this.dirty = true;
+    // the first to wait, in the public copies: tell the chat, so others know they are wanted (not too often)
+    if (this.queue.length === 1 && this.min > 1 && !this.cur && now - this.heralded > HERALD) {
+      this.heralded = now;
+      this.room.announce(`${p.name} is waiting to play the glass bridge: register in the pink circle at its booth by the cafeteria to play with them.`);
+    }
+  }
+  /** Out of the line, if in it. @param {number} id @returns {boolean} */
+  drop(id) { const i = this.queue.indexOf(id); if (i < 0) return false; this.queue.splice(i, 1); this.dirty = true; return true; }
 
-  /** Before the room's own rules: true when a game vouches for this move (a warp it made, a jump on the bridge, a
+  // Call the next match: the first in line, up to a full one. Anyone on a motorbike loses their place.
+  /** @param {number} now */
+  start(now) {
+    /** @type {Player[]} */
+    const picked = [];
+    for (const id of [...this.queue]) {
+      if (picked.length >= G.MAX) break;
+      const p = this.room.players.get(id);
+      if (!p || !p.s || !p.name) { this.drop(id); continue; }
+      if (p.s.ride) { this.drop(id); this.tell(p, { g: 'glass', ev: 'drop', why: 'ride' }); continue; }
+      picked.push(p);
+    }
+    this.callAt = 0; this.dirty = true;
+    if (picked.length < this.min) return; // wait for more (the countdown starts again once there are enough)
+    for (const p of picked) this.drop(p.id);
+    this.round++;
+    this.cur = new Glass(this, picked, now);
+  }
+
+  /** Before the room's own rules: true when the game vouches for this move (a warp it made, a jump on the bridge, a
    * fall from it), false when it refuses it, null to leave it to the room.
    * @param {Player} p @param {WireState} s @param {number} now @returns {boolean | null} */
   vouch(p, s, now) {
@@ -73,9 +133,15 @@ export class PlazaGames {
     return this.cur ? this.cur.vouch(p, s, now) : null;
   }
   /** @param {number} id */
-  leave(id) { this.cur?.leave(id); }
+  leave(id) { this.drop(id); this.acted.delete(id); this.cur?.leave(id); }
   /** A newcomer: what is going on. @param {Player} p */
-  welcome(p) { if (this.cur) this.tell(p, this.cur.state()); }
+  welcome(p) { this.tell(p, this.state()); }
+  /** Who is playing a match now (still in it): the room sends them first to those watching. @returns {Set<number>} */
+  featured() {
+    const out = new Set();
+    if (this.cur && this.cur.phase !== 'results') for (const e of this.cur.who.values()) if (e.st === 'in') out.add(e.id);
+    return out;
+  }
 
   /** @param {Record<string, unknown>} m */
   send(m) { this.room.broadcast(JSON.stringify({ t: 'game', ...m })); }
@@ -84,140 +150,51 @@ export class PlazaGames {
   /** Move a player at once (onto a deck, back down): their game is told to put them there, and the room lets them.
    * @param {Player} p @param {Spot} at @param {number} now */
   warp(p, at, now) { p.warp = { x: at.x, y: at.y, h: at.h, until: now + 6000 }; this.tell(p, { g: 'glass', ev: 'warp', x: at.x, y: at.y, h: at.h, a: at.a }); }
-  /** @param {number[]} r [low, high] */
-  between([a, b]) { return a + this.random() * (b - a); }
 }
 
-// What both games share: contestants with numbers, out and done, a lobby, a round and its results.
-class Contest {
-  /** @param {PlazaGames} games @param {'rlgl' | 'glass'} g @param {number} now */
-  constructor(games, g, now) {
-    this.games = games; this.room = games.room; this.g = g; this.over = false;
-    /** @type {'lobby' | 'ready' | 'play' | 'results'} */
-    this.phase = 'lobby'; this.until = now; this.go = 0; this.ends = 0; this.places = 0;
+// ---------------------------------------------------------------- one match
+// The contestants are taken up to the deck on the cafeteria roof. When the match starts, jump row by row, left or
+// right. A tempered panel holds; the other breaks, and you fall to the plaza. Reach the auditorium roof before the time
+// is up. Whatever has been stood on is known to all, so those behind can follow.
+export class Glass {
+  /** @param {PlazaGames} games @param {Player[]} picked @param {number} now */
+  constructor(games, picked, now) {
+    this.games = games; this.room = games.room; this.over = false;
+    /** @type {'ready' | 'play' | 'results'} */
+    this.phase = 'ready'; this.go = now + G.TIMES.ready; this.ends = this.go + G.TIMES.play; this.until = this.go;
+    this.places = 0; this.downAt = 0;
     /** @type {Map<number, Entrant>} */
     this.who = new Map();
+    for (const p of picked) this.add(p);
+    const r = G.rng(1 + Math.floor(games.random() * 2 ** 31));
+    /** which side holds in each row: secret */
+    this.tempered = Array.from({ length: G.ROWS }, () => (r() < 0.5 ? 0 : 1));
+    /** what has been stood on: row * 2 + side -> 'safe' | 'broken' @type {Map<number, 'safe' | 'broken'>} */
+    this.panels = new Map();
+    picked.forEach((p, i) => games.warp(p, G.startSpot(i), now));
+    games.send({ g: 'glass', ev: 'start', round: games.round, go: this.go, ends: this.ends, list: this.list() });
+    const waiting = games.queue.length;
+    this.room.announce(`The glass bridge, match ${games.round}: ${this.who.size} contestant${this.who.size > 1 ? 's' : ''}.${waiting ? ` ${waiting} waiting for the next.` : ''}`);
   }
-  /** a contestant number, 001 to 456, not taken in this round */
+  /** a contestant number, 001 to 456, not taken in this match */
   number() {
     const taken = new Set([...this.who.values()].map(e => e.n));
     let n = 1 + Math.floor(this.games.random() * 456);
     while (taken.has(n)) n = (n % 456) + 1;
     return n;
   }
-  /** @param {Player} p @returns {Entrant} */
-  add(p) { const e = /** @type {Entrant} */ ({ id: p.id, n: this.number(), name: p.name, st: 'in' }); this.who.set(p.id, e); return e; }
+  /** @param {Player} p */
+  add(p) { this.who.set(p.id, { id: p.id, n: this.number(), name: p.name, st: 'in' }); }
   /** @param {Entrant} e @param {string} why */
-  out(e, why) { if (e.st !== 'in') return; e.st = 'out'; e.why = why; this.games.send({ g: this.g, ev: 'out', id: e.id, n: e.n, why, left: this.alive() }); }
+  out(e, why) { if (e.st !== 'in') return; e.st = 'out'; e.why = why; this.games.send({ g: 'glass', ev: 'out', id: e.id, n: e.n, why, left: this.alive() }); }
   /** @param {Entrant} e */
-  done(e) { if (e.st !== 'in') return; e.st = 'done'; e.place = ++this.places; this.games.send({ g: this.g, ev: 'done', id: e.id, n: e.n, place: e.place }); }
+  done(e) { if (e.st !== 'in') return; e.st = 'done'; e.place = ++this.places; this.games.send({ g: 'glass', ev: 'done', id: e.id, n: e.n, place: e.place }); }
   alive() { let n = 0; for (const e of this.who.values()) if (e.st === 'in') n++; return n; }
   list() { return [...this.who.values()].map(e => ({ id: e.id, n: e.n, st: e.st, place: e.place })); }
   /** @param {number} id */
   leave(id) { const e = this.who.get(id); if (e) this.out(e, 'left'); }
-  state() { return { g: this.g, ev: 'state', phase: this.phase, until: this.until, go: this.go, ends: this.ends, list: this.list() }; }
-  /** too few signed up: back to waiting @param {string} what */
-  cancel(what) { this.games.send({ g: this.g, ev: 'cancel' }); this.room.announce(`${what}: not enough contestants this time.`); this.over = true; }
-  /** the round is over: everyone still in is out, then the results for a few seconds @param {number} now @param {string} what @param {number} keep */
-  end(now, what, keep) {
-    for (const e of this.who.values()) this.out(e, 'time');
-    this.phase = 'results'; this.until = now + keep;
-    const won = [...this.who.values()].filter(e => e.st === 'done').sort((a, b) => (a.place ?? 0) - (b.place ?? 0));
-    this.games.send({ g: this.g, ev: 'end', until: this.until, list: this.list() });
-    const first = won[0];
-    this.room.announce(`${what}: ${won.length} of ${this.who.size} made it.${first ? ` First: contestant ${num(first.n)} (${first.name}).` : ''}`);
-  }
-  /** @param {Player} p @param {Record<string, unknown>} m @param {number} now */
-  text(p, m, now) {} // eslint-disable-line no-unused-vars
-  /** @param {Player} p @param {WireState} s @param {number} now @returns {boolean | null} */
-  vouch(p, s, now) { return null; } // eslint-disable-line no-unused-vars
-  /** @param {number} now */
-  tick(now) {} // eslint-disable-line no-unused-vars
-}
+  state() { return { phase: this.phase, round: this.games.round, until: this.until, go: this.go, ends: this.ends, list: this.list(), panels: [...this.panels].map(([k, v]) => [k >> 1, k & 1, v]) }; }
 
-// ---------------------------------------------------------------- Red Light, Green Light
-// Stand in the start box when the lobby closes. Walk west on green; on red, stop within the grace time and stay put.
-// Move on red, run, ride, or leave the course, and you are out. Cross the finish line before the time is up.
-export class RedLight extends Contest {
-  /** @param {PlazaGames} games @param {number} now */
-  constructor(games, now) {
-    super(games, 'rlgl', now);
-    this.until = now + RLGL.lobby; this.light = 'green'; this.switchAt = 0; this.redAt = 0;
-    games.send({ g: 'rlgl', ev: 'lobby', until: this.until });
-    this.room.announce('Red Light, Green Light opens on the plaza: stand in the start box by the cafeteria within 30 seconds.');
-  }
-  state() { return { ...super.state(), light: this.light }; }
-  /** @param {number} now */
-  tick(now) {
-    const players = this.room.players;
-    if (this.phase === 'lobby') {
-      if (now < this.until) return;
-      for (const p of players.values()) if (p.name && p.s && !p.s.ride && p.s.h < 1.5 && inStartBox(p.s.x, p.s.y)) this.add(p);
-      if (this.who.size < this.games.min) { this.cancel('Red Light, Green Light'); return; }
-      this.phase = 'ready'; this.go = now + 4000; this.ends = this.go + RLGL.play;
-      this.games.send({ g: 'rlgl', ev: 'start', go: this.go, ends: this.ends, list: this.list() });
-      return;
-    }
-    if (this.phase === 'results') { if (now >= this.until) this.over = true; return; }
-    if (this.phase === 'ready') {
-      for (const e of this.who.values()) { const p = players.get(e.id); if (!p?.s || !inStartBox(p.s.x, p.s.y) && !onCourse(p.s.x, p.s.y)) this.out(e, 'left'); }
-      if (now < this.go) return;
-      this.phase = 'play'; this.setLight('green', now);
-    }
-    if (now >= this.switchAt) this.setLight(this.light === 'green' ? 'red' : 'green', now);
-    const judging = this.light === 'red' && now >= this.redAt + RLGL.grace;
-    for (const e of this.who.values()) {
-      if (e.st !== 'in') continue;
-      const s = players.get(e.id)?.s;
-      if (!s) { this.out(e, 'left'); continue; }
-      if (s.ride) { this.out(e, 'motorbike'); continue; }
-      if (!onCourse(s.x, s.y)) { this.out(e, 'left the course'); continue; }
-      if (s.x <= RLGL.finishX) { this.done(e); continue; }
-      if (this.light === 'green' && s.v > RLGL.runs) { this.out(e, 'running'); continue; }
-      if (!judging) continue;
-      if (!e.anchor) e.anchor = { x: s.x, y: s.y }; // where they stopped: from now until green, stay there
-      else if (Math.hypot(s.x - e.anchor.x, s.y - e.anchor.y) > RLGL.drift) this.out(e, 'moved');
-    }
-    if (now >= this.ends || !this.alive()) this.end(now, 'Red Light, Green Light', RLGL.results);
-  }
-  /** @param {'green' | 'red'} light @param {number} now */
-  setLight(light, now) {
-    this.light = light; this.switchAt = now + this.games.between(light === 'green' ? RLGL.green : RLGL.red);
-    if (light === 'red') { this.redAt = now; for (const e of this.who.values()) e.anchor = null; }
-    this.games.send({ g: 'rlgl', ev: 'light', on: light });
-  }
-}
-
-// ---------------------------------------------------------------- the glass bridge
-// Sign up at the booth (E) during the lobby and you are taken up to the cafeteria roof. When the round starts, jump
-// row by row, left or right. A tempered panel holds; the other breaks, and you fall to the plaza. Reach the
-// auditorium roof before the time is up. Whatever has been stood on is known to all, so those behind can follow.
-export class Glass extends Contest {
-  /** @param {PlazaGames} games @param {number} now */
-  constructor(games, now) {
-    super(games, 'glass', now);
-    this.until = now + G.TIMES.lobby; this.downAt = 0;
-    const r = G.rng(1 + Math.floor(games.random() * 2 ** 31));
-    /** which side holds in each row: secret */
-    this.tempered = Array.from({ length: G.ROWS }, () => (r() < 0.5 ? 0 : 1));
-    /** what has been stood on: row * 2 + side -> 'safe' | 'broken' @type {Map<number, 'safe' | 'broken'>} */
-    this.panels = new Map();
-    games.send({ g: 'glass', ev: 'lobby', until: this.until });
-    this.room.announce('The glass bridge opens: sign up at the booth by the cafeteria (E) within 45 seconds.');
-  }
-  state() { return { ...super.state(), panels: [...this.panels].map(([k, v]) => [k >> 1, k & 1, v]) }; }
-  /** @param {Player} p @param {Record<string, unknown>} m @param {number} now */
-  text(p, m, now) {
-    if (m.join !== 1) return;
-    const no = (/** @type {string} */ why) => this.games.tell(p, { g: 'glass', ev: 'no', why });
-    if (this.phase !== 'lobby') return no('closed');
-    if (this.who.has(p.id)) return;
-    if (this.who.size >= G.MAX) return no('full');
-    if (!p.s || p.s.ride || p.s.h > 1.5 || !G.atBooth(p.s.x, p.s.y)) return no('far');
-    const e = this.add(p);
-    this.games.send({ g: 'glass', ev: 'join', id: e.id, n: e.n });
-    this.games.warp(p, G.startSpot(this.who.size - 1), now);
-  }
   /** @param {Player} p @param {WireState} s @param {number} now */
   vouch(p, s, now) {
     if (!this.who.has(p.id) || !G.inZone(s.x, s.y)) return null;
@@ -228,20 +205,18 @@ export class Glass extends Contest {
   /** @param {number} now */
   tick(now) {
     const players = this.room.players;
-    if (this.phase === 'lobby') {
-      if (now < this.until) return;
-      for (const e of this.who.values()) { const s = players.get(e.id)?.s; if (!s || !G.onStart(s.x, s.y, s.h)) this.out(e, 'left'); }
-      if (this.alive() < this.games.min) { this.down(now); this.cancel('The glass bridge'); return; }
-      this.phase = 'ready'; this.go = now + G.TIMES.ready; this.ends = this.go + G.TIMES.play;
-      this.games.send({ g: 'glass', ev: 'start', go: this.go, ends: this.ends, list: this.list() });
-      return;
-    }
     if (this.phase === 'results') {
       if (this.downAt && now >= this.downAt) { this.downAt = 0; this.down(now); }
       if (now >= this.until) this.over = true;
       return;
     }
-    if (this.phase === 'ready' && now >= this.go) this.phase = 'play';
+    if (this.phase === 'ready') {
+      for (const e of this.who.values()) if (!players.get(e.id)) this.out(e, 'left');
+      if (now < this.go) return;
+      // whoever is not up on the deck by now (their game never took them up, or they came down) is out
+      for (const e of this.who.values()) { const s = players.get(e.id)?.s; if (e.st === 'in' && (!s || !G.onStart(s.x, s.y, s.h))) this.out(e, 'left'); }
+      this.phase = 'play'; this.until = this.ends;
+    }
     for (const e of this.who.values()) {
       if (e.st !== 'in') continue;
       const s = players.get(e.id)?.s;
@@ -250,7 +225,7 @@ export class Glass extends Contest {
       if (G.onFinish(s.x, s.y, s.h)) { this.done(e); continue; }
       const pan = G.panelAt(s.x, s.y, s.h); if (!pan) continue;
       const k = pan.row * 2 + pan.side;
-      if (this.panels.has(k)) continue;
+      if (this.panels.has(k)) { if (this.panels.get(k) === 'broken') this.out(e, 'fell'); continue; } // nobody stands on broken glass
       const holds = this.tempered[pan.row] === pan.side;
       this.panels.set(k, holds ? 'safe' : 'broken');
       this.games.send({ g: 'glass', ev: holds ? 'safe' : 'break', row: pan.row, side: pan.side, id: e.id });
@@ -258,8 +233,17 @@ export class Glass extends Contest {
     }
     if (now >= this.ends || !this.alive()) {
       this.games.send({ g: 'glass', ev: 'shatter' }); // the glass left goes, and whoever is still on it
-      this.end(now, 'The glass bridge', G.TIMES.results); this.downAt = now + 3500;
+      this.end(now);
     }
+  }
+  /** the match is over: everyone still in is out, then the results for a few seconds @param {number} now */
+  end(now) {
+    for (const e of this.who.values()) this.out(e, 'time');
+    this.phase = 'results'; this.until = now + G.TIMES.results; this.downAt = now + 3500;
+    const won = [...this.who.values()].filter(e => e.st === 'done').sort((a, b) => (a.place ?? 0) - (b.place ?? 0));
+    this.games.send({ g: 'glass', ev: 'end', until: this.until, list: this.list() });
+    const first = won[0];
+    this.room.announce(`The glass bridge, match ${this.games.round}: ${won.length} of ${this.who.size} made it.${first ? ` First: contestant ${num(first.n)} (${first.name}).` : ''}`);
   }
   // Everyone still up on a deck back down to the plaza.
   /** @param {number} now */

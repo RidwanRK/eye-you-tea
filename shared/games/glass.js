@@ -9,10 +9,12 @@ export const ROWS = 15, LEN = 1.6, WIDE = 1.3, MID = 0.35; // panel: LEN along t
 export const START = { x0: 56.0, x1: 60.5, y0: -2.2, y1: 2.2, h: 12.45 }; // deck on the cafeteria roof
 export const FINISH = { x0: 9.0, x1: 14.6, y0: -2.2, y1: 2.2, h: 13.05 };  // deck on the auditorium roof
 export const GAP = (START.x0 - FINISH.x1 - ROWS * LEN) / (ROWS + 1);          // ≈ 1.09 m: too far to walk across, and a panel too long to jump over
-export const BOOTH = { x: 49.0, y: 13.5, r: 3.5 };                            // where to sign up, on the plaza by the cafeteria
+export const BOOTH = { x: 49.0, y: 13.5, r: 3.5 };                            // the pink circle to register in, on the plaza by the cafeteria
 export const ZONE = { x0: FINISH.x0 - 1, x1: START.x1 + 1, y0: -3.5, y1: 3.5 }; // the bridge and its decks, and the fall below them
-export const MAX = 16;
-export const TIMES = { lobby: 45000, ready: 5000, play: 150000, results: 8000 };
+// Contestants in one match. Fifteen rows break about 7.5 of them on average, so with 10 someone gets across most times
+// (85 %), and those at the back still have choices to make.
+export const MAX = 10;
+export const TIMES = { ready: 8000, play: 150000, results: 8000 }; // ready: from the call (and the lift up) to the first jump
 
 /** @typedef {{ row: number, side: number, x0: number, x1: number, y0: number, y1: number, h: number }} Panel */
 
@@ -42,7 +44,7 @@ export const inZone = (x, y) => inside(ZONE, x, y);
 /** @param {number} x @param {number} y */
 export const atBooth = (x, y) => Math.hypot(x - BOOTH.x, y - BOOTH.y) < BOOTH.r;
 
-// Places on the decks: where each contestant is put when the lobby closes (by order of signing up), and where
+// Places on the decks: where each contestant is put when their match is called (by order in line), and where
 // people are put back down on the plaza afterwards.
 /** @param {number} i */
 export const startSpot = i => ({ x: 57.2 + (i % 4) * 0.9, y: -1.5 + Math.floor(i / 4) * 1.0, h: START.h, a: -Math.PI / 2 });

@@ -1,28 +1,20 @@
 // @ts-check
-// Where the mini-games on the mosque plaza happen, the same for the game and the game server (server/games.js).
-// Map metres: x east, y north, h up. The plaza runs from the auditorium's east wall (x ≈ 14) to the cafeteria's
-// west arcade (x ≈ 52), between the globe lamps (y ≈ ±7) and the mosque (y < -17).
-
-// ---------------------------------------------------------------- Red Light, Green Light
-// From the start line by the cafeteria, west across the plaza to the finish line at the auditorium, on foot.
-export const RLGL = {
-  start: { x0: 50, x1: 53, y0: -14, y1: 9 },   // stand in here when the lobby closes to play
-  finishX: 18.5,                                 // across this line (going west) and you are safe
-  bounds: { x0: 14, x1: 56, y0: -17, y1: 13 },   // leave this and you are out
-  watcher: { x: 15.6, y: -2.5 },                 // the sentinel, its back to the auditorium wall
-  board: { x: 34, y: 13.2 },                     // the countdown board at the north edge of the course
-  lobby: 30000, play: 75000, results: 8000,      // ms
-  green: [2000, 5000], red: [2000, 4000],        // how long each light lasts, at random within these
-  grace: 700,                                    // ms after red to stop moving
-  drift: 0.45,                                   // metres of movement allowed during red, for jitter
-  runs: 2.6,                                     // m/s: faster than a walk (1.45) is running, and out
+// How people line up for the glass bridge over the mosque plaza (shared/games/glass.js), the same for the game and the
+// game server (server/games.js). Map metres: x east, y north.
+//
+// Register in the pink circle at the booth (E or a click); once enough have registered the next match is called after
+// a countdown, sooner when it is full, and takes the first in line. While a match is on, more can register for the
+// ones after it. Stray from the plaza, or be on a motorbike when your match is called, and you lose your place.
+export const LINE = {
+  min: 2,          // contestants a match needs in the public copies of the campus (1 in a private room)
+  call: 20000,     // ms from enough registered to the match being called, for more to join
+  full: 6000,      // ms to the call once the next match is full
+  area: { x: 38, y: 0, r: 75 }, // stay within this of the plaza while in line
+  gap: 400,        // ms between one player's register and leave, so a held key or a twitchy finger does not flood everyone
+  every: 250,      // ms: the line is told to everyone at most this often
+  slack: 1.5,      // metres round the circle the server still counts as in it (its idea of where you are lags a little)
 };
-
 /** @param {number} x @param {number} y */
-export const inStartBox = (x, y) => x >= RLGL.start.x0 && x <= RLGL.start.x1 && y >= RLGL.start.y0 && y <= RLGL.start.y1;
-/** @param {number} x @param {number} y */
-export const onCourse = (x, y) => x >= RLGL.bounds.x0 && x <= RLGL.bounds.x1 && y >= RLGL.bounds.y0 && y <= RLGL.bounds.y1;
-
-// ---------------------------------------------------------------- the scheduler
-// One plaza game at a time, taking turns, while enough people are near the plaza.
-export const PLAZA = { x: 35, y: 0, near: 110, gap: 100000, first: 20000 };
+export const inArea = (x, y) => Math.hypot(x - LINE.area.x, y - LINE.area.y) < LINE.area.r;
+/** @param {{ x: number, y: number, r: number }} c @param {number} x @param {number} y */
+export const inCircle = (c, x, y) => Math.hypot(x - c.x, y - c.y) < c.r;

@@ -85,10 +85,11 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #prompt kbd{background:var(--accent);color:#1b1410;border-radius:6px;padding:2px 9px;margin-right:8px;font:700 14px/1.5 ui-monospace,monospace}
 #gamePrompt{position:absolute;left:50%;bottom:112px;transform:translateX(-50%);background:rgba(20,16,14,.82);border-radius:10px;padding:8px 16px;font-size:15px;opacity:0;transition:opacity .2s}
 #gamePrompt.show{opacity:1}
+#gamePrompt button{pointer-events:auto;background:none;border:0;padding:0;margin:0 4px 0 0;color:inherit;font:inherit;cursor:pointer}
 #gamePrompt kbd,#gameBox kbd{background:#e8467c;color:#fff;border-radius:6px;padding:1px 8px;margin:0 6px 0 2px;font:700 13px/1.5 ui-monospace,monospace}
-#gameBox{position:absolute;left:50%;top:58px;transform:translateX(-50%);background:rgba(12,10,12,.86);border:1px solid rgba(232,70,124,.55);border-radius:10px;padding:6px 16px;font:600 14px/1.6 ui-monospace,Consolas,monospace;letter-spacing:.04em;text-align:center;white-space:nowrap;text-transform:uppercase}
+#gameBox{position:absolute;left:50%;top:58px;transform:translateX(-50%);background:rgba(12,10,12,.86);border:1px solid rgba(232,70,124,.55);border-radius:10px;padding:6px 16px;font:600 14px/1.6 ui-monospace,Consolas,monospace;letter-spacing:.04em;text-align:center;max-width:94vw;text-transform:uppercase}
 #gameBox .t{display:inline-block;color:#ff3b3b;font-size:22px;font-weight:800;margin:0 12px;font-variant-numeric:tabular-nums;text-shadow:0 0 10px rgba(255,59,59,.55)}
-#gameBox .g{color:#38e08a} #gameBox .r{color:#ff4b4b} #gameBox .me{color:#f7c6d6}
+#gameBox .me{color:#f7c6d6}
 .meter{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);width:240px;height:12px;border-radius:6px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.4);overflow:hidden}
 .meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3be38d,#ffd23f)} .meter.hot i{background:linear-gradient(90deg,#ffd23f,#ff3b3b)}
 #gameFeed{margin-top:2px;font-size:12px;color:rgba(255,255,255,.7);text-transform:none;letter-spacing:0}

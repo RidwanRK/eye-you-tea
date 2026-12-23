@@ -6,21 +6,30 @@
 // Players move on their own computers (the movement rules in shared/sim.js) and say where they are, up to 10 times a
 // second. The server believes them within limits: faster than a bike can go, inside a wall, or more messages than a
 // game sends, and the update is refused; enough refusals and the player is sent away. 15 times a second, each player is
-// sent the players near them (the NEAR nearest within RANGE metres), and every 2 seconds where everyone is, for the map.
+// sent the players near them (the NEAR nearest within RANGE metres) who have moved since, every one of those at least
+// every KEEP_ALIVE ms, and every 2 seconds where everyone is, for the map. Each state goes with the time it was true
+// (`when`), so that the game can draw it then (shared/smooth.js).
 // Chat goes to everyone in the room (any words; only control characters and text-direction tricks are taken out), and
 // the last HISTORY lines are given to each newcomer. The mini-games on the plaza run in here too (server/games.js).
 import { cleanName, cleanText } from '../shared/names.js';
-import { decodeStateMessage, encodeSnapshot, encodeMinimap, PROTOCOL } from '../shared/protocol.js';
+import { decodeStateMessage, encodeState, encodeSnapshot, encodeMinimap, PROTOCOL } from '../shared/protocol.js';
 import { PlazaGames } from './games.js';
 
 /** @typedef {import('../shared/protocol.js').WireState} WireState */
 /** @typedef {import('../shared/collision.js').Collision} Collision */
 /** What the room needs of a connection: server/channel.js wraps a WebSocket in this.
  * @typedef {{ send: (data: string | Uint8Array) => void, close: (code: number, reason: string) => void }} Conn */
-/** @typedef {{ id: number, conn: Conn, name: string, shirt: number, s: WireState | null, at: number, strikes: number[], count: number, window: number, said: number[], muted: boolean, warp: { x: number, y: number, h: number, until: number } | null }} Player */
+/** What a player was last sent of another: the time of that state, when it was sent, and the tick it was last near in.
+ * @typedef {{ t: number, at: number, tick: number }} Sent */
+/** s: the state believed, at: when it arrived, t: when it was true (server time), bytes: s as sent to others,
+ * clock: for turning the sender's clock into ours (`when`), sent: what this player has been sent of each one near
+ * @typedef {{ id: number, conn: Conn, name: string, shirt: number, s: WireState | null, at: number, t: number, bytes: Uint8Array | null, clock: { lo: number, prev: number, since: number } | null, sent: Map<number, Sent>, strikes: number[], count: number, window: number, said: number[], muted: boolean, warp: { x: number, y: number, h: number, until: number } | null }} Player */
 /** A chat line; id 0 is the game itself (mini-game results and the like). @typedef {{ id: number, name: string, text: string, time: number }} Line */
 
-export const CAPACITY = 100, RANGE = 150, NEAR = 30, TICK_HZ = 15, MAP_EVERY = 2000;
+// CAPACITY: each player sends up to 10 messages a second, and Cloudflare advises keeping one Durable Object under about
+// 1,000 a second (docs/SERVER.md); more people than this go to the next copy of the campus.
+export const CAPACITY = 100, RANGE = 150, NEAR = 30, TICK_HZ = 15, MAP_EVERY = 2000, KEEP_ALIVE = 500;
+const CLOCK_WINDOW = 5000; // ms: the quickest of the last 5 to 10 seconds' messages sets a sender's clock (`when`)
 const MAX_SPEED = 21, SLACK = 3; // m/s (a motorbike boosts to 18) and metres of leeway for messages arriving in bunches
 const PER_SECOND = 30, CUT_OFF = 100; // messages a second: more are ignored; far more and the player is sent away
 const STRIKES = 30, STRIKE_WINDOW = 10000; // refused updates within that many ms before the player is sent away
@@ -34,7 +43,7 @@ export class Room {
     this.col = col; this.spawn = spawn; this.capacity = capacity; this.now = now;
     /** @type {Map<number, Player>} */
     this.players = new Map();
-    this.nextId = 1; this.lastMap = 0;
+    this.nextId = 1; this.lastMap = 0; this.ticks = 0;
     /** @type {Line[]} */
     this.chat = [];
     this.games = new PlazaGames(this, games);
@@ -61,7 +70,7 @@ export class Room {
   }
 
   /** @param {number} id @param {Conn} conn @param {string} name @param {number} shirt @param {number} now @returns {Player} */
-  player(id, conn, name, shirt, now) { return { id, conn, name, shirt, s: null, at: now, strikes: [], count: 0, window: now, said: [], muted: false, warp: null }; }
+  player(id, conn, name, shirt, now) { return { id, conn, name, shirt, s: null, at: now, t: 0, bytes: null, clock: null, sent: new Map(), strikes: [], count: 0, window: now, said: [], muted: false, warp: null }; }
 
   /** @param {number} id */
   leave(id) {
@@ -78,9 +87,10 @@ export class Room {
     if (++p.count > CUT_OFF) { this.kick(id, 'too many messages'); return; }
     if (p.count > PER_SECOND) return;
     if (typeof data === 'string') { this.text(p, data); return; }
-    const s = decodeStateMessage(data);
-    if (!s || !p.name) return; // a state before saying who you are, or not a state at all
-    if (this.plausible(p, s, now)) { p.s = s; p.at = now; }
+    const m = decodeStateMessage(data);
+    if (!m || !p.name) return; // a state before saying who you are, or not a state at all
+    const s = m.s;
+    if (this.plausible(p, s, now)) { p.s = s; p.at = now; p.t = this.when(p, m.stamp, now); p.bytes = encodeState(s); }
     else {
       p.strikes = p.strikes.filter(t => now - t < STRIKE_WINDOW); p.strikes.push(now);
       if (p.strikes.length > STRIKES) this.kick(id, 'moved where no one can');
@@ -146,20 +156,62 @@ export class Room {
     return moved <= allowed || Math.hypot(s.x - this.spawn.x, s.y - this.spawn.y) < 4; // respawning puts you back at the main gate
   }
 
-  // 15 times a second: each player is sent the players near them.
+  // When a state was true, on the server's clock, from the time on the sender's clock it carries. The smallest
+  // (arrival - stamp) seen lately is how far their clock is from ours plus the quickest the network has been, so
+  // stamp + that is when the state would have arrived over the quickest network: what the network added on top (Wi-Fi,
+  // a resent packet) is taken out. Never later than now, and always after the state before; a nonsense stamp only
+  // spoils how its own sender is drawn.
+  /** @param {Player} p @param {number} stamp @param {number} now */
+  when(p, stamp, now) {
+    const c = p.clock ??= { lo: Infinity, prev: Infinity, since: now };
+    if (now - c.since >= CLOCK_WINDOW) { c.prev = c.lo; c.lo = Infinity; c.since = now; } // forget slowly: clocks drift, routes change
+    c.lo = Math.min(c.lo, now - stamp);
+    return Math.min(now, Math.max(p.t + 1, stamp + Math.min(c.lo, c.prev)));
+  }
+
+  // 15 times a second: each player is sent the players near them who have moved since they were last sent, and the
+  // others near them at least every KEEP_ALIVE ms (so the game knows they are still near: src/net-server.js).
   tick() {
-    const now = this.now(), all = [...this.players.values()], placed = all.filter(p => p.s && p.name);
-    for (const p of all) {
-      if (!p.name || !p.s) continue; // on the start screen there is nobody to see
-      const me = p.s;
-      /** @type {[number, Player][]} */
-      const near = [];
-      for (const q of placed) { if (q === p || !q.s) continue; const d = Math.hypot(q.s.x - me.x, q.s.y - me.y); if (d <= RANGE) near.push([d, q]); }
-      near.sort((a, b) => a[0] - b[0]); near.length = Math.min(near.length, NEAR);
-      p.conn.send(encodeSnapshot(now, near.map(([, q]) => ({ id: q.id, s: /** @type {WireState} */ (q.s) }))));
+    const now = this.now(), tick = ++this.ticks;
+    /** @type {Player[]} */
+    const placed = []; for (const p of this.players.values()) if (p.s && p.name) placed.push(p); // nobody to see from the start screen
+    const star = this.games.featured();
+    for (const p of placed) {
+      const near = this.nearest(p, placed, star), out = [];
+      for (const q of near) {
+        let e = p.sent.get(q.id); if (!e) p.sent.set(q.id, e = { t: -1, at: 0, tick });
+        e.tick = tick;
+        if (q.t > e.t || now - e.at >= KEEP_ALIVE) { e.t = q.t; e.at = now; out.push({ id: q.id, t: q.t, bytes: /** @type {Uint8Array} */ (q.bytes) }); }
+      }
+      if (p.sent.size > near.length) for (const [id, e] of p.sent) if (e.tick !== tick) p.sent.delete(id); // no longer near: sent in full if they come back
+      if (out.length) p.conn.send(encodeSnapshot(now, out));
     }
     this.games.tick(now);
     if (now - this.lastMap >= MAP_EVERY) { this.lastMap = now; this.broadcast(encodeMinimap(placed.map(q => ({ id: q.id, x: /** @type {WireState} */ (q.s).x, y: /** @type {WireState} */ (q.s).y })))); }
+  }
+
+  // The NEAR players nearest p within RANGE, nearest first: one pass, keeping the nearest so far in order. Those in
+  // `star` (still playing a mini-game's match) come before everyone else within RANGE, so a crowd watching does not
+  // hide the contestants.
+  /** @param {Player} p @param {Player[]} placed @param {Set<number>} [star] @returns {Player[]} */
+  nearest(p, placed, star) {
+    const me = /** @type {WireState} */ (p.s), R2 = RANGE * RANGE;
+    /** @type {number[]} */
+    const d2 = [];
+    /** @type {Player[]} */
+    const who = [];
+    for (const q of placed) {
+      if (q === p) continue;
+      const s = /** @type {WireState} */ (q.s), dx = s.x - me.x, dy = s.y - me.y;
+      let d = dx * dx + dy * dy;
+      if (d > R2) continue;
+      if (star?.has(q.id)) d -= R2;
+      if (d2.length === NEAR && d >= d2[NEAR - 1]) continue;
+      let i = Math.min(d2.length, NEAR - 1);
+      while (i > 0 && d2[i - 1] > d) { d2[i] = d2[i - 1]; who[i] = who[i - 1]; i--; }
+      d2[i] = d; who[i] = q;
+    }
+    return who;
   }
 
   /** @param {string | Uint8Array} data @param {number} [except] */

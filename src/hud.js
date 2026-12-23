@@ -96,6 +96,20 @@ export class HUD {
       c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,.85)'; c.strokeText(l.short || l.name, X, Y);
       c.fillStyle = '#2a201b'; c.fillText(l.short || l.name, X, Y);
     }
+    // where the mini-games are played: pink circles, filled and pulsing while one has people in line or a match on
+    // (markers, live: set by src/games/plaza-games.js)
+    const beat = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+    c.font = '700 13px system-ui, sans-serif';
+    for (const m of this.markers || []) {
+      const ex = (m.x - p.x) * ppm, ny = -(m.y - p.y) * ppm, X = R + ex * ca - ny * sa, Y = R + ex * sa + ny * ca;
+      if (Math.hypot(X - R, Y - R) > R - 16) continue;
+      const on = this.live?.has(m.key), r = Math.max(11, m.r * ppm);
+      c.beginPath(); c.arc(X, Y, r, 0, Math.PI * 2);
+      c.fillStyle = on ? `rgba(232,70,124,${(0.35 + 0.35 * beat).toFixed(2)})` : 'rgba(232,70,124,.22)'; c.fill();
+      c.lineWidth = 4; c.strokeStyle = '#fff'; c.stroke(); c.lineWidth = 2.5; c.strokeStyle = '#e8467c'; c.stroke();
+      c.lineWidth = 3.5; c.strokeStyle = 'rgba(255,255,255,.9)'; c.strokeText(m.label, X, Y + r + 10);
+      c.fillStyle = '#a0204f'; c.fillText(m.label, X, Y + r + 10);
+    }
     // the motorbike, while you are away from it
     if (!p.riding) {
       const ex = (p.bike.x - p.x) * ppm, ny = -(p.bike.y - p.y) * ppm, far = Math.min(1, (R - 40) / Math.max(1, Math.hypot(ex, ny)));

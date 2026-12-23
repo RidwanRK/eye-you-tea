@@ -1,108 +1,145 @@
-// The mini-games on this computer. The plaza games (Red Light, Green Light; the glass bridge) are run by the game
-// server (server/games.js), which tells everyone what happens as { t: 'game', ... } events; this shows them: the
-// watcher, the glass, the boards, a status line at the top, the announcer's captions, sounds, and contestant numbers by
-// name tags. The sports games (src/games/sports.js) need no server at all.
+// The mini-games on this computer. The glass bridge over the plaza is run by the game server (server/games.js), which
+// tells everyone what happens as { t: 'game', ... } events; this shows them: the glass, the boards, the pink circles,
+// the line at the top of the screen, the announcer's captions, sounds, and contestant numbers by name tags. The sports
+// games (src/games/sports.js) need no server at all.
+//
+// Walk into the pink circle at the booth and press E (or click) to register, and again to leave the line. The status
+// box says how many are registered and how many a match needs, when the next match is called, which match will be
+// yours, and how the one being played is going.
 // The feel is a tense game show, made of original parts: numbered contestants, a cold announcer, a buzzer, a drone and a
-// heartbeat, a watcher that turns its head.
-import { RedLightView, GlassView, clock } from './views.js';
+// heartbeat.
+import { GlassView, clock } from './views.js';
 import { GlassMode } from './glass-mode.js';
 import { Sports } from './sports.js';
 import { Sfx } from './sfx.js';
-import { KEY, copyState } from '../../shared/sim.js';
-import { PLAZA, inStartBox } from '../../shared/games/plaza.js';
+import { Circles, SPOTS } from './circles.js';
+import { copyState } from '../../shared/sim.js';
+import { LINE, inArea, inCircle } from '../../shared/games/plaza.js';
 import * as G from '../../shared/games/glass.js';
 
-const NAMES = { rlgl: 'Red Light, Green Light', glass: 'The glass bridge' };
-const WHY = { moved: 'Moved on red', running: 'Ran on green', motorbike: 'On a motorbike', 'left the course': 'Left the course', left: 'Left the game', time: 'Out of time', fell: 'The glass broke' };
+const NAME = 'The glass bridge';
+const WHY = { left: 'Left the game', time: 'Out of time', fell: 'The glass broke' };
 const num = n => String(n).padStart(3, '0');
+const nth = n => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export class Games {
   // g: { scene, camera, net, player, others, hud, audio, audioEnv, toast, $, col, character, setMode, freeRoam, getMode, useSun }
   constructor(g) {
-    this.g = g; this.sfx = new Sfx(g.audio); this.cur = null; this.feed = [];
-    this.rl = new RedLightView(g.useSun); this.glass = new GlassView(g.col, g.useSun);
-    g.scene.add(this.rl.group, this.glass.group);
+    this.g = g; this.sfx = new Sfx(g.audio); this.feed = [];
+    this.line = { q: [], call: 0, max: G.MAX, min: LINE.min, round: 0, m: null }; // the line, and the match (m) if one is on
+    this.glass = new GlassView(g.col, g.useSun); this.circles = new Circles(g.col);
+    g.scene.add(this.glass.group, this.circles.group);
+    g.hud.markers = SPOTS; g.hud.live = new Set();
     const caption = (t, sub, ms) => this.caption(t, sub, ms), prompt = h => this.prompt(h);
     this.sports = new Sports({ ...g, sfx: this.sfx, caption, prompt });
     this.glassMode = new GlassMode({ player: g.player, hud: g.hud, audio: g.audio, audioEnv: g.audioEnv, view: this.glass, sfx: this.sfx, started: () => this.started(), prompt, fell: () => this.toFreeRoam() });
     g.net.onGame = m => { try { this.on(m); } catch (e) { console.warn('mini-game event not understood', m, e); } };
     g.others.badge = id => this.badge(id);
     const $ = g.$; this.el = { box: $('gameBox'), line: $('gameLine'), feed: $('gameFeed'), cap: $('caption'), flash: $('flash'), prompt: $('gamePrompt') };
-    this.capUntil = 0; this.beat = 0; this.shownPrompt = null; this.lastBoard = 0;
+    this.el.prompt.addEventListener('click', e => { if (e.target.closest('[data-act]')) this.act(); }); // when the mouse is not captured
+    this.capUntil = 0; this.shownPrompt = null; this.lastBoard = 0; this.acted = 0;
   }
   get me() { return this.g.net.id; }
-  mine() { return this.cur?.list.get(this.me) || null; }
   now() { return this.g.net.serverNow(); }
-  started() { const c = this.cur; return !!c && c.g === 'glass' && (c.phase === 'play' || (c.phase === 'ready' && this.now() >= c.go)); }
-  near() { const P = this.g.player; return Math.hypot(P.x - PLAZA.x, P.y - PLAZA.y) < PLAZA.near + 20 || !!this.mine(); }
-  badge(id) { const e = this.cur?.list.get(id); return e ? { text: `#${num(e.n)}`, out: e.st === 'out' } : null; }
+  /** my entry in the match, or null */
+  mine() { return this.line.m?.list.get(this.me) || null; }
+  /** whether I am still playing the match */
+  playing() { return this.mine()?.st === 'in' && this.line.m.phase !== 'results'; }
+  queued() { return this.line.q.includes(this.me); }
+  started() { const m = this.line.m; return !!m && (m.phase === 'play' || (m.phase === 'ready' && this.now() >= m.go)); }
+  near() { const P = this.g.player; return Math.hypot(P.x - LINE.area.x, P.y - LINE.area.y) < LINE.area.r + 25; }
+  // whether to make a fuss (sound, caption): near the plaza, or in the match
+  audience() { return this.near() || !!this.mine(); }
+  badge(id) { const e = this.line.m?.list.get(id); return e ? { text: `#${num(e.n)}`, out: e.st === 'out' } : null; }
 
   // ---------------------------------------------------------------- what the server says
   on(m) {
-    const P = this.g.player;
     if (m.ev === 'warp') return this.warp(m);
-    if (m.ev === 'no') return this.g.toast({ closed: 'The glass bridge is not taking sign-ups now.', full: 'The glass bridge is full this round.', far: 'Stand at the booth, on foot, to sign up.' }[m.why] || 'Not now.', 3000);
-    if (m.ev === 'lobby' || m.ev === 'state') {
-      this.cur = { g: m.g, phase: m.phase || 'lobby', until: m.until, go: m.go || 0, ends: m.ends || 0, light: m.light || 'green', list: new Map() };
-      for (const e of m.list || []) this.cur.list.set(e.id, { n: e.n, st: e.st, place: e.place });
-      this.feed = [];
-      if (m.g === 'glass') { this.glass.reset(); for (const [row, side, st] of m.panels || []) this.glass.set(row, side, st, false); }
-      if (m.g === 'rlgl') this.rl.light(this.cur.light);
-      if (m.ev === 'lobby' && this.near()) { this.sfx.chime(); this.caption(NAMES[m.g], m.g === 'rlgl' ? 'Stand in the pink box by the cafeteria to play' : 'Sign up at the booth by the cafeteria (E)', 4500); }
-      return;
-    }
-    const c = this.cur; if (!c || c.g !== m.g) return;
-    const say = (t, sub, ms) => { if (this.near()) { this.sfx.chime(); this.caption(t, sub, ms); } };
+    if (m.g !== 'glass') return;
+    const L = this.line;
+    const say = (t, sub, ms) => { if (this.audience()) { this.sfx.chime(); this.caption(t, sub, ms); } };
     switch (m.ev) {
-      case 'join': c.list.set(m.id, { n: m.n, st: 'in' }); if (m.id === this.me) this.caption(`Contestant ${num(m.n)}`, 'Wait on the deck for the start', 4000); break;
-      case 'start': {
-        c.phase = 'ready'; c.go = m.go; c.ends = m.ends;
-        for (const e of m.list || []) c.list.set(e.id, { n: e.n, st: e.st });
-        const me = this.mine();
-        if (me) { this.sfx.chime(); this.caption(`Contestant ${num(me.n)}`, `${c.list.size} contestants · the round begins in a few seconds`, 3500); this.sfx.droneOn(); if (c.g === 'rlgl') P.mask = KEY.RUN | KEY.USE; }
-        else say(NAMES[c.g], `${c.list.size} contestants`, 2500);
-        break;
+      case 'no':
+        // the server had me a step or two behind, outside the circle: once more, now it knows where I am
+        if (m.why === 'far' && this.inCircle() && !this.retry) { this.retry = setTimeout(() => { this.retry = 0; this.acted = 0; this.act(); }, 700); return; }
+        return this.g.toast({
+          far: 'Stand inside the pink circle, on foot, to register for the glass bridge.', ride: 'Get off the motorbike to register.',
+          playing: 'You are still in this match.', already: 'You are already in the line for the glass bridge.',
+        }[m.why] || 'Not now.', 4000);
+      case 'drop':
+        if (m.why === 'self') this.g.toast('You left the line for the glass bridge.', 3000);
+        else { this.sfx.buzzer(0.05); this.caption('Out of the line', m.why === 'far' ? 'You went too far from the plaza · register again at the pink circle' : 'You were on a motorbike when your match was called', 4500, 'red'); }
+        return;
+      case 'state': {
+        this.setLine(m); L.m = m.match ? this.match(m.match) : null; this.feed = [];
+        this.glass.reset(); for (const [row, side, st] of m.match?.panels || []) this.glass.set(row, side, st, false);
+        return;
       }
-      case 'light':
-        c.phase = 'play'; c.light = m.on; this.rl.light(m.on);
-        if (!this.near()) break;
-        if (m.on === 'green') { this.sfx.hum(0.16 + Math.random() * 0.2); this.caption('Green light', '', 1100, 'green'); }
-        else { this.sfx.snap(); this.caption('Red light', '', 1100, 'red'); }
-        break;
+      case 'queue': {
+        const was = L.q.indexOf(this.me); this.setLine(m); const at = L.q.indexOf(this.me);
+        if (was < 0 && at >= 0) { this.sfx.chime(); this.caption('Registered', `${NAME} · ${nth(at + 1)} in line · ${this.yourMatch(at)}`, 4000); }
+        return;
+      }
+      case 'start': {
+        L.m = this.match({ phase: 'ready', round: m.round, go: m.go, ends: m.ends, until: m.go, list: m.list }); this.feed = [];
+        this.glass.reset();
+        const me = this.mine();
+        if (me) {
+          this.sfx.chime(); this.sfx.droneOn();
+          this.caption(`Contestant ${num(me.n)}`, `${NAME} · match ${m.round} · ${plural(L.m.list.size, 'contestant')} · it begins in ${Math.round((m.go - this.now()) / 1000)} s`, 4500);
+        } else say(`${NAME} · match ${m.round}`, `${plural(L.m.list.size, 'contestant')} · watch from the plaza`, 3000);
+        return;
+      }
+    }
+    const c = L.m; if (!c) return;
+    switch (m.ev) {
       case 'out': {
         const e = c.list.get(m.id); if (!e) break; e.st = 'out';
         this.log(`#${num(e.n)} eliminated · ${WHY[m.why] || m.why}`);
-        if (m.id === this.me) { this.flash(); this.sfx.buzzer(); this.caption(`Contestant ${num(e.n)}. Eliminated.`, WHY[m.why] || '', 3500, 'red'); if (c.g === 'rlgl') P.mask = 0; }
-        else if (this.near()) this.sfx.buzzer(0.04);
+        if (m.id === this.me) { this.flash(); this.sfx.buzzer(); this.sfx.droneOff(); this.caption(`Contestant ${num(e.n)}. Eliminated.`, WHY[m.why] || '', 3500, 'red'); }
+        else if (this.audience()) this.sfx.buzzer(0.04);
         break;
       }
       case 'done': {
         const e = c.list.get(m.id); if (!e) break; e.st = 'done'; e.place = m.place;
         this.log(`#${num(e.n)} safe · place ${m.place}`);
-        if (m.id === this.me) { this.sfx.ding(); this.caption(`Contestant ${num(e.n)}. Safe.`, `Place ${m.place}`, 3500, 'green'); if (c.g === 'rlgl') P.mask = 0; }
+        if (m.id === this.me) { this.sfx.ding(); this.sfx.droneOff(); this.caption(`Contestant ${num(e.n)}. Safe.`, `Place ${m.place}`, 3500, 'green'); }
         break;
       }
       case 'safe': case 'break':
         this.glass.set(m.row, m.side, m.ev === 'safe' ? 'safe' : 'broken');
         this.glassMode.verdict(m.row, m.side, m.ev === 'safe' ? 'safe' : 'broken');
-        if (m.ev === 'break' && this.near()) this.sfx.shatter(this.mine() ? 0.35 : 0.15);
+        if (m.ev === 'break' && this.audience()) this.sfx.shatter(this.mine() ? 0.35 : 0.15);
         break;
-      case 'shatter': this.glass.shatterAll(); this.glassMode.shatter(); if (this.near()) this.sfx.shatter(0.4); break;
+      case 'shatter': this.glass.shatterAll(); this.glassMode.shatter(); if (this.audience()) this.sfx.shatter(0.4); break;
       case 'end': {
         c.phase = 'results'; c.until = m.until;
         for (const e of m.list || []) { const k = c.list.get(e.id); if (k) Object.assign(k, { st: e.st, place: e.place }); }
         const all = [...c.list.values()], won = all.filter(e => e.st === 'done').length;
-        say(NAMES[c.g], `${won} of ${all.length} made it`, 4000);
-        P.mask = this.g.getMode() === this.glassMode ? P.mask : 0; this.sfx.droneOff();
+        say(`${NAME} · match ${c.round}`, `${won} of ${all.length} made it`, 4000);
+        if (this.mine()) this.sfx.droneOff();
         break;
       }
-      case 'cancel': say(NAMES[c.g], 'Not enough contestants this time', 3000); this.cur = null; P.mask = 0; this.sfx.droneOff(); break;
     }
+  }
+  setLine(m) { const L = this.line; L.q = Array.isArray(m.q) ? m.q : []; L.call = m.call || 0; L.max = m.max || L.max; L.min = m.min || L.min; L.round = m.round || 0; }
+  match(m) {
+    const c = { phase: m.phase, round: m.round || 0, go: m.go || 0, ends: m.ends || 0, until: m.until || 0, list: new Map() };
+    for (const e of m.list || []) c.list.set(e.id, { n: e.n, st: e.st, place: e.place });
+    return c;
+  }
+  // which match someone at position i (from 0) in line will be in
+  yourMatch(i) {
+    const L = this.line, ahead = Math.floor(i / L.max), on = L.m && L.m.phase !== 'results';
+    if (ahead === 0) return on ? 'you play in the next match, after this one' : 'you play in the next match';
+    return `${plural(ahead, 'match', 'matches')} before yours`;
   }
   // the server moves me: up to the bridge, or back down to the plaza
   warp(m) {
     const P = this.g.player, s = P.sim;
     if (s.ride) return; // the server only takes people on foot; a warp to someone riding is out of date
+    if (this.g.getMode() !== this.g.freeRoam && this.g.getMode() !== this.glassMode) this.g.setMode(this.g.freeRoam); // out of a sports game
     Object.assign(s, { x: m.x, y: m.y, h: m.h, vx: 0, vy: 0, vz: 0, heading: m.a ?? s.heading, speed: 0 });
     P.prev = copyState(s); P.acc = 0; P.yaw = s.heading + Math.PI;
     if (G.onStart(m.x, m.y, m.h)) this.g.setMode(this.glassMode);
@@ -110,62 +147,95 @@ export class Games {
   }
   toFreeRoam() { this.g.player.mask = 0; this.g.setMode(this.g.freeRoam); }
 
+  // ---------------------------------------------------------------- registering: E or a click in the pink circle
+  // whether I stand in the circle, on foot (judged from the position sent to the server, as the server will judge it,
+  // not the one drawn)
+  inCircle() { const s = this.g.player.sim; return inCircle(G.BOOTH, s.x, s.y) && s.h < 1.5; }
+  act() {
+    if (!this.inCircle() || this.g.player.riding || this.g.getMode() !== this.g.freeRoam) return false;
+    if (!this.g.net.canChat) { this.g.toast('The glass bridge needs the game server, which cannot be reached just now.', 4000); return true; }
+    if (performance.now() - this.acted < LINE.gap) return true;
+    this.acted = performance.now();
+    this.g.net.game(this.queued() ? { g: 'glass', leave: 1 } : { g: 'glass', join: 1 });
+    return true;
+  }
+  click() { return this.act(); } // a left click while the mouse is captured (src/main.js)
+
   // ---------------------------------------------------------------- keys: true when used
   key(e) {
     const mode = this.g.getMode();
     if (mode === this.glassMode) return this.glassMode.key(e);
     if (mode !== this.g.freeRoam) return false; // a sports game has the keys
-    if (e.code === 'KeyE' && !e.repeat && this.canSignUp()) { this.g.net.game({ g: 'glass', join: 1 }); return true; }
+    if (e.code === 'KeyE' && !e.repeat && this.inCircle()) return this.act();
+    if (e.code === 'KeyE' && this.queued() && this.sports.near()) { this.g.toast('You are in the line for the glass bridge: leave it first, or you will lose your place when your match is called.', 4000); return true; }
     return this.sports.key(e);
-  }
-  canSignUp() {
-    const c = this.cur, P = this.g.player;
-    return !!c && c.g === 'glass' && c.phase === 'lobby' && !this.mine() && !P.riding && P.h < 1.5 && G.atBooth(P.x, P.y);
   }
 
   // ---------------------------------------------------------------- every frame
   update(dt) {
-    this.rl.update(dt); this.glass.update(dt);
-    const c = this.cur, now = this.now(), me = this.mine();
-    this.rl.group.visible = c?.g === 'rlgl';
-    if (c && c.phase === 'results' && now > c.until + 1000) { this.cur = null; this.g.player.mask = this.g.getMode() === this.glassMode ? this.g.player.mask : 0; }
-    // heartbeat on red for those playing
-    if (c?.g === 'rlgl' && me?.st === 'in' && c.phase === 'play' && c.light === 'red' && (this.beat -= dt) <= 0) { this.beat = 0.7; this.sfx.beat(); }
-    this.status(c, now, me);
-    if (performance.now() - this.lastBoard > 250) { this.lastBoard = performance.now(); this.boards(c, now); }
-    if (this.g.getMode() === this.g.freeRoam) this.prompt(this.canSignUp() ? '<kbd>E</kbd>Sign up for the glass bridge' : this.sports.prompt() || (c?.g === 'rlgl' && c.phase === 'lobby' && this.near() && !inStartBox(this.g.player.x, this.g.player.y) ? 'Stand in the pink box by the cafeteria to play' : ''));
+    this.glass.update(dt);
+    const now = this.now(), L = this.line;
+    if (L.m && L.m.phase === 'ready' && now >= L.m.go) { L.m.phase = 'play'; L.m.until = L.m.ends; } // no event says so
+    if (L.m && L.m.phase === 'results' && now > L.m.until + 1000) L.m = null;
+    const live = new Set(L.q.length || L.m ? ['glass'] : []);
+    this.circles.update(dt, live); this.g.hud.live = live;
+    this.status(now);
+    if (performance.now() - this.lastBoard > 250) { this.lastBoard = performance.now(); this.boards(now); }
+    if (this.g.getMode() === this.g.freeRoam) this.prompt(this.circlePrompt() || this.sports.prompt() || this.edgePrompt());
     if (this.capUntil && performance.now() > this.capUntil) { this.capUntil = 0; this.el.cap.classList.remove('show'); }
   }
-  // the line at the top of the screen
-  status(c, now, me) {
-    const show = !!c && this.near();
+  // standing in the pink circle: what E (or a click) will do there
+  circlePrompt() {
+    if (!this.inCircle()) return '';
+    const L = this.line, at = L.q.indexOf(this.me);
+    const btn = text => `<button type="button" data-act>${text}</button>`;
+    if (this.g.player.riding) return 'Get off the motorbike to register';
+    if (!this.g.net.canChat) return 'The glass bridge needs the game server, which cannot be reached just now';
+    if (at >= 0) return `${btn('<kbd>E</kbd>or click: leave the line')} · you are ${nth(at + 1)} in line for the glass bridge`;
+    if (this.playing()) return '';
+    const n = L.q.length, more = Math.max(0, L.min - n);
+    return `${btn('<kbd>E</kbd>or click: register for the glass bridge')} · ${n ? `${n} in line` : 'nobody in line yet'}${more ? ` · ${more} more needed to start` : ''}`;
+  }
+  // in the line and heading away from the plaza: a warning before the place is lost
+  edgePrompt() {
+    const P = this.g.player;
+    if (!this.queued() || inArea(P.x, P.y) && Math.hypot(P.x - LINE.area.x, P.y - LINE.area.y) < LINE.area.r - 15) return '';
+    return 'Stay near the plaza, or you lose your place in the line for the glass bridge';
+  }
+
+  // the box at the top of the screen, while I am in the line or the match, or near the plaza with something going on
+  status(now) {
+    const L = this.line, show = this.queued() || !!this.mine() || (this.near() && (L.q.length > 0 || !!L.m));
     this.el.box.classList.toggle('hidden', !show); if (!show) return;
-    const t = ms => `<span class="t">${clock(ms)}</span>`, left = [...c.list.values()].filter(e => e.st === 'in').length, you = me ? ` · <span class="me">you: #${num(me.n)}</span>` : '';
-    let line;
-    if (c.phase === 'lobby') line = `${NAMES[c.g]}${t(c.until - now)}${c.g === 'rlgl' ? `${this.inBox()} in the box` : `${c.list.size} signed up`}${you}`;
-    else if (c.phase === 'ready') line = `${NAMES[c.g]} · begins in${t(c.go - now)}${you}`;
-    else if (c.phase === 'play') line = `${c.g === 'rlgl' ? `<span class="${c.light === 'red' ? 'r' : 'g'}">${c.light} light</span>` : NAMES[c.g]}${t(c.ends - now)}${left} of ${c.list.size} left${you}`;
-    else line = `${NAMES[c.g]} · ${[...c.list.values()].filter(e => e.st === 'done').length} of ${c.list.size} made it`;
-    if (this.el.line.innerHTML !== line) this.el.line.innerHTML = line;
+    const html = this.lineText(now);
+    if (this.el.line.innerHTML !== html) this.el.line.innerHTML = html;
     const feed = this.feed.slice(-2).join(' · ');
     if (this.el.feed.textContent !== feed) this.el.feed.textContent = feed;
   }
-  inBox() { let n = inStartBox(this.g.player.x, this.g.player.y) ? 1 : 0; for (const p of this.g.net.peers.values()) if (p.play && p.s && inStartBox(p.s.x, p.s.y)) n++; return n; }
-  boards(c, now) {
-    const red = '#ff3b3b', pink = '#ff6f9c', white = '#f4f0ea', green = '#3be38d';
-    const tally = () => { const all = [...c.list.values()]; return `${all.filter(e => e.st === 'in').length + all.filter(e => e.st === 'done').length}/${all.length}`; };
-    if (c?.g === 'rlgl') {
-      const t = c.phase === 'lobby' ? c.until : c.phase === 'ready' ? c.go : c.phase === 'play' ? c.ends : now;
-      this.rl.board.draw([[clock(t - now), red, 0.42], [c.phase === 'play' ? (c.light === 'red' ? 'RED LIGHT' : 'GREEN LIGHT') : c.phase.toUpperCase(), c.light === 'red' && c.phase === 'play' ? red : green, 0.16], [c.list.size ? `ALIVE ${tally()}` : 'STAND IN THE BOX', pink, 0.13]]);
+  lineText(now) {
+    const L = this.line, t = ms => `<span class="t">${clock(ms)}</span>`, c = L.m, me = this.mine(), at = L.q.indexOf(this.me);
+    const parts = [];
+    if (c && c.phase === 'ready') parts.push(`${NAME} · match ${c.round} begins in${t(c.go - now)}${plural(c.list.size, 'contestant')}`);
+    else if (c && c.phase === 'play') parts.push(`${NAME}${t(c.ends - now)}${[...c.list.values()].filter(e => e.st === 'in').length} of ${c.list.size} left`);
+    else {
+      parts.push(c ? `${NAME} · match ${c.round}: ${[...c.list.values()].filter(e => e.st === 'done').length} of ${c.list.size} made it` : NAME);
+      if (L.call) parts.push(`next match in${t(L.call - now)}${Math.min(L.q.length, L.max)}/${L.max} registered${L.q.length > L.max ? ` · ${L.q.length - L.max} for later` : ''}`);
+      else if (L.q.length < L.min) parts.push(`${L.q.length} registered · waiting for ${plural(L.min - L.q.length, 'more player')}`);
     }
-    if (c?.g === 'glass') {
-      const t = c.phase === 'lobby' ? c.until : c.phase === 'ready' ? c.go : c.phase === 'play' ? c.ends : now;
-      this.glass.board.draw([[clock(t - now), red, 0.42], [c.phase === 'play' ? 'CROSS' : c.phase.toUpperCase(), white, 0.15], [`ALIVE ${tally()}`, pink, 0.14]]);
-      this.glass.booth.draw([['GLASS BRIDGE', pink, 0.2], [c.phase === 'lobby' ? `SIGN UP · E · ${clock(c.until - now)}` : 'IN PROGRESS', c.phase === 'lobby' ? green : white, 0.15], [`${c.list.size}/${G.MAX}`, white, 0.14]]);
-    } else {
-      this.glass.board.draw([['--:--', '#5a1010', 0.42], ['GLASS BRIDGE', white, 0.15]]);
-      this.glass.booth.draw([['GLASS BRIDGE', pink, 0.2], ['OPENS NOW AND THEN', white, 0.13], ['WATCH THE CHAT', white, 0.11]]);
-    }
+    if (c && c.phase !== 'results' && L.q.length) parts.push(`${L.q.length} waiting`);
+    if (me && c.phase !== 'results') parts.push(`<span class="me">you: #${num(me.n)}${me.st === 'out' ? ' · out' : me.st === 'done' ? ' · safe' : ''}</span>`);
+    else if (at >= 0) parts.push(`<span class="me">you: ${nth(at + 1)} in line · ${this.yourMatch(at)}</span>`);
+    return parts.join(' · ');
+  }
+  boards(now) {
+    const red = '#ff3b3b', pink = '#ff6f9c', white = '#f4f0ea', green = '#3be38d', dim = '#5a1010';
+    const L = this.line, d = L.m;
+    const tally = () => { const all = [...d.list.values()]; return `${all.filter(e => e.st !== 'out').length}/${all.length}`; };
+    const lineText = L.call ? [`NEXT MATCH ${clock(L.call - now)}`, green] : L.q.length ? [`${L.q.length} IN LINE · NEED ${L.min}`, white] : ['REGISTER HERE', green];
+    if (d && d.phase !== 'results') this.glass.board.draw([[clock((d.phase === 'ready' ? d.go : d.ends) - now), red, 0.42], [d.phase === 'play' ? 'CROSS' : 'GET READY', white, 0.15], [`ALIVE ${tally()}`, pink, 0.14]]);
+    else if (d) this.glass.board.draw([['DONE', red, 0.32], [`${[...d.list.values()].filter(e => e.st === 'done').length}/${d.list.size} MADE IT`, green, 0.16]]);
+    else this.glass.board.draw([[L.call ? clock(L.call - now) : '--:--', L.call ? red : dim, 0.42], ['GLASS BRIDGE', white, 0.15]]);
+    this.glass.booth.draw([['GLASS BRIDGE', pink, 0.2], lineText.concat(0.15), [d && d.phase !== 'results' ? `MATCH ${d.round} ON · ${L.q.length}/${L.max}` : `${L.q.length}/${L.max}`, white, 0.14]]);
   }
 
   // ---------------------------------------------------------------- the announcer

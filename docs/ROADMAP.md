@@ -87,9 +87,9 @@ it works, what it costs, how to moderate, and what was measured live: [SERVER.md
 |---|---|
 | Cloudflare Workers + Durable Objects | **Done.** One Worker serves the site and the server (`wrangler.jsonc`), so a push publishes both. The Hibernation API is used for the sockets; each copy of the campus runs its tick while anyone is in it, and stops when it empties. SQLite-backed objects, as the free plan requires. |
 | One object per copy of the campus, ~100 players | **Done.** `main-1`; when full, the next player is told so and goes on to `main-2` (up to 50) rather than to the emptiest: people see each other. `?room=name` is its own copy. With 200 stand-ins, 100 went to each. |
-| Binary messages | **Done.** 16 bytes from a player (positions to 1.2 cm), 17 per player to them; names once, as JSON. |
+| Binary messages | **Done.** 16 bytes from a player (positions to 1.2 cm), 17 per player to them; names once, as JSON. Since Phase 5, 20 and 19, with the time each state was true. |
 | 15–20 updates a second, only the players near you | **Done.** 15 a second, the 30 nearest within 150 m, and everyone on the map every 2 s. Measured: 4.3 / 6.6 / 5.8 KB/s per player with 20 / 100 / 200 players crowded together, flat as planned. One tick for 100 players: 1.64 ms. On Cloudflare: 15.2 updates a second. |
-| Drawing others in the past, on the server's clock | **Done.** 120 ms behind, between two updates, the clock set by pings. Locally the largest step a drawn player made between frames was 9 cm. Live, the network sometimes holds updates back for about 0.36 s, which shows as a brief stop and a small jump; carrying players on through it was tried and made it worse (SERVER.md). |
+| Drawing others in the past, on the server's clock | **Done, and redone in Phase 5.** Updates were drawn at the times the server sent them, not the times their states were true, so others stopped for 66 ms in every 200 even with two players (the lag players saw). Now each state carries its time, and the delay follows the connection (SERVER.md, *Smoothness and load*). |
 | The server checks moves | **Done.** Speed (14 m/s, with leeway), walls and posts (`data/collision.json`), height, message rate; refused moves are ignored, persistent ones send the player away. Moves made by the real movement rules are never refused (200 stand-ins, none sent away). |
 | Safety, kick and ban | **Done, without bans.** Size and rate limits, names cleaned, moderators can see who is in a copy of the campus and send someone away (behind a secret token). A player sent away is told why and does not fall back to the relays. **Bans: later** (built, then left out for now). Without accounts a ban can only be against an internet address, and on campus Wi-Fi one address is many students; sign-in (Phase 4) would let a ban touch one person. |
 | Relays as a fallback for one release, then removed | **Fallback done** (`src/net.js` tries the server, `src/net-relays.js` is the old code). **Removing it** waits, as planned, for a release of the server without trouble. |
@@ -104,14 +104,19 @@ mini-games that are cheaper to run took their place. If racing comes back, it wi
 |---|---|
 | Chat | **Done.** Everyone in the same copy of the campus: a box at the top left (Enter or /), and bubbles over heads. Any words: only control characters and text-direction tricks are taken out. One line every 1.5 s; the last 30 lines for newcomers; moderators can read and mute. The plaza games announce themselves in it. |
 | Motorbikes instead of bicycles | **Done**, everywhere: cruise 9 m/s, boost 18 m/s, grip and lean for those speeds, brakes of 10 m/s², an engine whose note climbs through four gears. A new model (`src/motorbike.js`); the parked bicycles stay as scenery. The wire format carries speeds to 25.5 m/s and a protocol version: an old copy of the game is asked to reload. |
-| Multiplayer mini-games | **Done**: Red Light, Green Light across the plaza, and a glass bridge from the cafeteria roof to the auditorium roof (`server/games.js`, `src/games/`). Run inside each copy of the campus and judged from where players already say they are, so they add one message per player per round at most. A tense game-show feel from original parts: contestant numbers, an announcer, a wooden watcher with lamp eyes. |
+| Multiplayer mini-games | **Done**: a glass bridge from the cafeteria roof to the auditorium roof (`server/games.js`, `src/games/`). Register in its pink circle (on the minimap too); matches of up to 10 are called once two are in line, one at a time. Run inside each copy of the campus and judged from where players already say they are, so it adds a message per player only to register or leave the line. |
 | Single-player mini-games | **Done**: penalties at the central field and an over in the cricket nets, in the game alone; best scores kept in the browser. |
 | Accounts | **Later**, as planned: Google sign-in for the IUT domain would allow per-person scores, and bans. |
 
 ## Phase 5 — Operating it at IUT scale
 
-- **Load-test bots:** a Node script that opens N WebSocket clients walking random paths, run against staging with
-  100, 300 and 1,000 bots. Watch the DO's CPU time per tick and the bytes per client.
+- **Load-test bots: done locally (2026-12-24)**, against Cloudflare still to do. `npm run bots` plays stand-ins by the
+  game's rules, with network delay, jitter and hold-backs, and watchers who draw them as the game does and score how
+  smoothly. It found why others looked as if they lagged even with two players, now fixed: frames with a moving player
+  drawn frozen went from 24–51% to 0–8%, and in the game itself from 19% to none. The server's rules for 500 crowded
+  players went from 95 ms a tick (over the 66 ms there is) to 15 ms. A copy of the campus still holds 100, because of
+  what Cloudflare advises one object to receive; 500 are five copies, or one through gateways (designed, not built).
+  All in [SERVER.md](SERVER.md), *Smoothness and load*.
 - **Monitoring:** Workers analytics and logs, plus client error reporting (Sentry's free tier or a small `/log` endpoint).
 - **A staging environment** (a separate Worker and Pages branch) so changes are tested before the whole university
   sees them.
@@ -129,5 +134,5 @@ Each phase is its own piece of work. Recommended order: 0 → 1 → 2 → 3 → 
   bytes downloaded and time to start, run the Vitest suite, and check that an offline reload still starts solo play.
 - **Phase 3:** run local `wrangler dev` with 2–3 browser tabs and then 200 bots. Bandwidth per client should stay flat as
   bots are added, and server tick time should stay below the tick interval.
-- **Phase 4:** play each plaza game with 2 browsers, one with throttled network (DevTools "Slow 4G"): nobody should be
-  put out on red who stopped in time, and the glass should break under the right player.
+- **Phase 4:** play the glass bridge with 2 browsers, one with throttled network (DevTools "Slow 4G"), and bots
+  (`npm run game-bots`): the glass should break under the right player.

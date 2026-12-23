@@ -29,13 +29,6 @@ export class Sfx {
   beat(vol = 0.16) { this.note('sine', [70, 42], 0, 0.16, vol); this.note('sine', [64, 40], 0.2, 0.2, vol * 0.8); } // a heartbeat
   creak() { this.note('sawtooth', [210, 160], 0, 0.5, 0.025); this.noise(0, 0.4, 0.05, 1800, 4200); }
   shatter(vol = 0.35) { this.noise(0, 0.9, vol, 2500, 9000); this.noise(0.03, 0.5, vol * 0.6, 900, 2400); for (let i = 0; i < 6; i++) this.note('triangle', 2400 + Math.random() * 3000, 0.05 + Math.random() * 0.4, 0.12, 0.03); }
-  snap() { this.note('square', [520, 260], 0, 0.14, 0.05); this.noise(0, 0.12, 0.08, 300, 900); } // the watcher's head turning
-  // The watcher's tune, sung while its back is turned: an original phrase of eight notes on a pentatonic scale. tempo:
-  // seconds a note; it changes every time, so the length of green cannot be counted.
-  hum(tempo) {
-    const scale = [0, 2, 4, 7, 9, 12], tune = [2, 3, 4, 3, 2, 1, 2, 0];
-    tune.forEach((k, i) => this.note('triangle', 392 * Math.pow(2, scale[k] / 12), i * tempo, tempo * 0.9, 0.05));
-  }
   // a low drone for as long as a round is on
   droneOn() {
     const c = this.ctx; if (!c || this.drone) return;

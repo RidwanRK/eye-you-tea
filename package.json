@@ -11,7 +11,8 @@
     "check": "tsc -p jsconfig.json",
     "export:collision": "node scripts/export-collision.js",
     "serve": "npm run build && wrangler dev",
-    "bots": "node scripts/bots.js"
+    "bots": "node scripts/bots.js",
+    "game-bots": "node scripts/game-bots.js"
   },
   "dependencies": {
     "three": "0.187.0"
