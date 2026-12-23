@@ -42,7 +42,7 @@ function toSpawn(s, { spawn }) {
 }
 /** @param {BikeState} b @param {number} x @param {number} y @param {number} heading */
 function park(b, x, y, heading) { Object.assign(b, { x, y, heading, v: 0, steer: 0.22, lean: -PARK_LEAN, throttle: 0, footDown: 0 }); }
-// On the motorbike at a place, standing still (the start of a race, or back at the last gate).
+// On the motorbike at a place, standing still.
 /** @param {PlayerState} s @param {number} x @param {number} y @param {number} heading */
 export function mount(s, x, y, heading) {
   Object.assign(s, { ride: true, x, y, h: 0, vx: 0, vy: 0, vz: 0, heading, speed: 0 });
@@ -152,37 +152,4 @@ function clear(x, y, dx, dy, col) {
   const [fx, fy] = col.resolve(nx + dx * NOSE, ny + dy * NOSE, 0.24, true);
   [nx, ny] = col.resolve(fx - dx * NOSE, fy - dy * NOSE, 0.38, true);
   return [nx, ny];
-}
-
-// Riders bump each other: each motorbike is a capsule (REAR to NOSE along its heading, BODY wide). Two that overlap are
-// pushed apart, half each, and whoever was riding into the other loses the part of their speed that went into it.
-// Run after every rider has taken their step, always in the same order (the race server sorts them by id).
-/** @param {PlayerState[]} riders changed in place @param {Collision} col */
-export function collidePlayers(riders, col) {
-  for (let i = 0; i < riders.length; i++) for (let j = i + 1; j < riders.length; j++) {
-    const A = riders[i], B = riders[j];
-    if (!A.ride || !B.ride || Math.abs(A.x - B.x) > 3 || Math.abs(A.y - B.y) > 3) continue;
-    const [p, q] = closest(A.bike, B.bike), d = Math.hypot(q[0] - p[0], q[1] - p[1]);
-    if (d >= BODY * 2) continue;
-    // apart along the line between the closest points; if those meet, between the middles; if those meet too, east
-    const [nx, ny] = d > 1e-6 ? [q[0] - p[0], q[1] - p[1]] : Math.hypot(B.x - A.x, B.y - A.y) > 1e-6 ? [B.x - A.x, B.y - A.y] : [1, 0];
-    const n = Math.hypot(nx, ny), ux = nx / n, uy = ny / n, push = (BODY * 2 - d) / 2;
-    for (const [r, k] of /** @type {[PlayerState, number][]} */ ([[A, -1], [B, 1]])) {
-      const b = r.bike, [hx, hy] = ahead(b.heading), into = (hx * ux + hy * uy) * -k * Math.sign(b.v); // > 0: riding at the other
-      if (into > 0) b.v *= 1 - 0.6 * Math.min(1, into);
-      [b.x, b.y] = clear(b.x + ux * push * k, b.y + uy * push * k, hx, hy, col);
-      r.x = b.x; r.y = b.y; r.speed = Math.abs(b.v);
-    }
-  }
-}
-// The closest points of two motorbikes' centre lines.
-/** @param {BikeState} a @param {BikeState} b @returns {[[number, number], [number, number]]} */
-function closest(a, b) {
-  const [ax, ay] = ahead(a.heading), [bx, by] = ahead(b.heading), L = REAR + NOSE;
-  const p0 = [a.x - ax * REAR, a.y - ay * REAR], q0 = [b.x - bx * REAR, b.y - by * REAR];
-  const u = [ax * L, ay * L], v = [bx * L, by * L], w = [p0[0] - q0[0], p0[1] - q0[1]];
-  const A = L * L, B = u[0] * v[0] + u[1] * v[1], C = L * L, D = u[0] * w[0] + u[1] * w[1], E = v[0] * w[0] + v[1] * w[1], den = A * C - B * B;
-  let s = den > 1e-9 ? clamp((B * E - C * D) / den, 0, 1) : 0, t = (B * s + E) / C;
-  if (t < 0) { t = 0; s = clamp(-D / A, 0, 1); } else if (t > 1) { t = 1; s = clamp((B - D) / A, 0, 1); }
-  return [[p0[0] + u[0] * s, p0[1] + u[1] * s], [q0[0] + v[0] * t, q0[1] + v[1] * t]];
 }

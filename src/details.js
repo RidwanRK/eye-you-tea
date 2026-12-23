@@ -115,8 +115,8 @@ function waterline(poly, ctx) { // white salts along the foot of the walls that 
   for (const [e, x0, x1, z] of [[f.side(0, 0, 32.5, 0), SCREEN_U + 0.3, 32.5, 0.03], [f.side(32.5, 0, 39, 0), 0, 6.5, 0.03], [f.side(39, 0, 39, 5.5), 0, 5.5, 0.03], [f.side(39, 5.5, 39, 39.5), 0, 16.8, 0.03]]) stain(ctx.batch, e.m, x0, Math.min(x1, e.L), 0.0, 0.95, z, 5);
 }
 export function stain(batch, m, x0, x1, y0, y1, z, tile) { const g = new THREE.PlaneGeometry(x1 - x0, y1 - y0).toNonIndexed(), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (x1 - x0) / tile + x0 / tile); batch.add('stain', g.translate((x0 + x1) / 2, (y0 + y1) / 2, z), m); }
-function gatePlates(g, { batch, col }) { // on the first slab, either side of the arch
-  const b = brush(batch, col, place(g.x, g.y, g.rot + UP)), z = 2 * 1.95 + 0.425 + 0.03; for (const s of [-1, 1]) { b.tone(0x9fb4bb, 1.0, 0.48, 0.03, s * 5.3, 1.75, z); b.pic('noentry', 0.96, 0.44, s * 5.3, 1.75, z + 0.025); }
+function gatePlates(g, { batch, col }) { // small green and white plaques on the first slab, either side of the arch
+  const b = brush(batch, col, place(g.x, g.y, g.rot + UP)), z = 2 * 1.95 + 0.425 + 0.03; for (const s of [-1, 1]) b.pic('gatePlaque', 0.3, 0.5, s * 5.3, 1.6, z + 0.01);
 }
 
 // ---------------------------------------------------------------- Pocket Gate

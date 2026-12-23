@@ -38,7 +38,16 @@ const LIST = [
   ['gate2', 1152, 216, (g, w, h) => { fill(g, '#1d3a30', 0, 0, w, h); g.strokeStyle = '#51675c'; g.lineWidth = 5; g.strokeRect(4, 4, w - 8, h - 8); text(g, 'الجامعة الإسلامية للتكنولوجيا', w / 2, 66, 88, '#efe9d6', { font: ARABIC, rtl: 1, max: w * 0.92 }); text(g, 'UNIVERSITE ISLAMIQUE DE TECHNOLOGIE', w / 2, 156, 62, '#efe9d6', { font: SERIF, weight: 600, max: w * 0.95 }); }],
   ['crest', 200, 310, (g, w, h) => crest(g, w / 2, h / 2 + 2, 300)], ['globe', 240, 240, (g, w) => globe(g, w / 2, w / 2, w / 2 - 3)],
   ['prayer', 420, 100, board('#0f5a3a', '#eef3ea', [['FEMALE PRAYER ROOM', 0.42, 0.54]])],
-  ['noentry', 260, 120, board('#d5e8ee', '#1f5a70', [['NO ENTRY', 0.42, 0.53, { font: SERIF }]])],
+  ['danger', 300, 218, (g, w, h) => { // green board on the pond wall: skull and crossbones over DANGER
+    fill(g, '#1f7d4b', 0, 0, w, h); g.strokeStyle = '#e9efe6'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, h - 12);
+    g.strokeStyle = '#eef2ea'; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.moveTo(w / 2 - 34, 30); g.lineTo(w / 2 + 34, 82); g.moveTo(w / 2 + 34, 30); g.lineTo(w / 2 - 34, 82); g.stroke();
+    disc(g, '#eef2ea', w / 2, 50, 22); fill(g, '#eef2ea', w / 2 - 12, 62, 24, 16); disc(g, '#1f7d4b', w / 2 - 8, 48, 6); disc(g, '#1f7d4b', w / 2 + 8, 48, 6);
+    text(g, 'DANGER', w / 2, 118, 40, '#f4e86a', { max: w - 30 }); text(g, 'NOT SAFE FOR SWIMMING', w / 2, 160, 21, '#eef2ea', { max: w - 30 }); text(g, 'STAY AWAY FROM THE POOL', w / 2, 188, 21, '#eef2ea', { max: w - 30 });
+  }],
+  ['gatePlaque', 90, 150, (g, w, h) => { // small plaque on the gate's piers: a white pointed cap over a green body
+    shape(g, '#f1f3ee', w / 2, 2, w - 6, 34, w - 6, 46, 6, 46, 6, 34); fill(g, '#1f8a52', 6, 46, w - 12, 72); fill(g, '#f1f3ee', 6, 118, w - 12, 18); shape(g, '#1f8a52', 6, 136, w - 6, 136, w / 2, 148);
+    disc(g, '#f1f3ee', w / 2 - 3, 82, 17); disc(g, '#1f8a52', w / 2 + 3, 79, 15); // a crescent
+  }],
   ['speed', 160, 220, (g, w, h) => { fill(g, '#eef0ef', 0, 0, w, h); disc(g, '#c4242b', w / 2, 100, 74); disc(g, '#f6f6f3', w / 2, 100, 57); text(g, 'SPEED LIMIT', w / 2, 66, 13, '#222'); text(g, '15', w / 2, 102, 56, '#1b1b1b'); text(g, 'km/h', w / 2, 138, 18, '#222'); text(g, 'Drive slowly', w / 2, 197, 19, '#444'); }],
   ['nws', 440, 120, (g, w, h) => { fill(g, '#e8e9e4', 0, 0, w, h); crest(g, 34, 60, 78); text(g, 'Department of Mechanical and Production Engineering', w / 2 + 26, 32, 15, '#3c4440', { max: w - 90 }); text(g, 'NORTHERN WORKSHOP', w / 2 + 24, 76, 36, '#2c3531', { max: w - 90 }); }],
   ['labs', 340, 560, (g, w) => { ['NORTHERN WORKSHOP', ...LABS].forEach((s, i) => { const y = i * 94 + 2, h = 80; fill(g, '#0f5a3a', 0, y, w, h); g.strokeStyle = '#eef3ea'; g.lineWidth = 4; if (!i) { g.strokeRect(7, y + 7, w - 14, h - 14); text(g, s, w / 2, y + h / 2 + 2, 29, '#eef3ea', { max: w - 30 }); return; } g.beginPath(); for (const p of [[8, h / 2], [38, 10], [38, 24], [w - 40, 24], [w - 10, 10], [w - 28, h / 2], [w - 10, h - 10], [w - 40, h - 24], [38, h - 24], [38, h - 10]]) g.lineTo(p[0], y + p[1]); g.closePath(); g.stroke(); text(g, s, w / 2 + 4, y + h / 2 + 1, 17, '#eef3ea', { max: w - 92 }); }); }],

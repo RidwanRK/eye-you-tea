@@ -107,7 +107,7 @@ export class HUD {
     }
     // other players, in the colour of their shirt
     for (const o of this.peers?.values() || []) {
-      if (!o.play || o.ghost) continue; // while racing, only the riders of your race
+      if (!o.play) continue;
       const ex = (o.s.x - p.x) * ppm, ny = -(o.s.y - p.y) * ppm, X = R + ex * ca - ny * sa, Y = R + ex * sa + ny * ca;
       if (Math.hypot(X - R, Y - R) > R - 12) continue;
       c.fillStyle = shirtColor(o.s.shirt); c.strokeStyle = '#1b1410'; c.lineWidth = 3; c.beginPath(); c.arc(X, Y, 9, 0, Math.PI * 2); c.fill(); c.stroke();

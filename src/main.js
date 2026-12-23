@@ -11,8 +11,6 @@ import { createSky, createSun, hookMaterial, scheduleCascades } from './sky.js';
 import { buildWater } from './ground.js';
 import { buildWorld } from './world.js';
 import { FreeRoam } from './modes/free-roam.js';
-import { RaceMode } from './modes/race.js';
-import { Racing } from './racing.js';
 import { Collision } from '../shared/collision.js';
 import { loadCharacter } from './character.js';
 import { Motorbike } from './motorbike.js';
@@ -22,6 +20,7 @@ import { Net, cleanName, room } from './net.js';
 import { copyState } from '../shared/sim.js';
 import { Others, SHIRTS } from './others.js';
 import { Chat } from './chat.js';
+import { Games } from './games/plaza-games.js';
 import { Ambience } from './audio.js';
 import { GrassField } from './grass.js';
 import { Perf, median } from './perf.js';
@@ -37,7 +36,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SHORT = { ab1: 'Acad 1', ab2: 'Acad 2', ab3: 'Acad 3', north_hall: 'North Hall', south_hall: 'South Hall', ub_hall: 'UB Hall', mosque: 'Mosque', cafeteria: 'Cafeteria', auditorium: 'Auditorium', admin: 'Admin', students_centre: 'Gym', cds: 'CDS', female_hall: 'Female Hall', east_field: 'Field', gate5: 'Five Gates', main_gate: 'Main Gate', courts: 'Courts', tree_park: 'Tree Park' };
 
 let grass = null, fans, rooms = [], cats, fish;
-let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, net, others, chat, racing, freeRoam, raceMode;
+let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, net, others, chat, freeRoam, games;
 let presetName, preset, state = 'loading', flyT = 0, trans = null, mode = null, perf, benching = false, frameNo = 0, compiling = 0;
 const audio = new Ambience();
 const clock = new THREE.Timer();
@@ -108,12 +107,11 @@ async function boot() {
   player = new Player(camera, { col, spawn: data.spawn }, character, renderer.domElement, bike);
   mode = new FreeRoam({ player, hud, audio, toast, $, audioEnv }); // what happens while you play: see src/modes/
   chat = new Chat({ net, others, player, $ });
-  freeRoam = mode; raceMode = new RaceMode({ player, hud, audio, $, audioEnv });
-  racing = new Racing({ scene, player, net, others, toast, $, setMode, freeRoam, raceMode }); // races: see src/racing.js
-  hud.peers = racing.view;
-  // other explorers to bump into: those drawn solid, near, on the same level (a race has its own: shared/sim.js)
-  player.crowd = () => { const out = []; for (const p of racing.view.values()) if (p.play && p.s && !p.ghost && !p.s.race && Math.abs(p.s.h - player.sim.h) < 1.2) out.push(p.s); return out; };
-  for (const m of racing.arches.materials()) useSun(m);
+  freeRoam = mode;
+  // the mini-games: Red Light, Green Light and the glass bridge on the plaza, penalties and cricket nets (src/games/)
+  games = new Games({ scene, camera, net, player, others, hud, audio, audioEnv, toast, $, col, character, setMode, freeRoam, getMode: () => mode, useSun });
+  // other explorers to bump into: those near, on the same level
+  player.crowd = () => { const out = []; for (const p of net.peers.values()) if (p.play && p.s && Math.abs(p.s.h - player.sim.h) < 1.2) out.push(p.s); return out; };
   character.onStep = speed => audio.step(surfaceAt(player.x, player.y), speed);
   wireUI();
   progress(0.95, 'Preparing graphics…');
@@ -146,7 +144,7 @@ function setupQuality() {
   if (csm) { csm.remove(); for (const l of csm.lights) l.dispose(); csm.dispose(); }
   csm = createSun(scene, camera, preset);
   for (const m of Object.values(M)) useSun(m);
-  for (const r of [character.root, bike.group, others.group, racing?.arches.group].filter(Boolean)) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) useSun(m); });
+  for (const r of [character.root, bike.group, others.group, games?.rl.group, games?.glass.group].filter(Boolean)) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) useSun(m); });
   for (const m of others.shirts.values()) useSun(m); // dyed shirts not being worn just now
   if (water) { scene.remove(water); water.material.uniforms?.mirrorSampler?.value.renderTarget?.dispose(); water.geometry.dispose(); water.material.dispose(); }
   water = buildWater(data, preset, M); water.userData.noAO = true; scene.add(water);
@@ -185,7 +183,7 @@ function setupQuality() {
 // previous sun's values with it. With other players around, that broke every frame after a change of preset (a shirt
 // dyed under Low, then worn under Medium). Only the compiled shaders go; the material and its textures stay.
 const sunOf = new WeakMap(); // not in userData: cloning a material copies that as JSON (the dyed shirts are clones)
-// What happens while you play: free roam, or a race from its countdown until you finish (src/modes/).
+// What happens while you play: free roam, or a mini-game that takes over the keys (src/modes/).
 function setMode(m) { if (m === mode) return; mode.exit(); mode = m; mode.enter(); }
 
 function useSun(m) {
@@ -308,7 +306,7 @@ const onCampusNow = () => ['enter', 'play', 'pause'].includes(state);
 function myState() {
   if (!onCampusNow()) return null;
   const b = bike, still = state === 'pause';
-  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, race: !!racing?.racing, steer: b.steer, lean: b.lean, thr: still ? 0 : b.throttle, foot: b.footDown, shirt: settings.shirt };
+  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, steer: b.steer, lean: b.lean, thr: still ? 0 : b.throttle, foot: b.footDown, shirt: settings.shirt };
 }
 function startNet() {
   net = new Net(myState); hud.peers = net.peers;
@@ -350,7 +348,6 @@ function showLookHint() { $('look').textContent = 'Drag with the mouse to look a
 function pause() {
   if (state !== 'play' && state !== 'enter') return;
   chat.close(); state = 'pause'; player.enabled = false; player.keys.clear(); audio.suspend();
-  show('btnRespawn', !racing.racing); show('btnRace2', !racing.inSession); show('btnLeaveRace', racing.inSession);
   show('pause'); $('btnResume').focus();
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -365,10 +362,7 @@ function wireUI() {
   $('startForm').onsubmit = e => { e.preventDefault(); if (state === 'start') startGame(); };
   if (room !== 'main') { $('roomTxt').textContent = `Room: ${room}`; show('roomTxt'); }
   $('btnResume').onclick = resume;
-  $('btnRespawn').onclick = () => { player.respawn(); resume(); };
-  $('btnRace').onclick = () => { if (state === 'start') { startGame(); racing.quickJoin(); } };
-  $('btnRace2').onclick = () => { resume(); racing.quickJoin(); };
-  $('btnLeaveRace').onclick = () => { racing.leave(); resume(); };
+  $('btnRespawn').onclick = () => { if (mode !== freeRoam) { player.mask = 0; setMode(freeRoam); } player.respawn(); resume(); };
   const open = id => () => { show(id); fillSettings(); const b = $(id).querySelector('button'); b && b.focus(); };
   for (const [b, id] of [['btnSettings', 'settings'], ['btnSettings2', 'settings'], ['btnControls', 'controls'], ['btnControls2', 'controls'], ['btnCredits', 'credits'], ['btnCredits2', 'credits']]) $(b).onclick = open(id);
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { closePanels(); (state === 'pause' ? $('btnResume') : $('btnStart')).focus(); });
@@ -389,7 +383,7 @@ function wireUI() {
     if (e.code === 'Escape') { if (state === 'play' || state === 'enter') pause(); else if (state === 'pause' && !panelsOpen()) resume(); else closePanels(); }
     if (state !== 'play') return;
     if (['Enter', 'NumpadEnter', 'Slash'].includes(e.code) && !e.repeat) { e.preventDefault(); chat.open(); return; } // kept out of the box: it opens empty
-    if (racing.key(e)) return;
+    if (games.key(e)) return;
     if (e.code === 'KeyE' && !e.repeat) player.use();
     if (e.code === 'KeyL') { settings.labels = !settings.labels; saveSettings(); hud.setLabels(settings.labels); toast(settings.labels ? 'Labels on' : 'Labels off', 1500); }
     if (e.code === 'KeyN') { settings.muted = !settings.muted; saveSettings(); audio.applyVolume(); toast(settings.muted ? 'Sound off' : 'Sound on', 1500); }
@@ -438,10 +432,10 @@ function frame() {
   } else if (state === 'play') {
     mode.update(dt, real);
     watchFps(dt);
-  } else if (state === 'pause' && player.race) player.update(real); // a race goes on through the menu, with no keys pressed
+  }
   net.update();
-  racing.update(dt);
-  others.update(dt, racing.peers(net.peers), onCampusNow());
+  others.update(dt, net.peers, onCampusNow());
+  games?.update(dt);
   chat?.update();
   if (grass && player) grass.update(player.x, player.y);
   fans.userData.turn(dt, camera.position.x, -camera.position.z);
@@ -484,14 +478,11 @@ window.EYT = {
   view(px, py, ph, tx, ty, th) { state = 'shot'; show('start', false); show('hud', false); camera.position.set(px, ph, -py); camera.lookAt(tx, th, -ty); },
   quality: n => applyPreset(n), info: () => ({ preset: presetName, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
   bench: opts => runBench(benchGame(), opts), get perf() { return perf; }, spot: id => openSpotNear(id),
-  collision: () => col.toJSON(), // compared with data/collision.json by the tests' browser check
-  walk(code, on = true) { on ? player.keys.add(code) : player.keys.delete(code); player.enabled = true; },
-  // drawing a race track: ride it, then paste what stop() prints into a file in data/tracks (scripts/make-track.js)
-  track: {
-    record() { const pts = []; clearInterval(this.t); this.t = setInterval(() => { const l = pts.at(-1); if (!l || Math.hypot(player.x - l[0], player.y - l[1]) > 8) pts.push([Math.round(player.x), Math.round(player.y)]); }, 200); this.pts = pts; return 'recording: ride the route, then EYT.track.stop()'; },
-    stop() { clearInterval(this.t); const s = JSON.stringify(this.pts || []); console.log(s); return s; },
+  collision: () => { // compared with data/collision.json by the tests' browser check: the world, without the glass bridge's panels (only the game has those)
+    const j = col.toJSON(), glass = new Set(games?.glass.panels.map(it => it.ring)); j.flats = j.flats.filter(f => !glass.has(f.ring)); return j;
   },
-  get racing() { return racing; },
+  walk(code, on = true) { on ? player.keys.add(code) : player.keys.delete(code); player.enabled = true; },
+  get games() { return games; },
   get player() { return player; }, get bike() { return bike; }, get character() { return character; }, get net() { return net; }, get others() { return others; }, get state() { return state; },
 };
 

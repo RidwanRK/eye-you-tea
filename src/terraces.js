@@ -25,3 +25,12 @@ export function buildTerraces(data, batch, col) {
 
 // Height of the ground at a point: a terrace's top, else 0.
 export const groundAt = (data, x, y) => data.terraces.reduce((h, t) => (t.h > h && pointInPoly(x, y, t.ring) ? t.h : h), 0);
+
+// Height a pond wall must stand on: the highest ground beside it along either face, so that a terrace laid against the
+// wall does not bury the foot of its arches.
+export function wallBase(data, a, b) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (b[1] - a[1]) / L, ny = -(b[0] - a[0]) / L;
+  let h = 0;
+  for (const t of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const s of [-0.5, 0.5]) h = Math.max(h, groundAt(data, a[0] + (b[0] - a[0]) * t + nx * s, a[1] + (b[1] - a[1]) * t + ny * s));
+  return h;
+}

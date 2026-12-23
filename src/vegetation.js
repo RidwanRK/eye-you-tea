@@ -84,7 +84,7 @@ export function buildVegetation(data, M, col) {
     const iW = mk(g.wood, M.bark, list.length), iL = mk(g.canopy, M.foliage, list.length); iL.userData.noAO = true;
     list.forEach(([x, y, k], i) => {
       const n = Math.abs(Math.round(x * 7 + y * 13)); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (n * 1.731) % 6.283);
-      m.compose(p.set(x, 0, -y), q, s.set(k, k * (0.9 + 0.25 * ((n * 0.37) % 1)), k)); iW.setMatrixAt(i, m); iL.setMatrixAt(i, m); green(iL, i, n); col.addCircle(x, y, [0.32, 0.3, 0.36, 0.24, 0.5][kind] * k);
+      m.compose(p.set(x, 0, -y), q, s.set(k, k * (0.9 + 0.25 * ((n * 0.37) % 1)), k)); iW.setMatrixAt(i, m); iL.setMatrixAt(i, m); green(iL, i, n); col.addCircle(x, y, [0.32, 0.3, 0.36, 0.24, 0.5, 0.4][kind] * k);
     });
   });
   const iB = mk(BUSH(), M.foliage, shrubs.length), iM = mk(MAST(), M.foliage, masts.length); iB.userData.noAO = iM.userData.noAO = true;

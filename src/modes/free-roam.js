@@ -1,6 +1,6 @@
 // Free roam: walk and cycle anywhere on campus, alone or with whoever else is on. A game mode decides what happens while
 // you play; the campus, the other players and the screens around play (loading, start, pause: main.js) stay the same
-// whatever the mode. A race (Phase 4 of docs/ROADMAP.md) will be another mode with the same three methods:
+// whatever the mode. The glass bridge and the sports games (src/games/) are other modes with the same three methods:
 //   enter()             play begins in this mode
 //   update(dt, real)    every frame while playing; dt is capped at 50 ms for smoothing, real is the time that passed
 //   exit()              play in this mode ends

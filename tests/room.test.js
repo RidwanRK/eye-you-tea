@@ -82,16 +82,6 @@ describe('what the server believes', () => {
     expect(p.s.x).toBeCloseTo(110, 1);
   });
 
-  it('lets a racer appear on a start grid or at a gate, and nobody else', () => {
-    let t = 1_000_000;
-    const room = new Room({ col: new Collision(), spawn: { x: 0, y: 0 }, jumps: [{ x: 200, y: 50 }], now: () => t });
-    const racer = arrive(room, 'Racer', 10, 10), other = arrive(room, 'Other', 10, 10);
-    t += 100; room.message(other.id, state(200, 50, { ride: true }));
-    room.message(racer.id, state(200, 50, { ride: true, race: true }));
-    expect(room.players.get(other.id).s.x).toBeCloseTo(10, 1);
-    expect(room.players.get(racer.id).s.x).toBeCloseTo(200, 1);
-  });
-
   it('lets a player respawn at the main gate from anywhere', () => {
     const { room, later } = field(), { id } = arrive(room, 'A', 300, 300);
     later(100); room.message(id, state(1, -1));

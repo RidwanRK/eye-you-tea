@@ -29,7 +29,7 @@ export class ServerLink {
     this.giveUp = setTimeout(() => { if (!this.ever) this.fail(); }, FIRST_CONTACT);
   }
   get via() { return 'server'; }
-  // which copy of the campus, and who I am in it: a race (net-race.js) passes it on, so riders can be told apart
+  // which copy of the campus, and who I am in it
   get channel() { return this.welcomed ? { name: this.room ? `room:${this.room}` : `main-${this.ch}`, id: this.id } : null; }
   get connected() { return this.welcomed; }
   get ready() { return this.welcomed && performance.now() - this.since > 300; }
@@ -55,6 +55,9 @@ export class ServerLink {
   fail() { if (this.closed) return; this.close(); this.onFail?.(); }
   close() { this.closed = true; clearInterval(this.timer); clearTimeout(this.giveUp); removeEventListener('pagehide', this.onHide); try { this.ws?.close(1000, 'bye'); } catch (e) { /* closed */ } }
   chat(text) { if (this.welcomed) this.send(JSON.stringify({ t: 'chat', text })); }
+  game(m) { if (this.welcomed) this.send(JSON.stringify({ ...m, t: 'game' })); }
+  // the server's clock (ms), once a ping has measured how far ahead of ours it is; the computer's clock until then
+  serverNow() { return this.clock.length ? performance.now() + this.offset : Date.now(); }
   send(data) { if (this.ws?.readyState === 1 && this.ws.bufferedAmount < 64000) { this.ws.send(data); this.stats.out += typeof data === 'string' ? data.length : data.byteLength; } }
 
   // ---------------------------------------------------------------- what we send
@@ -100,6 +103,7 @@ export class ServerLink {
       this.hooks.history?.(Array.isArray(m.chat) ? m.chat.map(l => this.line(l)) : []);
     }
     else if (m.t === 'chat') this.hooks.chat?.(this.line(m));
+    else if (m.t === 'game') this.hooks.game?.(m); // the mini-games on the plaza (src/games/plaza-games.js)
     else if (m.t === 'chat-no') this.hooks.chatNo?.(m.why === 'muted' ? 'muted' : 'slow');
     else if (m.t === 'join' || m.t === 'name') this.person(m.id, m.name, m.shirt);
     else if (m.t === 'players' && Array.isArray(m.players)) {
@@ -151,7 +155,7 @@ export class ServerLink {
       let i = b.length - 1; while (i > 0 && b[i - 1].t > t) i--;
       const B = b[i], A = b[Math.max(0, i - 1)];
       const k = B.t > A.t ? Math.min(1, Math.max(0, (t - A.t) / (B.t - A.t))) : 1, a = A.s, c = B.s, l = (u, v) => u + (v - u) * k;
-      p.s = { x: l(a.x, c.x), y: l(a.y, c.y), h: l(a.h, c.h), a: a.a + angleTo(a.a, c.a) * k, v: l(a.v, c.v), ride: k < 0.5 ? a.ride : c.ride, race: c.race, steer: l(a.steer, c.steer), lean: l(a.lean, c.lean), thr: l(a.thr, c.thr), foot: l(a.foot, c.foot), shirt: c.shirt };
+      p.s = { x: l(a.x, c.x), y: l(a.y, c.y), h: l(a.h, c.h), a: a.a + angleTo(a.a, c.a) * k, v: l(a.v, c.v), ride: k < 0.5 ? a.ride : c.ride, steer: l(a.steer, c.steer), lean: l(a.lean, c.lean), thr: l(a.thr, c.thr), foot: l(a.foot, c.foot), shirt: c.shirt };
       p.at = now;
     }
   }

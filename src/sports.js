@@ -44,10 +44,10 @@ function floodlight(batch, col, x, y, dir) { // tall pole with one lamp turned t
 function bench(batch, col, x, y, dir, L = 1.7) { const b = brush(batch, col, place(x, y, facing(...dir))); b.tone(CEMENT, L, 0.1, 0.45, 0, 0.43, 0); for (const s of [-1, 1]) b.tone(CEMENT, 0.16, 0.38, 0.38, s * L * 0.35, 0.19, 0); b.stop(-L / 2 + 0.2, 0, L / 2 - 0.2, 0, 0.23); }
 
 // Wire fence on steel posts; holes are [from, to] along it in metres.
-function fence(batch, col, a, z, H, holes = []) {
+function fence(batch, col, a, z, H, holes = [], mat = 'chain') {
   const L = Math.hypot(z[0] - a[0], z[1] - a[1]), b = brush(batch, col, place(a[0], a[1], Math.atan2(z[1] - a[1], z[0] - a[0]))), n = Math.round(L / 3.1); let x = 0;
   for (let i = 0; i <= n; i++) b.geo('pole', cylinder(0.045, H, 6).translate(i * L / n, 0, 0)); b.put('pole', L, 0.045, 0.045, L / 2, H, 0);
-  for (const h of [...holes, [L, L]]) { if (h[0] - x > 0.1) { sheet(b, 'chain', x, 0, h[0], 0, 0.02, H); b.stop(x, 0, h[0], 0, 0.08); } x = h[1]; }
+  for (const h of [...holes, [L, L]]) { if (h[0] - x > 0.1) { sheet(b, mat, x, 0, h[0], 0, 0.02, H); b.stop(x, 0, h[0], 0, 0.08); } x = h[1]; }
 }
 
 // ---------------------------------------------------------------- central field
@@ -68,7 +68,8 @@ function centralField(p, batch, col) {
 
 // ---------------------------------------------------------------- the courts
 function tennis({ slab: [nw, ne, se, sw] }, batch, col) {
-  const H = 3; fence(batch, col, nw, ne, H); fence(batch, col, ne, se, H); fence(batch, col, sw, se, H); fence(batch, col, sw, nw, H, [[1.2, 3.4]]); // the way in is from the footpath
+  const H = 3; fence(batch, col, nw, ne, H, [], 'chainEnd'); fence(batch, col, ne, se, H); fence(batch, col, sw, se, H); fence(batch, col, sw, nw, H, [[1.2, 3.4]]); // the way in is from the footpath
+  // (the north side has its own material: it stands behind the cricket net's camera, which leaves it out: src/games/nets.js)
   for (const y of [11, -1, -11]) bench(batch, col, 243.3 + (y < 0 ? 1.2 : 0), y, [-1, 0]); for (const y of [8, -6]) bench(batch, col, 227.4, y, [1, 0]);
 }
 function basketball({ c, l, rot }, batch, col) {
@@ -86,8 +87,8 @@ function cricketNet(batch, col) {
   const b = brush(batch, col, place(232.6, 28.6, 0.054)), W = 3.9, L = 15.4, H = 3.1, n = 5; // x across, z along (southwards)
   for (let i = 0; i <= n; i++) { const z = -L / 2 + i * L / n; for (const s of [-1, 1]) { b.rod(0x5a5e61, 0.04, H, s * W / 2, 0, z, 6); b.tone(CEMENT, 0.28, 0.12, 0.28, s * W / 2, 0.06, z); } b.tone(0x5a5e61, W, 0.06, 0.06, 0, H, z); }
   for (const s of [-1, 1]) { b.tone(0x5a5e61, 0.06, 0.06, L, s * W / 2, H, 0); sheet(b, 'chain', s * W / 2, -L / 2, s * W / 2, L / 2, 0.02, H); b.stop(s * W / 2, -L / 2, s * W / 2, L / 2, 0.08); }
-  sheet(b, 'chain', -W / 2, L / 2, W / 2, L / 2, 0.02, H); b.stop(-W / 2, L / 2, W / 2, L / 2, 0.08);
-  b.put('ramp', 1.9, 0.05, 13.4, 0, 0.025, -1.2); b.tone(0xb4552c, 1.1, 0.7, 0.08, 1.2, 0.35, L / 2 - 0.4); // bat-width target against the end net
+  sheet(b, 'chainEnd', -W / 2, L / 2, W / 2, L / 2, 0.02, H); b.stop(-W / 2, L / 2, W / 2, L / 2, 0.08); // the end net (faded while batting: src/games/nets.js)
+  b.put('ramp', 1.9, 0.05, 13.4, 0, 0.025, -1.2); b.put('netTarget', 1.1, 0.7, 0.08, 1.2, 0.35, L / 2 - 0.4); // bat-width target against the end net
   const o = brush(batch, col, place(227.6, 42.6, 0.054)); o.put('ramp', 1.9, 0.05, 10, 0, 0.025, 0);
   flat(batch, 'courtDirt', [[236.4, 21.6], [240.2, 23.4], [241, 28.2], [239.2, 33.2], [236.8, 32.4], [235.9, 27]], 0.03);
 }

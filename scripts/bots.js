@@ -3,7 +3,6 @@
 // what each one sends and receives, for trying multiplayer alone and for load tests (docs/SERVER.md).
 //   npm run bots -- --url ws://localhost:8787/ws --n 50 [--room test] [--seconds 60] [--spread 60]
 // --spread: how far from the main gate they start, in metres (0: all together, the worst case for the server)
-//   npm run bots -- --race ring-road --n 11 [--seconds 300]     riders in a race instead (scripts/race-bots.js)
 import { readFileSync } from 'node:fs';
 import { newPlayer, step, KEY, TICK } from '../shared/sim.js';
 import { Collision } from '../shared/collision.js';
@@ -52,12 +51,6 @@ class Bot {
     const s = this.s, b = s.bike;
     this.send(encodeStateMessage({ x: s.x, y: s.y, h: s.h, a: s.heading, v: s.speed, ride: s.ride, steer: b.steer, lean: b.lean, thr: b.throttle, foot: b.footDown, shirt: this.i % 9 }));
   }
-}
-
-if (arg('race', '')) {
-  const { raceBots } = await import('./race-bots.js');
-  await raceBots({ url: URL_, track: arg('race'), n: N, seconds: SECONDS, col });
-  process.exit(0);
 }
 
 const bots = []; for (let i = 0; i < N; i++) bots.push(new Bot(i));

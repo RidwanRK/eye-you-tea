@@ -10,7 +10,6 @@
     "test": "vitest run",
     "check": "tsc -p jsconfig.json",
     "export:collision": "node scripts/export-collision.js",
-    "make:track": "node scripts/make-track.js",
     "serve": "npm run build && wrangler dev",
     "bots": "node scripts/bots.js"
   },

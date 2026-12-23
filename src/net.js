@@ -19,8 +19,8 @@ export class Net {
   constructor(getState) {
     this.peers = new Map(); this.stats = { in: 0, out: 0 }; this.onJoin = this.onLeave = null;
     const hooks = { join: p => this.onJoin?.(p), leave: p => this.onLeave?.(p), notice: text => this.onNotice?.(text),
-      chat: l => this.onChat?.(l, false), history: list => this.onHistory?.(list), chatNo: why => this.onChatNo?.(why) };
-    this.onNotice = this.onChat = this.onHistory = this.onChatNo = null;
+      chat: l => this.onChat?.(l, false), history: list => this.onHistory?.(list), chatNo: why => this.onChatNo?.(why), game: m => this.onGame?.(m) };
+    this.onNotice = this.onChat = this.onHistory = this.onChatNo = this.onGame = null;
     // the server keeps the public copies of the campus apart by itself; a private room keeps its name
     this.link = new ServerLink(getState, this.peers, this.stats, hooks, wanted, () => {
       console.info('no game server here: using the public relays');
@@ -38,4 +38,8 @@ export class Net {
   get canChat() { return this.via === 'server' && this.connected; }
   get channel() { return this.via === 'server' ? this.link.channel : null; }
   chat(text) { if (this.canChat) this.link.chat(text); }
+  // the mini-games, like chat, need the game server
+  game(m) { if (this.canChat) this.link.game(m); }
+  get id() { return this.via === 'server' ? this.link.id : 0; } // my id on the server
+  serverNow() { return this.via === 'server' ? this.link.serverNow() : Date.now(); }
 }

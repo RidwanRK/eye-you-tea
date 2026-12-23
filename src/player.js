@@ -1,13 +1,10 @@
 // Your own player: turns keys and mouse into steps of the shared simulation (sim.js), draws the result
 // smoothly between steps, and moves the camera. WASD relative to the camera, Shift to run, Space to jump,
 // E for the motorbike, mouse orbit with pointer lock (drag-to-look fallback), scroll zoom, wall-aware camera.
-// In a race (src/racing.js) the server moves you: your steps follow its clock, a little ahead of it, and each step's
-// keys go to it (net-race.js). When it says where you really are, that is taken as true, and the steps it has not seen
-// yet are run again on top (reconcile); any difference is eased out on screen rather than jumped.
 import * as THREE from 'three';
 import { clamp, lerp, angleTo } from '../shared/math.js';
 import { settings } from './settings.js';
-import { TICK, KEY, step, newPlayer, copyState, nearBike, mount, RAD, REAR, NOSE, BODY } from '../shared/sim.js';
+import { TICK, KEY, step, newPlayer, copyState, nearBike, RAD, REAR, NOSE, BODY } from '../shared/sim.js';
 
 const HELD = [[KEY.FWD, 'KeyW', 'ArrowUp'], [KEY.BACK, 'KeyS', 'ArrowDown'], [KEY.LEFT, 'KeyA', 'ArrowLeft'], [KEY.RIGHT, 'KeyD', 'ArrowRight'], [KEY.RUN, 'ShiftLeft', 'ShiftRight'], [KEY.JUMP, 'Space', 'Space']];
 
@@ -17,8 +14,8 @@ export class Player {
     this.char.root.rotation.order = 'YXZ';
     this.sim = newPlayer(world); this.prev = copyState(this.sim); this.acc = 0;
     this.press = 0; this.onEvent = null;
-    this.race = null; this.err = { x: 0, y: 0 }; // race: set while racing (startRace); err: a correction still being eased out
-    this.crowd = null; // () -> the other explorers near by, to bump into (main.js); not while racing
+    this.crowd = null; // () -> the other explorers near by, to bump into (main.js)
+    this.mask = 0; // keys a mini-game takes away (shared/sim.js KEY bits): no running in Red Light, Green Light
     this.riding = false; this.lookIdle = 9; this.eye = new THREE.Vector3();
     this.yaw = 0; this.pitch = 0.2; this.dist = this.zoom = this.camDist = 3.3; // dist: what the wheel asks for, zoom: eased towards it, camDist: after walls
     this.keys = new Set(); this.enabled = false; this.dragLook = false; this.dragging = false; this.typing = false; // typing: the chat box is open
@@ -48,18 +45,14 @@ export class Player {
   held() { let k = 0; if (this.enabled && !this.typing) for (const [bit, a, b] of HELD) if (this.keys.has(a) || this.keys.has(b)) k |= bit; return k; }
 
   update(dt) {
-    if (this.race) this.raceSteps();
-    else {
-      this.acc = Math.min(this.acc + dt, 0.25);
-      while (this.acc >= TICK) {
-        this.acc -= TICK;
-        const keys = this.held() | this.press; this.press = 0;
-        this.prev = copyState(this.sim);
-        this.happened(step(this.sim, keys, this.yaw, this.world));
-        if (this.crowd) this.makeRoom(this.crowd());
-      }
+    this.acc = Math.min(this.acc + dt, 0.25);
+    while (this.acc >= TICK) {
+      this.acc -= TICK;
+      const keys = (this.held() | this.press) & ~this.mask; this.press = 0;
+      this.prev = copyState(this.sim);
+      this.happened(step(this.sim, keys, this.yaw, this.world));
+      if (this.crowd) this.makeRoom(this.crowd());
     }
-    const fade = Math.exp(-dt * 8); this.err.x *= fade; this.err.y *= fade;
     const h0 = this.heading;
     this.show(dt);
     if (this.riding) {
@@ -75,15 +68,15 @@ export class Player {
     if (e === 'on' || e === 'off') { this.eye.set(this.prev.x - this.sim.x, this.prev.y - this.sim.y, 0); this.prev = copyState(this.sim); } // the camera glides over
     this.onEvent?.(e);
   }
-  // position between the last two steps, less any correction still being eased out
+  // position between the last two steps
   pose() {
     const p = this.prev, s = this.sim, t = this.acc / TICK;
-    return { x: lerp(p.x, s.x, t) + this.err.x, y: lerp(p.y, s.y, t) + this.err.y, h: lerp(p.h, s.h, t), a: p.heading + angleTo(p.heading, s.heading) * t, v: lerp(p.speed, s.speed, t) };
+    return { x: lerp(p.x, s.x, t), y: lerp(p.y, s.y, t), h: lerp(p.h, s.h, t), a: p.heading + angleTo(p.heading, s.heading) * t, v: lerp(p.speed, s.speed, t) };
   }
 
   // Out of the way of other explorers. They move on their own computers, so only I can give way: I am pushed clear of
-  // each, a person a circle and a motorbike a capsule, as riders in a race (shared/sim.js collidePlayers), and lose the
-  // speed that went into them.
+  // each, a person a circle and a motorbike a capsule, and lose the speed that
+  // went into them.
   makeRoom(list) {
     const s = this.sim, me = shape(s.x, s.y, s.heading, s.ride);
     for (const q of list) {
@@ -101,50 +94,6 @@ export class Player {
     }
   }
 
-  // ---------------------------------------------------------------- racing
-  // On the grid: on the motorbike at the slot, still until GO. link: net-race.js; go: GO on the server's clock.
-  startRace(link, track, slot, go) {
-    const g = track.grid[slot];
-    mount(this.sim, g.x, g.y, g.heading);
-    this.race = { link, track, slot, go, count: 0, sent: 0, lastSent: 0, keys: [], lastGate: -1 };
-    this.err.x = this.err.y = 0; this.acc = 0; this.faceSpawn();
-  }
-  stopRace() { this.race = null; this.acc = 0; this.prev = copyState(this.sim); }
-  // Keys for every step the server's clock has reached, plus enough to cover the way to it, then sent on.
-  raceSteps() {
-    // ahead of the server by the way there and a batch of keys (sent 3 steps at a time), so they arrive before it needs them
-    const R = this.race, ahead = Math.min(250, R.link.rtt / 2 + 90), t = R.link.serverNow() + ahead - R.go, due = Math.floor(t / (TICK * 1000));
-    if (due - R.count > 30) R.count = due; // far behind (the tab was hidden): the next correction puts it right
-    while (R.count < due) {
-      const keys = (this.held() & ~(KEY.USE | KEY.JUMP)) | (this.press & KEY.RESPAWN); this.press = 0;
-      R.keys[R.count] = keys;
-      this.prev = copyState(this.sim); this.raceStep(keys);
-      R.count++;
-    }
-    this.acc = due >= 0 ? (t / 1000) % TICK : 0;
-    if (R.count - R.sent >= 3 || (R.count > R.sent && performance.now() - R.lastSent > 50)) {
-      R.link.sendKeys(R.sent, R.keys.slice(R.sent, R.count)); R.sent = R.count; R.lastSent = performance.now();
-    }
-  }
-  // One step as the race server takes it: back to the last gate (or the grid) on R, else the movement rules.
-  raceStep(keys) {
-    const R = this.race;
-    if (keys & KEY.RESPAWN) { const at = R.lastGate >= 0 ? R.track.gates[R.lastGate] : R.track.grid[R.slot]; mount(this.sim, at.x, at.y, at.heading); return; }
-    step(this.sim, keys, 0, this.world);
-  }
-  // The server's word on where I am after the input numbered `ack`: taken as true, then the later inputs again.
-  reconcile(b, ack) {
-    const R = this.race; if (!R) return;
-    const was = this.pose(), s = this.sim;
-    Object.assign(s, { ride: true, x: b.x, y: b.y, h: 0, vx: 0, vy: 0, vz: 0, heading: b.heading, speed: Math.abs(b.v) });
-    Object.assign(s.bike, { x: b.x, y: b.y, heading: b.heading, v: b.v, steer: b.steer, lean: b.lean, throttle: b.throttle, footDown: b.footDown });
-    this.prev = copyState(s);
-    for (let n = Math.max(0, ack + 1); n < R.count; n++) { this.prev = copyState(s); this.raceStep(R.keys[n] ?? 0); }
-    for (let n = R.trimmed ?? 0; n <= ack - 600; n++) delete R.keys[n]; // ten seconds back is plenty
-    R.trimmed = Math.max(R.trimmed ?? 0, ack - 600);
-    const now = this.pose(); this.err.x += was.x - now.x; this.err.y += was.y - now.y;
-    if (Math.hypot(this.err.x, this.err.y) > 6) this.err.x = this.err.y = 0; // a big jump (back to a gate): no easing
-  }
   // put the student and the bike where the simulation says
   show(dt) {
     const q = this.pose(), s = this.sim, B = this.bike, root = this.char.root;

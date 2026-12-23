@@ -74,7 +74,7 @@ same draw calls).
 | 4 | **KTX2 textures** | **Measured, not adopted.** Encoded with the Babylon.js encoder, the files came out 2–13× bigger than today's WebP (a 1k normal map 283 KB → 1,090 KB; the 2k set would grow from about 16 MB to about 45 MB), and a 2k normal map takes 23 s to encode. The gain, 4× less graphics memory, matters only on old PCs, which Auto already gives the 1k set (about 145 MB). If old PCs ever run short, a 512 px set for Low costs less in every way. |
 | 5 | **`shared/`** | **Done.** `sim.js`, `collision.js`, `math.js`, `names.js` moved (with their git history), plus `protocol.js`: a player's state in 15 bytes instead of about 150 of JSON (positions to 1.2 cm, headings to 0.006°), clamped on the way in and out. Type-checked in strict mode (`npm run check`). |
 | 6 | **Collision data for the server** | **Done.** `npm run export:collision` builds the campus in Node through the same `src/world.js` the game uses (so the order of building cannot differ) and writes `data/collision.json` (83 KB: 1,036 walls, 1,035 circles, 44 floors, 13 flats). It is identical, byte for byte, to what the game builds in the browser. A test fails when the world has changed and the file has not; it is kept out of the game's own build. |
-| 7 | **Game modes** | **Done.** `src/modes/free-roam.js`: what happens while you play (moving, the bike prompt and hints, sound). The screens around play and the campus stay in `main.js`; a race will be a second mode with the same `enter`, `update`, `exit`. |
+| 7 | **Game modes** | **Done.** `src/modes/free-roam.js`: what happens while you play (moving, the bike prompt and hints, sound). The screens around play and the campus stay in `main.js`; the glass bridge and the sports games are modes with the same `enter`, `update`, `exit` (`src/games/`). |
 | 8 | **Tests** | **Done.** 20 tests (Vitest): the movement rules (speeds, walls, jumping, floors, the bike, exact repeatability), collision (heights, ceilings, the JSON round trip, the file up to date, a 20 s run from the main entrance that never gets stuck), the encoding (precision, clamping, 2,000 random byte strings), names (Bengali joiners kept, direction tricks removed). |
 
 ## Phase 3 — Our own multiplayer server (free roam)
@@ -94,31 +94,19 @@ it works, what it costs, how to moderate, and what was measured live: [SERVER.md
 | Safety, kick and ban | **Done, without bans.** Size and rate limits, names cleaned, moderators can see who is in a copy of the campus and send someone away (behind a secret token). A player sent away is told why and does not fall back to the relays. **Bans: later** (built, then left out for now). Without accounts a ban can only be against an internet address, and on campus Wi-Fi one address is many students; sign-in (Phase 4) would let a ban touch one person. |
 | Relays as a fallback for one release, then removed | **Fallback done** (`src/net.js` tries the server, `src/net-relays.js` is the old code). **Removing it** waits, as planned, for a release of the server without trouble. |
 
-## Phase 4 — Racing, motorbikes and chat
+## Phase 4 — Motorbikes, chat and mini-games
 
-**Done (2026-12-22)**, apart from sign-in (later, as planned). Racing is a layer on top of exploring, not a separate
-place. 67 tests pass (`npm test`).
-
-How explorers and racers share one campus: a player is exploring, in a lobby (still exploring), racing, or done. In a
-race they are connected twice: to their copy of the campus, so that explorers see them ride by with a flag by their
-name, and to the race, whose server moves them. Racers collide with the racers of their own race, on the server.
-Explorers collide with explorers, each on their own screen. Explorers and racers pass through each other, and while you
-race, everyone else is drawn faded and left off the minimap, so nobody can block a race.
+Motorbikes and chat were **done on 2026-12-22**, with motorbike races (a race server per match, tracks, leaderboards).
+On **2026-12-23 the races were taken out**: they cost 20 messages a second per rider and a Durable Object per race, and
+mini-games that are cheaper to run took their place. If racing comes back, it will be made again.
 
 | Plan | Outcome |
 |---|---|
-| Chat | **Done.** Everyone in the same copy of the campus, explorers and racers alike: a box at the top left (Enter or /), and bubbles over heads. Any words: only control characters and text-direction tricks are taken out. One line every 1.5 s; the last 30 lines for newcomers; moderators can read and mute. Race winners are announced in it. |
+| Chat | **Done.** Everyone in the same copy of the campus: a box at the top left (Enter or /), and bubbles over heads. Any words: only control characters and text-direction tricks are taken out. One line every 1.5 s; the last 30 lines for newcomers; moderators can read and mute. The plaza games announce themselves in it. |
 | Motorbikes instead of bicycles | **Done**, everywhere: cruise 9 m/s, boost 18 m/s, grip and lean for those speeds, brakes of 10 m/s², an engine whose note climbs through four gears. A new model (`src/motorbike.js`); the parked bicycles stay as scenery. The wire format carries speeds to 25.5 m/s and a protocol version: an old copy of the game is asked to reload. |
-| One DO per match (2–12 players) | **Done** (`server/race.js`, rules in `server/match.js`): lobby, ready-up, countdown, race, results, lobby again. Alone it is a time trial. |
-| Server-authoritative movement | **Done.** Keys numbered from GO, the server steps everyone at 60 a second with the shared rules, the game predicts and replays what the server has not seen yet. A rider sending positions or keys faster than the clock gains nothing (tests). |
-| Checkpoints and laps checked on the server only | **Done** (`shared/race.js`): gates in order, forwards, between their ends. |
-| Race tracks as data | **Done** (`data/tracks/`, `npm run make:track`). One track: the **Ring Road**, 707 m round the ponds and the playing field, 18 gates, about 47 s a lap at the limit. The tests ride it with an autopilot, alone and as 12. |
-| Leaderboards | **Done**, in a Durable Object per track (SQLite), written only by the race: best race and best lap per device, the 50 fastest shown. Guest times until sign-in. |
-| Entry | **Done**: a start arch over the road with a board saying what is going on there (F to join), and Race in the start and pause menus. |
-| Accounts | **Later**, as planned: Google sign-in for the IUT domain would make the leaderboard per person, and allow bans. |
-
-Not done, and why: the game does not predict bumps with other riders (the server's correction arrives a round trip
-later, about 70 ms from Bangladesh); racing is not possible on the relay fallback, only through the game's own server.
+| Multiplayer mini-games | **Done**: Red Light, Green Light across the plaza, and a glass bridge from the cafeteria roof to the auditorium roof (`server/games.js`, `src/games/`). Run inside each copy of the campus and judged from where players already say they are, so they add one message per player per round at most. A tense game-show feel from original parts: contestant numbers, an announcer, a wooden watcher with lamp eyes. |
+| Single-player mini-games | **Done**: penalties at the central field and an over in the cricket nets, in the game alone; best scores kept in the browser. |
+| Accounts | **Later**, as planned: Google sign-in for the IUT domain would allow per-person scores, and bans. |
 
 ## Phase 5 — Operating it at IUT scale
 
@@ -141,6 +129,5 @@ Each phase is its own piece of work. Recommended order: 0 → 1 → 2 → 3 → 
   bytes downloaded and time to start, run the Vitest suite, and check that an offline reload still starts solo play.
 - **Phase 3:** run local `wrangler dev` with 2–3 browser tabs and then 200 bots. Bandwidth per client should stay flat as
   bots are added, and server tick time should stay below the tick interval.
-- **Phase 4:** race 2 browsers, one with throttled network (DevTools "Slow 4G"). Movement should stay smooth with small
-  corrections, and a hacked client that sends teleports must not get a lap. Done locally (see SERVER.md); still to do
-  on Cloudflare with real players and real round trips.
+- **Phase 4:** play each plaza game with 2 browsers, one with throttled network (DevTools "Slow 4G"): nobody should be
+  put out on red who stopped in time, and the glass should break under the right player.

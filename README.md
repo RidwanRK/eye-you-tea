@@ -12,12 +12,11 @@ You need [Node.js](https://nodejs.org) 20 or newer. Once, in this folder: `npm i
 | `npm run dev` | Runs the game at http://localhost:5173, reloading as you change files |
 | `npm run build` | Writes `data/collision.json`, then makes the site in `dist/`: everything a web host needs, and nothing else |
 | `npm run preview` | Serves `dist/` at http://localhost:4173, to try the built site |
-| `npm test` | Checks the movement rules, the collision world, the multiplayer encoding and player names |
+| `npm test` | Checks the movement rules, the collision world, the multiplayer encoding, player names and the mini-games' rules |
 | `npm run check` | Checks the types of the code shared with the game server (`shared/`) |
 | `npm run export:collision` | Writes `data/collision.json` for the game server, as `npm run build` does. Run it after changing the world for `npm test` to pass, and commit the file |
 | `npm run serve` | Builds the site and runs it with the game server, as on Cloudflare, at http://localhost:8787 |
-| `npm run bots -- --n 20` | Stand-in players for the game server (`docs/SERVER.md`); `--race ring-road` for riders in a race |
-| `npm run make:track` | Makes the race tracks in `data/tracks/` from their routes (`scripts/make-track.js`). Run it after changing a route or the world, for `npm test` to pass |
+| `npm run bots -- --n 20` | Stand-in players for the game server (`docs/SERVER.md`) |
 
 The built site keeps itself on each player's computer (a service worker): a second visit starts without downloading
 anything, and with no connection at all the campus still opens, without other players. three.js is part of the build,
@@ -42,19 +41,34 @@ WASD move · Shift run · Space jump · E get on/off the motorbike · Mouse look
 On the motorbike: W throttle · S brake · A/D steer · Shift boost (cruise 9 m/s, boost 18 m/s). It waits by the main
 entrance, stays where you leave it (marked on the minimap), and comes back when you respawn.
 
-Racing: F at a start arch, or Race in the menu · R ready (in the lobby) or back to the last gate (in a race) · Q leave
-the lobby.
+Mini-games: E at the glass bridge's booth to sign up · Q / E on the glass bridge to jump to the left or right panel
+(A / D too once on the glass) · E at the central field's penalty spot or in the cricket net to play, Q to stop. Penalties:
+mouse aims, hold Space for power and let go. Nets: Space or click swings, Shift held
+as well lofts the shot.
 
 ## Multiplayer
 
 Everyone who has the page open is online together: enter a name and you see other players walking and riding, with name tags
 and dots on the minimap, and can chat with them (Enter). Add `?room=anything` to the address for a separate room with friends.
 
-**Races** happen on the same campus. Ride up to the start arch on the road east of the ponds and press F, or choose Race
-in the menu: you wait in the lobby while you keep exploring, and when everyone is ready (or 30 s after two are) you are
-put on the start grid. Three laps of the Ring Road, through every gate in order. The race server moves the riders and
-judges the laps, so times are fair, and the best go on the track's leaderboard. Riders bump into each other; explorers
-and riders pass through each other, and while you race, everyone else is drawn faded. Alone, a race is a time trial.
+**Mini-games on the plaza.** While two or more people are near the mosque plaza, the server opens a game every few
+minutes, taking turns, and says so in the chat. Contestants get a number by their name; an announcer, a buzzer and a
+heartbeat do the rest.
+
+- **Red Light, Green Light**: stand in the pink box by the cafeteria when the lobby closes, then walk west to the line
+  at the auditorium. A wooden watcher hums with its back turned (green), then turns round (red): move after that, run,
+  ride or leave the course and you are out.
+- **The glass bridge**: sign up at the booth by the cafeteria (E) and you are taken up to a deck on the cafeteria roof.
+  Fifteen rows of two glass panels span the plaza to the auditorium roof; in each row one panel holds and one breaks.
+  Jump left or right, row by row, before the time runs out. What has been stood on is known to everyone.
+
+In a private room (`?room=name`) one player is enough, to try them alone.
+
+**Penalties** (the central field's north goal) and **cricket nets** (east of the courts) are single-player and keep your
+best score. The student runs up and strikes the ball; a keeper reads the kick or guesses early and dives, and a save is
+the ball meeting its hands or body. In the nets a bowler runs in and bowls, and you bat in helmet and pads: the batter
+reads the length (drive or pull) and steps into line, the timing is yours, and where the ball goes comes from where the
+bat met it. The moves are made from key poses on the student's skeleton (`src/games/moves.js`).
 
 Names and positions go through the game's own server (`server/`), which runs in the same Cloudflare Worker as the site.
 Each public copy of the campus holds 100 players; when it is full, the next one opens. Each player is sent the 30
@@ -79,14 +93,14 @@ A laptop or desktop with a browser that supports WebGL2 (Chrome, Edge, Firefox, 
 ## Files
 
 - `index.html` — page and menus
-- `src/` — game code (plain ES modules); `src/modes/` — what happens while you play (free roam, or a race); `src/racing.js` — races on top of exploring
-- `shared/` — code the game shares with the game server: movement rules, collision, the multiplayer encoding, names, race tracks and laps
+- `src/` — game code (plain ES modules); `src/modes/` — what happens while you play; `src/games/` — the mini-games
+- `shared/` — code the game shares with the game server: movement rules, collision, the multiplayer encoding, names, where the mini-games are (`shared/games/`)
 - `tests/` — the tests (`npm test`)
 - `server/` — the game server, on Cloudflare (`docs/SERVER.md`)
-- `scripts/` — `export-collision.js`, `make-track.js`, `bots.js` and `race-bots.js` (see above)
+- `scripts/` — `export-collision.js` and `bots.js` (see above)
 - `build/` — the service worker, made at build time
 - `public/` — copied into the build as it is (`_headers`)
-- `data/` — campus layout (OpenStreetMap, corrected against satellite imagery), landmark texts, minimap, `collision.json` (made by `npm run export:collision`), and the race tracks in `tracks/` (made by `npm run make:track`)
+- `data/` — campus layout (OpenStreetMap, corrected against satellite imagery), landmark texts, minimap, `collision.json` (made by `npm run export:collision`)
 - `tex/1k`, `tex/2k` — textures generated in code (1k loads first, 2k swaps in on High/Ultra)
 - `models/` — the student character (`models/README.md` says how it was made)
 - `docs/` — the roadmap, and how performance is measured
@@ -103,6 +117,7 @@ A laptop or desktop with a browser that supports WebGL2 (Chrome, Edge, Firefox, 
 - Sports fields and courts, planting, signs, the bank machines under the administrative building, the Female Prayer Room, the Pocket Gate, the footbridge and bus station: modelled by eye from "Everything in IUT Campus" (Films by Rafid on YouTube, filmed 2021 to 2025). Positions and sizes are estimates; signs, flags and emblems are redrawn and simplified.
 - The CDS (location, opening hours): IUT Students' Guides 2023 and 2024-25; its rooms modelled by eye from photographs and a video.
 - Facades modelled by eye from photographs on Wikimedia Commons (category "Islamic University of Technology"), in IUT publications and The Daily Star, and from recent drone videos of the campus and a walking tour filmed in January 2026 (Fahim Ashab Asif Vlogs on YouTube). No photographs or video frames are included.
+- The flags of the 57 OIC member states on the main road's flagpoles: the public-domain drawings on Wikimedia Commons, as served by flagcdn.com, put on one sheet by scripts/make-flags.js.
 - Student character: Microsoft Rocketbox avatar library (MIT licence).
 - 3D engine: three.js (MIT licence).
 - Textures and sounds are generated in code for this project.

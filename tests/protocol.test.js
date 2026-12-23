@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { encodeState, decodeState, STATE_BYTES, RANGE } from '../shared/protocol.js';
 
-const state = { x: 123.456, y: -78.9, h: 4.21, a: 2.5, v: 17.3, ride: true, race: true, steer: -0.31, lean: 0.12, thr: 0.8, foot: 0.25, shirt: 7 };
+const state = { x: 123.456, y: -78.9, h: 4.21, a: 2.5, v: 17.3, ride: true, steer: -0.31, lean: 0.12, thr: 0.8, foot: 0.25, shirt: 7 };
 const angle = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 describe('player state', () => {
@@ -21,7 +21,7 @@ describe('player state', () => {
     expect(Math.abs(d.steer - state.steer)).toBeLessThanOrEqual(RANGE.steer / 127 / 2 + 1e-9);
     expect(Math.abs(d.lean - state.lean)).toBeLessThanOrEqual(RANGE.lean / 127 / 2 + 1e-9);
     expect(Math.abs(d.thr - state.thr)).toBeLessThanOrEqual(1 / 510 + 1e-9);
-    expect(d.ride).toBe(true); expect(d.race).toBe(true);
+    expect(d.ride).toBe(true);
     expect(d.shirt).toBe(7);
   });
 

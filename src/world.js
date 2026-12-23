@@ -12,6 +12,7 @@ import { buildVegetation } from './vegetation.js';
 import { buildGarden } from './garden.js';
 import { Cats } from './cats.js';
 import { Fish } from './fish.js';
+import { buildBridge } from './bridge.js';
 
 // col: an empty Collision, filled in here. M: the materials. step(f): called between the slow parts, f = how far the
 // loading has got (0..1). draw = false: only what the collision world needs (no batching, fans, cats or fish).
@@ -21,6 +22,7 @@ export async function buildWorld(data, col, M, { step = async () => {}, draw = t
   w.occluders = buildBuildings(data, batch, col); await step(0.7);
   col.addOccluders(w.occluders);
   buildFeatures(data, batch, col); await step(0.76);
+  buildBridge(batch, col); // the glass bridge's decks and steelwork, cafeteria roof to auditorium roof
   if (draw) w.batch = batch.build(M);
   w.lamps = buildLamps(data, M, col);
   if (draw) w.fans = buildFans(data, M, still);

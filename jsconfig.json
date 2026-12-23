@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["shared/**/*.js", "server/room.js", "server/match.js"]
+  "include": ["shared/**/*.js", "server/room.js", "server/games.js"]
 }

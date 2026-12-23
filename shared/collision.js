@@ -62,6 +62,9 @@ export class Collision {
   // Level floor with exactly this outline (upper storeys, where a gap at a wall would let you fall through).
   /** @param {Point[]} ring @param {number} h */
   addFlat(ring, h) { const xs = ring.map(p => p[0]), ys = ring.map(p => p[1]); this.flats.push({ ring, h, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }); }
+  // Take away a floor added with addFlat (a glass panel that broke): the same ring, not just the same points.
+  /** @param {Point[]} ring */
+  removeFlat(ring) { const i = this.flats.findIndex(f => f.ring === ring); if (i >= 0) this.flats.splice(i, 1); }
   // height of the ground under a point, for someone whose feet are at height `at`: floors more than a big step above
   // them are a ceiling, not ground (the library lies over the cafeteria)
   /** @param {number} x @param {number} y @param {number} [at] @returns {number} */

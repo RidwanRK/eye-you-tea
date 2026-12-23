@@ -173,10 +173,10 @@ export function edgeMatrix(ax, ay, bx, by, base = 0) {
 
 // ---------------------------------------------------------------- batching
 // Ground, paint, signs and small things that throw no shadow worth drawing.
-const FLAT = new Set(['lines', 'pane', 'tube', 'terrazzo', 'litter', 'chain', 'grass', 'field', 'ground', 'asphalt', 'pavers', 'path', 'earth', 'court', 'courtRed', 'courtSlab', 'plaza', 'board', 'boardIn', 'boardLit', 'stain', 'blossom', 'courtDirt', 'oldSlab', 'pondFloor', 'soil',
+const FLAT = new Set(['lines', 'herring', 'pane', 'tube', 'terrazzo', 'litter', 'chain', 'chainEnd', 'grass', 'field', 'ground', 'asphalt', 'pavers', 'path', 'earth', 'court', 'courtRed', 'courtSlab', 'plaza', 'board', 'boardIn', 'boardLit', 'stain', 'blossom', 'courtDirt', 'oldSlab', 'pondFloor', 'soil',
   'marigold', 'redflower', 'map', 'mural', 'lamp', 'led', 'glow', 'glass', 'glassDim', 'nuFacade', 'hallSign', 'mosqueSign', 'audSign', 'lakeSign', 'parkSign', 'middleSign', 'solarSign', 'busSign', 'sign', 'acad3Sign', 'acadFloor', 'acadTrim', 'acadDoor', 'flashing', 'soffit', 'ramp', 'apron', 'medSign', 'medPlate', 'laundrySign']);
 // Things there are only a few of: grouped over a wider area, so that they cost fewer draw calls.
-const WIDE = new Set(['board', 'boardLit', 'stain', 'blossom', 'courtDirt', 'courtSlab', 'plaza', 'greenDoor', 'redleaf', 'marigold', 'redflower', 'bin', 'mirror', 'redroof', 'steel', 'pole', 'chain', 'mesh', 'lattice', 'soil', 'cream', 'sheet', 'redsteel']);
+const WIDE = new Set(['board', 'oicFlags', 'boardLit', 'stain', 'blossom', 'courtDirt', 'courtSlab', 'plaza', 'greenDoor', 'redleaf', 'marigold', 'redflower', 'bin', 'mirror', 'redroof', 'steel', 'pole', 'chain', 'chainEnd', 'mesh', 'lattice', 'soil', 'cream', 'sheet', 'binBlue']);
 export class Batch {
   constructor(chunk = 100) { this.chunk = chunk; this.parts = new Map(); }
   add(mat, geom, matrix) {
@@ -200,7 +200,7 @@ export class Batch {
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, materials[mat]); m.name = mat;
       m.castShadow = shadows && !FLAT.has(mat);
-      m.userData.noAO = mat === 'pane' || mat === 'chain' || mat === 'stain'; // clear glass, wire
+      m.userData.noAO = mat === 'pane' || mat === 'chain' || mat === 'chainEnd' || mat === 'stain'; // clear glass, wire
       m.receiveShadow = true;
       m.matrixAutoUpdate = false;
       group.add(m);

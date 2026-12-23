@@ -8,16 +8,17 @@
 // game sends, and the update is refused; enough refusals and the player is sent away. 15 times a second, each player is
 // sent the players near them (the NEAR nearest within RANGE metres), and every 2 seconds where everyone is, for the map.
 // Chat goes to everyone in the room (any words; only control characters and text-direction tricks are taken out), and
-// the last HISTORY lines are given to each newcomer.
+// the last HISTORY lines are given to each newcomer. The mini-games on the plaza run in here too (server/games.js).
 import { cleanName, cleanText } from '../shared/names.js';
 import { decodeStateMessage, encodeSnapshot, encodeMinimap, PROTOCOL } from '../shared/protocol.js';
+import { PlazaGames } from './games.js';
 
 /** @typedef {import('../shared/protocol.js').WireState} WireState */
 /** @typedef {import('../shared/collision.js').Collision} Collision */
 /** What the room needs of a connection: server/channel.js wraps a WebSocket in this.
  * @typedef {{ send: (data: string | Uint8Array) => void, close: (code: number, reason: string) => void }} Conn */
-/** @typedef {{ id: number, conn: Conn, name: string, shirt: number, s: WireState | null, at: number, strikes: number[], count: number, window: number, said: number[], muted: boolean }} Player */
-/** A chat line; id 0 is the game itself (race results and the like). @typedef {{ id: number, name: string, text: string, time: number }} Line */
+/** @typedef {{ id: number, conn: Conn, name: string, shirt: number, s: WireState | null, at: number, strikes: number[], count: number, window: number, said: number[], muted: boolean, warp: { x: number, y: number, h: number, until: number } | null }} Player */
+/** A chat line; id 0 is the game itself (mini-game results and the like). @typedef {{ id: number, name: string, text: string, time: number }} Line */
 
 export const CAPACITY = 100, RANGE = 150, NEAR = 30, TICK_HZ = 15, MAP_EVERY = 2000;
 const MAX_SPEED = 21, SLACK = 3; // m/s (a motorbike boosts to 18) and metres of leeway for messages arriving in bunches
@@ -27,15 +28,16 @@ const TEXT_MAX = 1024;
 export const HISTORY = 30, CHAT_GAP = 1500, CHAT_BURST = 5, CHAT_WINDOW = 10000; // a line per 1.5 s, at most 5 in 10 s
 
 export class Room {
-  /** @param {{ col: Collision, spawn: { x: number, y: number }, jumps?: { x: number, y: number }[], capacity?: number, now?: () => number }} o
-   * jumps: places a racer may appear at in one go (each track's grid and gates: shared/tracks.js) */
-  constructor({ col, spawn, jumps = [], capacity = CAPACITY, now = () => Date.now() }) {
-    this.col = col; this.spawn = spawn; this.jumps = jumps; this.capacity = capacity; this.now = now;
+  /** @param {{ col: Collision, spawn: { x: number, y: number }, capacity?: number, now?: () => number, games?: { min?: number, random?: () => number } }} o
+   * games.min: how many contestants a mini-game needs (1 in a private room, for trying them alone) */
+  constructor({ col, spawn, capacity = CAPACITY, now = () => Date.now(), games = {} }) {
+    this.col = col; this.spawn = spawn; this.capacity = capacity; this.now = now;
     /** @type {Map<number, Player>} */
     this.players = new Map();
     this.nextId = 1; this.lastMap = 0;
     /** @type {Line[]} */
     this.chat = [];
+    this.games = new PlazaGames(this, games);
   }
   get size() { return this.players.size; }
 
@@ -59,12 +61,12 @@ export class Room {
   }
 
   /** @param {number} id @param {Conn} conn @param {string} name @param {number} shirt @param {number} now @returns {Player} */
-  player(id, conn, name, shirt, now) { return { id, conn, name, shirt, s: null, at: now, strikes: [], count: 0, window: now, said: [], muted: false }; }
+  player(id, conn, name, shirt, now) { return { id, conn, name, shirt, s: null, at: now, strikes: [], count: 0, window: now, said: [], muted: false, warp: null }; }
 
   /** @param {number} id */
   leave(id) {
     const p = this.players.get(id); if (!p) return;
-    this.players.delete(id);
+    this.players.delete(id); this.games.leave(id);
     if (p.name) this.broadcast(JSON.stringify({ t: 'leave', id }));
   }
 
@@ -98,8 +100,9 @@ export class Room {
       this.broadcast(JSON.stringify(was ? { t: 'name', id: p.id, name: p.name, shirt: p.shirt } : { t: 'join', id: p.id, name: p.name, shirt: p.shirt }), p.id);
       // who came in, and what was said, while this player was on the start screen: they were not told then (only named
       // players are)
-      if (!was) p.conn.send(JSON.stringify({ t: 'players', players: [...this.players.values()].filter(q => q !== p && q.name).map(q => ({ id: q.id, name: q.name, shirt: q.shirt })), chat: this.chat }));
+      if (!was) { p.conn.send(JSON.stringify({ t: 'players', players: [...this.players.values()].filter(q => q !== p && q.name).map(q => ({ id: q.id, name: q.name, shirt: q.shirt })), chat: this.chat })); this.games.welcome(p); }
     } else if (m.t === 'chat') this.say(p, m.text);
+    else if (m.t === 'game' && p.name) this.games.text(p, m);
     else if (m.t === 'ping' && typeof m.c === 'number') p.conn.send(JSON.stringify({ t: 'pong', c: m.c, s: this.now() }));
   }
 
@@ -121,7 +124,7 @@ export class Room {
     p.said.push(now);
     this.line({ id: p.id, name: p.name, text, time: now });
   }
-  // A line from the game itself, such as who won a race.
+  // A line from the game itself, such as who won a mini-game.
   /** @param {string} text */
   announce(text) { const t = cleanText(text); if (t) this.line({ id: 0, name: '', text: t, time: this.now() }); }
   /** @param {Line} l */
@@ -133,13 +136,14 @@ export class Room {
   // Could someone playing the game have got there? (Their own computer runs the same rules: these are only limits.)
   /** @param {Player} p @param {WireState} s @param {number} now */
   plausible(p, s, now) {
+    const game = this.games.vouch(p, s, now); // a mini-game moving people (onto the glass bridge, off it, down from it)
+    if (game !== null) return game;
     const floor = this.col.floor(s.x, s.y, s.h);
     if (s.h > floor + 1.5) return false; // a jump is half a metre
     if (this.col.blocked(s.x, s.y, 0.12, s.h)) return false; // inside a wall, a trunk or a post
     if (!p.s) return true;
     const moved = Math.hypot(s.x - p.s.x, s.y - p.s.y), allowed = MAX_SPEED * Math.min(10, (now - p.at) / 1000) + SLACK;
-    if (moved <= allowed || Math.hypot(s.x - this.spawn.x, s.y - this.spawn.y) < 4) return true; // respawning puts you back at the main gate
-    return !!s.race && this.jumps.some(j => Math.hypot(s.x - j.x, s.y - j.y) < 4); // a race puts you on its grid, or back at a gate
+    return moved <= allowed || Math.hypot(s.x - this.spawn.x, s.y - this.spawn.y) < 4; // respawning puts you back at the main gate
   }
 
   // 15 times a second: each player is sent the players near them.
@@ -154,6 +158,7 @@ export class Room {
       near.sort((a, b) => a[0] - b[0]); near.length = Math.min(near.length, NEAR);
       p.conn.send(encodeSnapshot(now, near.map(([, q]) => ({ id: q.id, s: /** @type {WireState} */ (q.s) }))));
     }
+    this.games.tick(now);
     if (now - this.lastMap >= MAP_EVERY) { this.lastMap = now; this.broadcast(encodeMinimap(placed.map(q => ({ id: q.id, x: /** @type {WireState} */ (q.s).x, y: /** @type {WireState} */ (q.s).y })))); }
   }
 

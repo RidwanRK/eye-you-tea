@@ -2,7 +2,7 @@
 // in the name (assets/data/campus-3f9a1c2b.json), so a browser can keep them for good and still never use an old copy.
 // In development they are served from where they are.
 // (collision.json is for the game server only, so it stays out of the game)
-const urls = import.meta.glob(['../data/*.json', '!../data/collision.json', '../data/*.png', '../models/*.glb', '../tex/*/*.webp'], { eager: true, query: '?url', import: 'default' });
+const urls = import.meta.glob(['../data/*.json', '!../data/collision.json', '../data/*.png', '../data/*.webp', '../models/*.glb', '../tex/*/*.webp'], { eager: true, query: '?url', import: 'default' });
 
 // path: as in the repository, e.g. 'data/campus.json' or 'tex/1k/brick_c.webp'
 export function asset(path) {

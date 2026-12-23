@@ -1,7 +1,7 @@
 // The other players: a student (and a bike when they ride) per person, smoothed between messages,
 // with a name tag above the head, and what they last said in chat as a bubble over it (for BUBBLE_FOR ms, within
-// BUBBLE_RANGE metres). Riders in a race have a flag by their name. While you race, everyone not in your race is drawn
-// faded (p.ghost, set by racing.js): dithered, so they need no sorting and keep their depth, and cast no shadow.
+// BUBBLE_RANGE metres). In a mini-game, contestants have their number by their name, greyed once out (badge: set by
+// src/games/plaza-games.js).
 import * as THREE from 'three';
 import { Motorbike } from './motorbike.js';
 import { clamp } from './util.js';
@@ -27,7 +27,6 @@ export class Others {
     this.people = []; this.bikes = []; // students and bikes no longer needed, kept for the next to come along
     this.frame = 0; this.slot = 0;
     this.said = new Map(); this.bubbles = true; // id -> { text, until }: chat lines shown over heads
-    this.ghosts = new Map(); // a material -> its faded copy
   }
   say(id, text) { this.said.set(id, { text, until: performance.now() + BUBBLE_FOR }); }
   // The student's body material with the shirt dyed; made once per colour.
@@ -41,31 +40,18 @@ export class Others {
     c.model.traverse(m => { if (m.isMesh && m.material.name.startsWith('body')) m.material = body; });
     c.standUp(); c.root.rotation.order = 'YXZ'; c.root.visible = true; this.group.add(c.root);
     const tag = document.createElement('div'); tag.className = 'tag'; tag.style.setProperty('--c', shirtColor(p.s.shirt)); this.layer.appendChild(tag);
-    const bub = document.createElement('div'), nm = document.createElement('span'); bub.className = 'bub'; tag.append(bub, nm);
-    const o = { p, c, tag, bub, nm, bike: null, x: p.s.x, y: p.s.y, h: p.s.h, up: 0, a: p.s.a, v: 0, riding: false, shadow: true, slot: this.slot++, acc: 0, fresh: true };
+    const bub = document.createElement('div'), no = document.createElement('span'), nm = document.createElement('span'); bub.className = 'bub'; no.className = 'no'; tag.append(bub, no, nm);
+    const o = { p, c, tag, bub, no, nm, bike: null, x: p.s.x, y: p.s.y, h: p.s.h, up: 0, a: p.s.a, v: 0, riding: false, shadow: true, slot: this.slot++, acc: 0, fresh: true };
     this.castShadow(o, true); this.shown.set(p.id, o); return o;
   }
   remove(id) {
     const o = this.shown.get(id); if (!o) return;
-    this.setGhost(o, false);
     this.group.remove(o.c.root); this.dropBike(o); o.tag.remove(); this.shown.delete(id);
     if (this.people.length < this.limit) this.people.push(o.c); else o.c.dispose();
   }
   dropBike(o) {
     if (!o.bike) return;
-    o.bike.group.traverse(m => { if (m.isMesh && m.userData.solid) { m.material = m.userData.solid; m.userData.solid = null; } });
     this.group.remove(o.bike.group); this.bikes.push(o.bike); o.bike = null;
-  }
-  // Faded or solid: every mesh of the student and the motorbike swaps to its material's faded copy, and back.
-  setGhost(o, on) {
-    o.isGhost = on;
-    const swap = m => { if (!m.isMesh) return; if (on && !m.userData.solid) { m.userData.solid = m.material; m.material = this.ghostOf(m.material); } else if (!on && m.userData.solid) { m.material = m.userData.solid; m.userData.solid = null; } };
-    o.c.model.traverse(swap); o.bike?.group.traverse(swap);
-    this.castShadow(o, !on && o.shadow);
-  }
-  ghostOf(m) {
-    if (!this.ghosts.has(m)) { const g = m.clone(); g.alphaHash = true; g.opacity = 0.3; g.name = `${m.name}-faded`; g.onBeforeCompile = m.onBeforeCompile; this.ghosts.set(m, g); }
-    const g = this.ghosts.get(m); this.prepare(g); return g;
   }
   castShadow(o, on) {
     o.shadow = on;
@@ -95,8 +81,7 @@ export class Others {
     const cam = this.camera.position, d = Math.hypot(o.x - cam.x, o.y + cam.z), root = o.c.root;
     const drawn = d < FAR;
     root.visible = drawn; if (o.bike) o.bike.group.visible = drawn;
-    if (!!p.ghost !== !!o.isGhost) this.setGhost(o, !!p.ghost);
-    if (drawn && !o.isGhost && (d < SHADOW) !== o.shadow) this.castShadow(o, d < SHADOW);
+    if (drawn && (d < SHADOW) !== o.shadow) this.castShadow(o, d < SHADOW);
     root.userData.noAO = d > NEAR; if (o.bike) o.bike.group.userData.noAO = d > NEAR;
     // the limbs: every frame close by, else every second or fourth frame, players taking turns so frames even out
     o.acc += dt;
@@ -104,7 +89,7 @@ export class Others {
     if (limbs) { o.acc = 0; o.fresh = false; } // a student new here (or passed on from someone who left) is posed at once
 
     if (s.ride) {
-      if (!o.bike) { o.bike = this.bikes.pop() || new Motorbike(this.bikeMats); o.bike.group.visible = drawn; o.bike.group.traverse(m => { if (m.isMesh) m.castShadow = o.shadow && !o.isGhost; }); this.group.add(o.bike.group); if (o.isGhost) this.setGhost(o, true); }
+      if (!o.bike) { o.bike = this.bikes.pop() || new Motorbike(this.bikeMats); o.bike.group.visible = drawn; o.bike.group.traverse(m => { if (m.isMesh) m.castShadow = o.shadow; }); this.group.add(o.bike.group); }
       const b = o.bike; b.ridden = true; b.x = o.x; b.y = o.y; b.heading = o.a; b.v = o.v;
       b.steer += (s.steer - b.steer) * ease(9); b.lean += (s.lean - b.lean) * ease(9); b.throttle += (s.thr - b.throttle) * ease(8); b.footDown += (s.foot - b.footDown) * ease(8);
       b.roll(dt); b.sync(); root.position.copy(b.group.position); root.rotation.copy(b.group.rotation); o.riding = true;
@@ -122,8 +107,10 @@ export class Others {
     if (show) { v.project(cam); show = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && this.col.cameraClear(cam.position.x, -cam.position.z, cam.position.y, o.x, o.y, o.h + 2) > 0.97; }
     el.style.opacity = show ? clamp((TAG_RANGE - d) / 15, 0, 1).toFixed(2) : 0;
     if (!show) return;
-    const name = o.p.s.race ? `🏁 ${o.p.name}` : o.p.name;
+    const name = o.p.name, b = this.badge?.(o.p.id) ?? null, no = b ? b.text : '';
     if (o.nm.textContent !== name) o.nm.textContent = name;
+    if (o.no.textContent !== no) { o.no.textContent = no; el.classList.toggle('num', !!b); }
+    if (el.classList.contains('out') !== !!b?.out) el.classList.toggle('out', !!b?.out);
     const said = this.said.get(o.p.chatId ?? o.p.id), say = this.bubbles && said && performance.now() < said.until && d < BUBBLE_RANGE ? said.text : '';
     if (said && !say && performance.now() >= said.until) this.said.delete(o.p.chatId ?? o.p.id);
     if (o.bub.textContent !== say) { o.bub.textContent = say; o.bub.classList.toggle('on', !!say); }

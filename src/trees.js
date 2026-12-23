@@ -1,6 +1,6 @@
 // Tree models: a bark trunk with real branches, each carrying clumps of leaf cards. The shapes follow the trees of the
-// campus: broad mahogany and jackfruit along the roads, low mangoes, slim forest trees in the grove, and the flat wide
-// rain trees at the main gate. Most trunks by the roads are painted white at the foot.
+// campus: broad mahogany and jackfruit along the roads, low mangoes, slim forest trees in the grove, the flat wide
+// rain trees at the main gate and the leaning ones opposite South Hall. Most trunks by the roads are painted white at the foot.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from './util.js';
@@ -50,6 +50,9 @@ export const TREES = () => [
   tree(3, { fork: 2.0, r0: 0.27, clumps: ring(9, 6, 3.7, 1.9, 1.55, [[0, 5.6, 0, 1.9], [0.8, 4.9, -0.8, 1.5], [-0.8, 4.8, 0.7, 1.5]]), cards: 10 }),                            // mango: low and dense
   tree(4, { fork: 6.2, r0: 0.17, lean: 0.35, clumps: ring(13, 4, 8.4, 1.25, 1.3, [[0.35, 10.6, 0.2, 1.35], [0.1, 9.4, -0.5, 1.4], [0.9, 7.0, 0.5, 1.0]]), cards: 8, white: 0 }), // slim, in the grove
   tree(5, { fork: 3.6, r0: 0.36, lean: 0.3, clumps: ring(17, 8, 7.6, 4.3, 1.9, ring(23, 4, 8.4, 1.9, 2.0, [[0.2, 8.9, 0, 2.0]])), cards: 7, flat: 0.45, white: 0 }),            // rain tree: a flat umbrella
+  // leaning rain tree, as on the lawn opposite South Hall: the trunk well over to one side, a wide low crown of small
+  // clumps (fine leaves) carried out over the lean
+  tree(41, { fork: 2.8, r0: 0.3, lean: 1.5, clumps: ring(43, 8, 4.9, 2.7, 1.65, ring(47, 5, 5.8, 1.4, 1.7, [[0, 6.4, 0, 1.8]])).map(([x, y, z, R]) => [x + 1.6, y, z + 0.5, R]), cards: 13, flat: 0.55 }),
 ];
 // round bush standing on the ground, one metre across and one high
 export const BUSH = () => mergeGeometries(clump(V(0, 0.46, 0), 0.62, 0.95, 16, rng(31), V(0, 0.2, 0)));

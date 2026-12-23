@@ -1,26 +1,16 @@
 // The Cloudflare Worker: serves the game (dist/), and its multiplayer server.
 //   /ws                 a player connecting: to the first public copy of the campus with room (?ch=1, 2, … when
 //                       full), or to a private room (?room=name)
-//   /race               a rider joining a race: ?track=id&n=1, 2, … (the next when one is full)
-//   /races              what is going on at each track, for the start arches on campus
-//   /board              a track's leaderboard: ?track=id
 //   /admin/…            for moderators, with the ADMIN_TOKEN secret (docs/SERVER.md); off when the secret is not set
 //   anything else       the game's files
 export { Channel } from './channel.js';
-export { Race } from './race.js';
-export { Board } from './board.js';
-import { TRACKS, trackById } from '../shared/tracks.js';
-import { SEATS } from './match.js';
 
-const ROOM = /^[a-z0-9-]{1,24}$/, CHANNELS = 50, RACES = 20;
+const ROOM = /^[a-z0-9-]{1,24}$/, CHANNELS = 50;
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/ws') return connect(request, env, url);
-    if (url.pathname === '/race') return joinRace(request, env, url);
-    if (url.pathname === '/races') return races(env);
-    if (url.pathname === '/board') return board(env, url);
     if (url.pathname.startsWith('/admin/')) return admin(request, env, url);
     return env.ASSETS.fetch(request);
   },
@@ -38,30 +28,8 @@ function channelName(url) {
 async function connect(request, env, url) {
   if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected a WebSocket', { status: 426 });
   const name = channelName(url); if (!name) return new Response('no such room', { status: 404 });
-  return channel(env, name).fetch(request);
-}
-
-// ---------------------------------------------------------------- races
-const race = (env, track, n) => env.RACES.get(env.RACES.idFromName(`race:${track}:${n}`), { locationHint: 'apac' });
-async function joinRace(request, env, url) {
-  if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected a WebSocket', { status: 426 });
-  const track = trackById(url.searchParams.get('track')), n = parseInt(url.searchParams.get('n'), 10) || 1;
-  if (!track || n < 1 || n > RACES) return new Response('no such race', { status: 404 });
-  return race(env, track.id, n).fetch(request);
-}
-// The first race of each track, and the second if the first is full. Asked every 10 s by players near an arch.
-async function races(env) {
-  const out = await Promise.all(TRACKS.map(async t => {
-    const first = await race(env, t.id, 1).status();
-    const all = first.riders >= SEATS ? [first, await race(env, t.id, 2).status()] : [first];
-    return { id: t.id, name: t.name, laps: t.laps, length: t.length, races: all };
-  }));
-  return Response.json(out, { headers: { 'Cache-Control': 'no-store' } });
-}
-async function board(env, url) {
-  const track = trackById(url.searchParams.get('track')); if (!track) return new Response('no such track', { status: 404 });
-  const top = await env.BOARDS.get(env.BOARDS.idFromName(`board:${track.id}`)).top();
-  return Response.json({ track: track.id, ...top }, { headers: { 'Cache-Control': 'max-age=15' } });
+  const ask = new Request(request); ask.headers.set('X-Channel', name); // the copy of the campus learns its own name
+  return channel(env, name).fetch(ask);
 }
 
 // ---------------------------------------------------------------- moderators

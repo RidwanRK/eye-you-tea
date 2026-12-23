@@ -9,7 +9,7 @@ import { buildNorth } from './north.js';
 import { buildSports } from './sports.js';
 import { buildBeds } from './garden.js';
 import { buildDetails } from './details.js';
-import { buildTerraces } from './terraces.js';
+import { buildTerraces, wallBase } from './terraces.js';
 import { boardPicture } from './details-art.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -19,7 +19,7 @@ export function buildFeatures(data, batch, col) {
   fiveGate(data.gate5, batch, col);
   minaret(data.minaret, batch, col);
   for (const s of data.screens) polyline(s, (m, L, a, b) => { screen(m, L, a, b, batch, col); bank(m, L, a, b, data.water, batch); });
-  for (const s of data.parapets) polyline(s, (m, L, a, b) => { parapet(m, L, a, b, batch, col); bank(m, L, a, b, data.water, batch); });
+  for (const s of data.parapets) polyline(s, (m, L, a, b) => { parapet(m, L, a, b, wallBase(data, a, b), batch, col); bank(m, L, a, b, data.water, batch); });
   for (const [x, y] of data.cylinders) { // three brick cylinders standing in the water by the mosque
     const m = toM(x, y); batch.add('brick', cylinder(2.75, 5.2, 32).translate(0, -1.2, 0), m);
     batch.add('band', cylinder(2.79, 0.14, 32).translate(0, 3.9, 0), m);
@@ -189,12 +189,14 @@ function screen(m, L, a, b, batch, col) {
   latticeArches(batch, m, ops.filter((_, i) => i % 2), t / 2); spikes(batch, m, L, 1.35);
   col.addWall(...a, ...b, 0.3);
 }
-// Roadside pond wall: waist-high brick piers with a shallow arch between each pair.
-function parapet(m, L, a, b, batch, col) {
-  const H = 1.0, t = 0.38, n = Math.max(1, Math.round(L / 5.0)), p = L / n, w = p - 0.7, ops = [];
+// Roadside pond wall: waist-high brick piers with a shallow arch between each pair. Beside a raised walk it stands on a
+// solid brick plinth as high as the walk (base), so its arches start above the paving and not in it.
+function parapet(m0, L, a, b, base, batch, col) {
+  const H = 1.0, t = 0.38, n = Math.max(1, Math.round(L / 5.0)), p = L / n, w = p - 0.7, ops = [], m = shift(m0, 0, base, 0);
   for (let i = 0; i < n; i++) ops.push({ x: (i + 0.5) * p - w / 2, y: 0.06, w, h: 0.68, type: 'segment', rise: 0.66, glass: false });
   batch.add('brick', wallGeometry(L, H, t, ops, { back: true }).translate(0, 0, t / 2), m); put(batch, 'band', m, L + 0.1, 0.1, t + 0.06, L / 2, H + 0.04, 0);
-  for (let i = 0; i <= n; i++) put(batch, 'brick', m, 0.62, H + 0.02, t + 0.16, i * p, (H + 0.02) / 2, 0);
+  if (base > 0) put(batch, 'brick', m0, L, base, t + 0.06, L / 2, base / 2, 0);
+  for (let i = 0; i <= n; i++) put(batch, 'brick', m0, 0.62, H + 0.02 + base, t + 0.16, i * p, (H + 0.02 + base) / 2, 0);
   latticeArches(batch, m, ops, t / 2); spikes(batch, m, L, H + 0.08);
   col.addWall(...a, ...b, 0.3);
 }

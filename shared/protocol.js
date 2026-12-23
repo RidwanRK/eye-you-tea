@@ -10,18 +10,18 @@
 //   4-5    h       0 .. 40 m              0.6 mm     height of the feet
 //   6-7    a       0 .. 2 pi              0.006 deg  heading (three.js yaw)
 //   8      v       0 .. 25.5 m/s          10 cm/s    speed
-//   9      flags   bit 0: on the motorbike, bit 1: in a race
+//   9      flags   bit 0: on the motorbike
 //   10     steer   -0.7 .. 0.7 rad        0.3 deg
 //   11     lean    -0.8 .. 0.8 rad        0.4 deg
 //   12     thr     0 .. 1                 1/255      throttle
 //   13     foot    0 .. 1                 1/255      a foot down
 //   14     shirt   0 .. 255
 
-/** @typedef {{ x: number, y: number, h: number, a: number, v: number, ride: boolean, race?: boolean, steer: number, lean: number, thr: number, foot: number, shirt: number }} WireState */
+/** @typedef {{ x: number, y: number, h: number, a: number, v: number, ride: boolean, steer: number, lean: number, thr: number, foot: number, shirt: number }} WireState */
 
 // Bumped whenever a message changes shape: the server sends away a game of another version (an old copy kept by the
-// browser), asking for a reload, rather than misread it. 2: the motorbike (Phase 4).
-export const PROTOCOL = 2;
+// browser), asking for a reload, rather than misread it. 2: the motorbike. 3: races taken out.
+export const PROTOCOL = 3;
 export const STATE_BYTES = 15;
 export const RANGE = { x: 400, y: 400, h: 40, v: 25.5, steer: 0.7, lean: 0.8 };
 const TAU = Math.PI * 2;
@@ -43,7 +43,7 @@ export function writeState(view, at, s) {
   const a = finite(s.a) % TAU;
   view.setUint16(at + 6, Math.round(((a < 0 ? a + TAU : a) / TAU) * 65536) % 65536);
   view.setUint8(at + 8, toU(s.v, 0, RANGE.v, 255));
-  view.setUint8(at + 9, (s.ride ? 1 : 0) | (s.race ? 2 : 0));
+  view.setUint8(at + 9, s.ride ? 1 : 0);
   view.setInt8(at + 10, toI8(s.steer, RANGE.steer));
   view.setInt8(at + 11, toI8(s.lean, RANGE.lean));
   view.setUint8(at + 12, toU(s.thr, 0, 1, 255));
@@ -60,7 +60,6 @@ export function readState(view, at) {
     a: (view.getUint16(at + 6) / 65536) * TAU,
     v: fromU(view.getUint8(at + 8), 0, RANGE.v, 255),
     ride: (view.getUint8(at + 9) & 1) === 1,
-    race: (view.getUint8(at + 9) & 2) === 2,
     steer: fromI8(view.getInt8(at + 10), RANGE.steer),
     lean: fromI8(view.getInt8(at + 11), RANGE.lean),
     thr: view.getUint8(at + 12) / 255,
@@ -79,7 +78,7 @@ export function decodeState(b) { return b instanceof Uint8Array && b.length === 
 //   to the server    STATE     [1] [state: 15 bytes]                                       = 16 bytes
 //   to a player      SNAPSHOT  [1] [server time: f64] [n: u16] n x ([id: u16] [state: 15]) the players near you
 //                    MINIMAP   [2] [n: u16] n x ([id: u16] [x: i16] [y: i16], whole metres) everyone, for the map
-export const MSG = { STATE: 1, SNAPSHOT: 1, MINIMAP: 2, INPUT: 3, RACE: 4 };
+export const MSG = { STATE: 1, SNAPSHOT: 1, MINIMAP: 2 };
 
 /** @param {Partial<WireState>} s @returns {Uint8Array} */
 export function encodeStateMessage(s) {
@@ -124,55 +123,6 @@ export function decodeMinimap(data) {
   const out = [];
   for (let i = 0; i < n; i++) { const at = 3 + i * 6; out.push({ id: v.getUint16(at), x: v.getInt16(at + 2), y: v.getInt16(at + 4) }); }
   return out;
-}
-
-// ---------------------------------------------------------------- messages of a race (server/match.js)
-// In a race the server moves the riders (Phase 4): a rider sends the keys they press, step by step, numbered from the
-// start, and is sent everyone's motorbike exactly as the server has it, with the number of the last of their own
-// inputs it has used, so that their game can replay the ones after it.
-//   to the server    INPUT  [3] [first input's number: u32] [n: u8] n x [keys: u8]                      = 6 + n bytes
-//   to a rider       RACE   [4] [server step: u32] [your last input used: i32] [n: u8] n x RIDER       = 10 + 35 n bytes
-//                    RIDER  [id: u16] [flags: u8, bit 0 finished] [x, y, heading, v, steer, lean, throttle, footDown: f32]
-export const INPUT_MAX = 32, RIDER_BYTES = 35;
-
-/** @param {number} first @param {number[]} keys @returns {Uint8Array} */
-export function encodeInput(first, keys) {
-  const n = Math.min(keys.length, INPUT_MAX), b = new Uint8Array(6 + n), v = new DataView(b.buffer);
-  b[0] = MSG.INPUT; v.setUint32(1, first >>> 0); b[5] = n; for (let i = 0; i < n; i++) b[6 + i] = keys[i] & 255;
-  return b;
-}
-/** @param {ArrayBuffer | Uint8Array} data @returns {{ first: number, keys: number[] } | null} */
-export function decodeInput(data) {
-  const b = bytes(data); if (!b || b.length < 6 || b[0] !== MSG.INPUT) return null;
-  const n = b[5]; if (n > INPUT_MAX || b.length !== 6 + n) return null;
-  return { first: new DataView(b.buffer, b.byteOffset, b.length).getUint32(1), keys: Array.from(b.subarray(6, 6 + n)) };
-}
-
-/** @typedef {{ id: number, done: boolean, x: number, y: number, heading: number, v: number, steer: number, lean: number, throttle: number, footDown: number }} Rider */
-const RIDER_KEYS = /** @type {const} */ (['x', 'y', 'heading', 'v', 'steer', 'lean', 'throttle', 'footDown']);
-/** @param {number} stepNo @param {number} ack @param {Rider[]} riders @returns {Uint8Array} */
-export function encodeRace(stepNo, ack, riders) {
-  const n = Math.min(riders.length, 255), b = new Uint8Array(10 + n * RIDER_BYTES), v = new DataView(b.buffer);
-  b[0] = MSG.RACE; v.setUint32(1, stepNo >>> 0); v.setInt32(5, ack | 0); b[9] = n;
-  for (let i = 0; i < n; i++) {
-    const r = riders[i], at = 10 + i * RIDER_BYTES;
-    v.setUint16(at, r.id); b[at + 2] = r.done ? 1 : 0;
-    RIDER_KEYS.forEach((k, j) => v.setFloat32(at + 3 + j * 4, finite(r[k])));
-  }
-  return b;
-}
-/** @param {ArrayBuffer | Uint8Array} data @returns {{ step: number, ack: number, riders: Rider[] } | null} */
-export function decodeRace(data) {
-  const b = bytes(data); if (!b || b.length < 10 || b[0] !== MSG.RACE) return null;
-  const v = new DataView(b.buffer, b.byteOffset, b.length), n = b[9];
-  if (b.length !== 10 + n * RIDER_BYTES) return null;
-  const riders = [];
-  for (let i = 0; i < n; i++) {
-    const at = 10 + i * RIDER_BYTES, r = /** @type {Rider} */ ({ id: v.getUint16(at), done: (b[at + 2] & 1) === 1 });
-    RIDER_KEYS.forEach((k, j) => { r[k] = finite(v.getFloat32(at + 3 + j * 4)); });
-    riders.push(r);
-  }
-  return { step: v.getUint32(1), ack: v.getInt32(5), riders };
 }
 
 /** @param {unknown} d @returns {Uint8Array | null} */

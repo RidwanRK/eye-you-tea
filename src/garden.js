@@ -23,11 +23,42 @@ export function flowers(batch, col, a, b, w, h, hexes, per = 14, bare = false) {
   list.forEach((g, i) => { if (g.length) batch.add('blossom', paint(mergeGeometries(g), hexes[i]), m); });
 }
 
+// ---------------------------------------------------------------- the field side of the road from the main gate
+// After a photograph from the footpath, looking to the gate: by the kerb a brick footpath (a terrace in data), then a
+// bed of zinnias, then a tall informal hedge of ixora in red flower with a few pink. data.fieldVerge: the kerb, from
+// the bend at the flag row to the gate, and where the trail through the field comes out (no planting there).
+// The kerb moved d metres to the field side, mitred at the joints.
+function vergeLine(kerb, d) {
+  const nrm = (a, b) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / L, (b[0] - a[0]) / L]; };
+  return kerb.map((p, i) => {
+    const n0 = i > 0 ? nrm(kerb[i - 1], p) : null, n1 = i < kerb.length - 1 ? nrm(p, kerb[i + 1]) : null;
+    let n = n0 && n1 ? [n0[0] + n1[0], n0[1] + n1[1]] : (n0 || n1); const L = Math.hypot(n[0], n[1]); n = [n[0] / L, n[1] / L];
+    const k = n0 && n1 ? 1 / (n[0] * n1[0] + n[1] * n1[1]) : 1; return [p[0] + n[0] * d * k, p[1] + n[1] * d * k];
+  });
+}
+// the pieces of that line outside the gap, as [a, b] segments
+function vergePieces({ kerb, gap: [g0, g1] }, d) {
+  const pts = vergeLine(kerb, d), out = [], lerp = (a, b, x) => [x, a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0])];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    if (b[0] <= g0 || a[0] >= g1) out.push([a, b]);
+    else { if (a[0] < g0) out.push([a, lerp(a, b, g0)]); if (b[0] > g1) out.push([lerp(a, b, g1), b]); }
+  }
+  return out.filter(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.5);
+}
+// ixora bushes a metre apart down the middle of the hedge, 1.6 to 1.9 m high: [x, y, w, h, kind, up, flower colour]
+function ixoraRow(verge) {
+  const r = rng(83), out = [];
+  for (const [a, b] of vergePieces(verge, 4.0)) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(L / 1.05);
+    for (let i = 0; i <= n; i++) { const t = i / n, w = 2.0 + r() * 0.35, h = 1.7 + r() * 0.3; out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t + (r() - 0.5) * 0.3, w, h, 'ixora', 0, r() < 0.22 ? 0xe98a9c : r() < 0.5 ? 0xd8301c : 0xe4462a]); }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- planting plan (map metres)
 // bushes: x, y, width, height, kind. Kinds: ball (clipped), ixora (red flowers), croton (yellow), purple, pale
 const BUSHES = [
-  // field side of the main road, from the bend to the gate
-  [163.4, -90.9, 1.5, 1.6, 'ixora'], [170.6, -90.4, 1.2, 1.2, 'ball'], [179.6, -89.9, 1.3, 1.35, 'ball'], [181.6, -89.8, 0.9, 0.8, 'croton'], [188.2, -89.5, 2.1, 1.9, 'ixora'], [196.8, -89.0, 1.0, 0.75, 'pale'], [198.2, -88.9, 1.0, 0.75, 'pale'], [205.6, -88.5, 1.3, 1.35, 'ball'], [213.6, -88.0, 2.0, 1.8, 'ixora'], [222.8, -87.3, 1.0, 0.85, 'croton'], [224.2, -87.2, 1.0, 0.75, 'pale'], [231.6, -86.8, 1.9, 1.7, 'ixora'],
   // between the flagpoles and the wall
   [156.6, -107.4, 1.5, 1.5, 'ixora'], [190, -105.2, 1.6, 1.6, 'ixora'], [214.6, -102.6, 1.5, 1.5, 'ixora'], [229, -101.2, 1.3, 1.3, 'ixora'],
   // the bend, the gate, the plaza side
@@ -43,7 +74,7 @@ const BUSHES = [
   // potted plants at the nursery (they stand in pots, see below)
 ];
 const TINT = { ball: [0.27, 0.42, 0.3], ixora: [0.27, 0.4, 0.27], croton: [0.145, 0.75, 0.55], purple: [0.93, 0.3, 0.16], pale: [0.24, 0.16, 0.72], pot: [0.25, 0.42, 0.36] };
-const LAYERED = [[166.8, -90.6, 1], [175.4, -90.1, 0.9], [201.6, -88.8, 1.05], [218.4, -87.6, 0.95], [228, -87.0, 0.85]];
+const LAYERED = [[166.8, -87.3, 1], [175.4, -86.8, 0.9], [201.6, -85.5, 1.05], [218.4, -84.3, 0.95], [228, -83.7, 0.85]]; // behind the ixora on the field side
 const CONIFERS = [[40.4, 58.6, 1.05], [45.2, 57.9, 0.9], [-12.6, 61.2, 1.0], [42.4, 107.6, 1.0], [42.9, 114.2, 0.85], [27.8, 38.2, 0.7]];
 const FANS = [[64.6, 115.2], [66.2, 114.2], [68.0, 113.9], [117.4, 116.8], [160.6, 118.6]];
 const BLOOM = [[139.6, -104.2, 1, 0x8a3fa8], [265.6, -77.8, 1.25, 0xe0c020]]; // purple crape myrtle at the bend, yellow by the gate
@@ -57,8 +88,8 @@ export function buildBeds(data, batch, col) {
   flowers(batch, col, [199.4, -99.95], [212.8, -99.2], 0.85, 0.55, GOLD, 75); flowers(batch, col, [226.8, -98.4], [231, -98.15], 0.8, 0.5, GOLD, 75); flowers(batch, col, [236.4, -97.9], [248, -97.2], 0.85, 0.5, GOLD, 75);
   // pink at the bend, on the hedge beside the pavement
   flowers(batch, col, [143, -105.4], [128.6, -95.2], 1.3, 0.8, PINK, 55, true);
-  // dark red edging on the field side
-  for (const [a, b] of [[[164.6, -91.6], [186.4, -90.3]], [[199.6, -89.6], [221.4, -88.2]]]) bed({ pts: [a, b], w: 0.45, h: 0.4, mat: 'redleaf' }, batch, col);
+  // field side of the road from the main gate: zinnias between the footpath and the ixora
+  for (const [a, b] of vergePieces(data.fieldVerge, 2.7)) flowers(batch, col, a, b, 1.0, 0.38, [0xe58fb8, 0xf3f0ea, 0xc8427e, 0xf0b8cc, 0xe8a23a], 70);
   // hall garden: purple ovals and a pink bed at the foot of the first tower
   for (const [x, y] of [[71.2, 116.2], [77.8, 116.6], [123.2, 119.2], [130, 119.6]]) { const s = new THREE.Shape(); s.absellipse(0, 0, 2.1, 0.85, 0, Math.PI * 2); batch.add('redleaf', new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: false, curveSegments: 14 }).rotateX(-UP), place(x, y, 0.05)); }
   flowers(batch, col, [63.6, 117.6], [68.4, 117.9], 1.7, 0.55, PINK, 50);
@@ -95,6 +126,8 @@ function fanPalm() { // a tuft of round pleated leaves
 const tint = (g, r, gg, b) => { const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set([r, gg, b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
 const soften = (g, k) => { const p = g.attributes.position, m = g.attributes.normal, q = V(0, 0, 0); for (let i = 0; i < p.count; i++) { q.set(p.getX(i), 0.9, p.getZ(i)).normalize(); m.setXYZ(i, q.x, q.y, q.z); } return tint(g, k, k, k); }; // lit as one soft body
 const BLOSSOMS = n => { const o = []; for (let i = 0; i < n; i++) { const a = i * 2.399, h = 1 - 1.55 * (i + 0.5) / n, s = Math.sqrt(1 - h * h); o.push(new THREE.OctahedronGeometry(0.052).scale(1, 0.7, 1).translate(Math.cos(a) * s * 0.52, 0.5 + h * 0.5, Math.sin(a) * s * 0.52)); } return tint(mergeGeometries(o), 1, 1, 1); };
+// round flower heads over a bush one metre across and one high, as ixora carries them, most of them on top
+const HEADS = n => { const o = []; for (let i = 0; i < n; i++) { const a = i * 2.399, h = 1 - 1.5 * (i + 0.5) / n, s = Math.sqrt(Math.max(0, 1 - h * h)); o.push(new THREE.IcosahedronGeometry(0.028, 0).scale(1, 0.8, 1).translate(Math.cos(a) * s * 0.5, 0.5 + h * 0.48, Math.sin(a) * s * 0.5)); } return tint(mergeGeometries(o.map(g => g.toNonIndexed())), 1, 1, 1); };
 const FRUIT = () => { const o = []; for (let i = 0; i < 7; i++) { const a = i * 2.2, y = 0.75 + (i * 0.61) % 1.9; o.push(new THREE.SphereGeometry(0.105, 8, 6).toNonIndexed().scale(1, 1.7, 1).translate(Math.cos(a) * 0.3, y, Math.sin(a) * 0.3)); } return mergeGeometries(o); };
 
 export function buildGarden(data, M, col) {
@@ -102,10 +135,13 @@ export function buildGarden(data, M, col) {
   const many = (g, mat, list, set, noAO = false, shadow = true) => { const o = new THREE.InstancedMesh(g, M[mat], list.length); o.castShadow = shadow; o.receiveShadow = true; o.userData.noAO = noAO; list.forEach((p, i) => set(o, p, i)); group.add(o); return o; };
   const at = (x, y, sx, sy = sx, a = 0, h = 0) => m.makeRotationY(a).scale(V(sx, sy, sx)).setPosition(x, h, -y);
   const nm = place(NURSERY.x, NURSERY.y, NURSERY.a), pots = potPlan().map(([x, z, r], i) => { const p = V(x, 0, z).applyMatrix4(nm); return [p.x, -p.z, 0.45 + r * 1.6, 0.45 + (i * 0.37) % 0.5, i % 5 === 1 ? 'croton' : i % 7 === 3 ? 'pale' : 'pot', r * 1.25]; });
-  many(BUSH(), 'foliage', [...BUSHES, ...pots], (o, [x, y, w, h, kind, up = 0], i) => { o.setMatrixAt(i, at(x, y, w * 0.8, h * 0.95, i * 1.9, up)); const [H, S, L] = TINT[kind]; o.setColorAt(i, c.setHSL(H + ((i * 0.13) % 0.03), S, L + ((i * 0.29) % 0.06))); if (!up) col.addCircle(x, y, w * 0.4); }, true);
+  const hedge = ixoraRow(data.fieldVerge);
+  many(BUSH(), 'foliage', [...BUSHES, ...hedge, ...pots], (o, [x, y, w, h, kind, up = 0], i) => { o.setMatrixAt(i, at(x, y, w * 0.8, h * 0.95, i * 1.9, up)); const [H, S, L] = TINT[kind]; o.setColorAt(i, c.setHSL(H + ((i * 0.13) % 0.03), S, L + ((i * 0.29) % 0.06))); if (!up) col.addCircle(x, y, w * 0.4); }, true);
   const ixora = BUSHES.filter(b => b[4] === 'ixora'), bloom = [];
-  for (const [x, y, w, h] of ixora) bloom.push([x, y, w * 0.98, h * 1.02, 0, 0xc83a22]); BLOOM.forEach(([x, y, k, hex], i) => { const ca = Math.cos(i * 1.7), sa = Math.sin(i * 1.7); for (const [px, h, pz, s] of [[0, 2.7, 0, 1.35], [0.65, 2.25, 0.45, 1.15], [-0.6, 2.3, -0.35, 1.15], [0.1, 2.15, -0.75, 1.05], [-0.3, 2.1, 0.7, 1.0]]) bloom.push([x + (px * ca + pz * sa) * k, y - (pz * ca - px * sa) * k, s * k, s * k * 0.9, (h - s * 0.45) * k, hex]); }); // on the clumps of the small trees
+  for (const [x, y, w, h] of ixora) bloom.push([x, y, w * 0.98, h * 1.02, 0, 0xc83a22]);
+  BLOOM.forEach(([x, y, k, hex], i) => { const ca = Math.cos(i * 1.7), sa = Math.sin(i * 1.7); for (const [px, h, pz, s] of [[0, 2.7, 0, 1.35], [0.65, 2.25, 0.45, 1.15], [-0.6, 2.3, -0.35, 1.15], [0.1, 2.15, -0.75, 1.05], [-0.3, 2.1, 0.7, 1.0]]) bloom.push([x + (px * ca + pz * sa) * k, y - (pz * ca - px * sa) * k, s * k, s * k * 0.9, (h - s * 0.45) * k, hex]); }); // on the clumps of the small trees
   many(BLOSSOMS(34), 'blossom', bloom, (o, [x, y, w, h, up, hex], i) => { o.setMatrixAt(i, at(x, y, w, h, i * 1.3, up)); o.setColorAt(i, c.set(hex)); }, false, false);
+  many(HEADS(46), 'blossom', hedge, (o, [x, y, w, h, , , hex], i) => { o.setMatrixAt(i, at(x, y, w * 0.98, h * 1.02, i * 1.3)); o.setColorAt(i, c.set(hex)); }, false, false); // the ixora's round flower heads
   const pine = conifer(), lay = layered(), small = tree(61, { fork: 1.25, r0: 0.09, lean: 0.12, white: 0, cards: 9, clumps: [[0, 2.7, 0, 0.8], [0.65, 2.25, 0.45, 0.7], [-0.6, 2.3, -0.35, 0.7], [0.1, 2.15, -0.75, 0.62], [-0.3, 2.1, 0.7, 0.6]] });
   const stand = (list, wood, leaf, green, r) => { many(wood, 'bark', list, (o, [x, y, k], i) => { o.setMatrixAt(i, at(x, y, k, k, i * 1.7)); col.addCircle(x, y, r); }); many(leaf, 'foliage', list, (o, [x, y, k], i) => { o.setMatrixAt(i, at(x, y, k, k, i * 1.7)); o.setColorAt(i, c.setHSL(...green)); }, true); };
   stand(CONIFERS, pine.wood, pine.leaf, [0.29, 0.42, 0.2], 0.25); stand(LAYERED, lay.wood, lay.leaf, [0.26, 0.42, 0.3], 0.12); stand(BLOOM, small.wood, small.canopy, [0.27, 0.42, 0.28], 0.15);

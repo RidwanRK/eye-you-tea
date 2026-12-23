@@ -147,7 +147,7 @@ function gateGarden(batch, col) { // red and white posts with a white rope along
     const [L] = span(tops[i - 1], [x, y]), e = edgeMatrix(...tops[i - 1], x, y); for (const [s, h] of [[0.25, -1], [0.75, 1]]) batch.add('lines', box(L / 2, 0.018, 0.018).rotateZ(h * 0.07).translate(L * s, 0.76, 0), e);
   });
 }
-function courtFence([nw, , se, sw], batch, col) { // wire on steel posts along the south and west sides, with a way in from the footpath
+function courtFence([, , se, sw], batch, col) { // wire on steel posts along the south side; the west side lies open to the field
   const H = 4.2, off = 1.0;
   const run = (a, b, holes = []) => {
     const [L] = span(a, b), m = edgeMatrix(...a, ...b), n = Math.round(L / 3.2); let x = 0;
@@ -158,7 +158,7 @@ function courtFence([nw, , se, sw], batch, col) { // wire on steel posts along t
     }
     for (const y of [H, 0.1]) put(batch, 'pole', m, L, 0.05, 0.05, L / 2, y, 0);
   };
-  run([sw[0] - off, sw[1] - off], [se[0], se[1] - off]); run([nw[0] - off + 0.3, nw[1]], [sw[0] - off, sw[1] - off], [[12, 14.6]]);
+  run([sw[0] - off, sw[1] - off], [se[0], se[1] - off]);
 }
 
 // ---------------------------------------------------------------- outside the walls

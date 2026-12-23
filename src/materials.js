@@ -47,8 +47,10 @@ export async function loadTextures(res, onProgress) {
   const jobs = [];
   for (const [name, tile, kinds] of TEX) for (const k of kinds) jobs.push([`${name}_${k}`, tile, k === 'c']);
   for (const s of SINGLE) jobs.push([s, 1, s !== 'water_n']);
+  // the flags of the OIC members: one sheet, the same at every quality
+  const flags = textures.oicFlags ? null : loadOne(loader, asset('data/oic-flags.webp')).then(t => { textures.oicFlags = prep(t, 1, true); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; });
   let done = 0;
-  await Promise.all(jobs.map(([key, tile, srgb]) => loadOne(loader, asset(`tex/${res}/${key}.webp`)).then(t => {
+  await Promise.all([flags, ...jobs.map(([key, tile, srgb]) => loadOne(loader, asset(`tex/${res}/${key}.webp`)).then(t => {
     if (textures[key]) {
       const old = textures[key].image;
       textures[key].dispose(); textures[key].image = t.image; textures[key].flipY = t.flipY; textures[key].needsUpdate = true;
@@ -56,7 +58,7 @@ export async function loadTextures(res, onProgress) {
     }
     else textures[key] = prep(t, tile, srgb);
     onProgress && onProgress(++done / jobs.length);
-  })));
+  }))]);
 }
 
 function loadOne(loader, url, tries = 0) {
@@ -65,6 +67,20 @@ function loadOne(loader, url, tries = 0) {
       window.dispatchEvent(new CustomEvent('asset-missing'));
       const d = new THREE.DataTexture(new Uint8Array([180, 120, 100, 255]), 1, 1); d.needsUpdate = true; return d;
     });
+}
+
+// Brick laid in herringbone, as on the roads by the Five Fundamentals Gate: bricks of 2 x 1 units, a square of 4 x 4
+// units repeating; each brick a shade from the range of the paving's own texture (pavers_c), so that both read as the
+// same brick, with darker joints. UVs give the units (see herringbone in data).
+function herringbone() {
+  const U = 128, S = 4 * U, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+  g.fillStyle = 'rgb(92,62,53)'; g.fillRect(0, 0, S, S);
+  let k = 7; const r = () => (k = (k * 16807) % 2147483647) / 2147483647;
+  const brick = (x, y, w, h) => { const t = r(), j = 3; g.fillStyle = `rgb(${(102 + t * 44 + r() * 6) | 0},${(66 + t * 22 + r() * 5) | 0},${(56 + t * 16 + r() * 5) | 0})`;
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) g.fillRect(x * U + ox + j, y * U + oy + j, w * U - 2 * j, h * U - 2 * j); };
+  // one brick across and one up the step, repeated along (1, 1) and (2, -2)
+  for (let i = -4; i <= 4; i++) for (let n = -4; n <= 4; n++) { const x = i + 2 * n, y = i - 2 * n; if (x < -3 || x > 4 || y < -3 || y > 4) continue; brick(x, y, 2, 1); brick(x + 2, y - 1, 1, 2); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
 }
 
 // The name board over the main gate, in English and Bengali.
@@ -193,7 +209,9 @@ export function buildMaterials(data) {
   M.redflower = macro(new THREE.MeshStandardMaterial({ color: 0xb0221f, roughness: 0.95 }), { amp: 0.5, scale: 2.5 });
   M.soil = new THREE.MeshStandardMaterial({ color: 0x5a4531, roughness: 1 });
   M.pole = new THREE.MeshStandardMaterial({ color: 0x51443b, roughness: 0.6, metalness: 0.3 });
-  M.redsteel = new THREE.MeshStandardMaterial({ color: 0xc03a28, roughness: 0.55 });
+  M.oicFlags = new THREE.MeshStandardMaterial({ map: textures.oicFlags, side: THREE.DoubleSide, roughness: 0.85 }); // the back shows each flag reversed, as cloth does
+  M.binBlue = new THREE.MeshStandardMaterial({ color: 0x2c5fae, roughness: 0.5 });
+  M.herring = new THREE.MeshStandardMaterial({ map: herringbone(), color: new THREE.Color(1.15, 1.32, 1.18), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); // tinted as the paving is
   M.yellow = new THREE.MeshStandardMaterial({ color: 0xd9a81e, roughness: 0.8 });
   M.booth = new THREE.MeshStandardMaterial({ color: 0x6b1f19, roughness: 0.6 });
   M.wood = new THREE.MeshStandardMaterial({ color: 0x8f4f14, roughness: 0.5 });
@@ -212,6 +230,11 @@ export function buildMaterials(data) {
   M.solar = new THREE.MeshStandardMaterial({ map: solarCells(), roughness: 0.25 });
   M.mirror = new THREE.MeshStandardMaterial({ color: 0xbfc9cc, roughness: 0.15, metalness: 0.6, side: THREE.DoubleSide });
   M.chain = new THREE.MeshStandardMaterial({ map: chainLink(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.7 });
+  // the cricket practice net's end net, the target board on it, and the tennis court's north fence behind them: their own
+  // materials, so that while batting there the game can leave them out, as they stand between its camera and the wicket
+  // (src/games/nets.js)
+  M.chainEnd = M.chain.clone();
+  M.netTarget = new THREE.MeshStandardMaterial({ color: 0xb4552c, roughness: 0.8 });
   M.plainWhite = new THREE.MeshStandardMaterial({ color: 0xe6e6e2, roughness: 0.85 });
   M.nuFacade = new THREE.MeshStandardMaterial({ map: nuFacade(), roughness: 0.8 });
   M.city = new THREE.MeshStandardMaterial({ map: cityFacade(), vertexColors: true, roughness: 0.85 });
