@@ -72,6 +72,7 @@ const PELVIS = 0.874; // the keeper's hips at rest: the keeper turns and flies a
 const SHUFFLE = t => ({ lfoot: [0.3, 0.1 + Math.max(0, Math.sin(t * 9)) * 0.05, 0.06, 0, 0.15], rfoot: [-0.3, 0.1 + Math.max(0, -Math.sin(t * 9)) * 0.05, 0.06, 0, -0.15] });
 
 export class Penalties extends Solo {
+  key = 'penalties';
   begin() {
     const g = this.g;
     this.kicks = []; this.aim = new THREE.Vector2(0, 1.2); this.charge = 0; this.holding = false;
@@ -87,17 +88,19 @@ export class Penalties extends Solo {
       const along = f.clone().sub(h).normalize(); geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along)); geo.translate(mid.x, mid.y, mid.z);
       const m = new THREE.Mesh(geo, gloveMat); m.castShadow = true; g.scene.add(m); return new Worn(k, side + 'hand', m);
     });
+    this.snap = snapshot(g.player.char);
+    if (this.watching) { this.setUp(); return; }
     this.reticle = new THREE.Mesh(new THREE.RingGeometry(0.17, 0.23, 32), new THREE.MeshBasicMaterial({ color: 0xff3b6b, depthTest: false, transparent: true, opacity: 0.9, toneMapped: false }));
     this.reticle.renderOrder = 10; g.scene.add(this.reticle);
     this.meter = document.createElement('div'); this.meter.className = 'meter'; this.meter.innerHTML = '<i></i>'; document.getElementById('hud').appendChild(this.meter);
-    this.snap = snapshot(g.player.char);
     g.caption('Penalties', 'Mouse aims · hold Space for power and let go · Q leaves', 4500);
     this.setUp();
   }
   end() {
     const g = this.g;
-    g.scene.remove(this.ball, this.pivot, this.reticle, ...this.gloves.map(w => w.mesh)); this.keeper.dispose(); this.meter.remove();
-    for (const o of [this.ball, this.reticle, ...this.gloves.map(w => w.mesh)]) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); }
+    const mine = [this.ball, this.reticle, ...this.gloves.map(w => w.mesh)].filter(Boolean);
+    g.scene.remove(this.pivot, ...mine); this.keeper.dispose(); this.meter?.remove();
+    for (const o of mine) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); }
   }
   // a new kick: the student at the start of the run-up, the ball on the spot, the keeper on the line
   setUp() {
@@ -105,7 +108,20 @@ export class Penalties extends Solo {
     this.p = new THREE.Vector3(0, R, 11); this.v = new THREE.Vector3(); this.spin = { side: 0, top: 0 }; this.ball.visible = true;
     this.k = { lat: 0, dep: 0.3, y: PELVIS - 0.15, roll: 0, plan: null, t: 0, vel: new THREE.Vector3(), pose: READY, caught: false };
     this.touched = false; this.wood = false; this.netHit = false; this.result = null; this.react = null;
-    this.g.sfx.whistle?.();
+    this.shot = null; this.contact = 0;
+    this.g.sfx.whistle?.(); this.emit('set', ...this.score());
+  }
+  score() { return [this.kicks.filter(Boolean).length, this.kicks.length]; }
+  setScore([goals, n]) { this.kicks = Array.from({ length: Math.max(0, Math.min(5, n | 0)) }, (_, i) => i < goals); }
+  // what the player's game says happened (src/games/watch.js)
+  hear(ev, d) {
+    if (ev === 'set') { this.setScore(d); this.setUp(); }
+    else if (ev === 'hold') this.holding = true;
+    else if (ev === 'run') { this.shot = readShot(d); this.power = this.shot.power; this.holding = false; this.st = 'run'; this.t = 0; }
+    else if (ev === 'go') { if (!this.shot || this.st !== 'run' && this.st !== 'kick') return; if (this.st === 'run') snapshot(this.g.player.char, this.snap); this.kt = STRIKE; this.launch(); }
+    else if (this.st !== 'flight' && this.st !== 'result') return; // came in half way through this kick
+    else if (ev === 'ball') { this.p.set(d[1], Math.max(R, d[2]), d[3]); this.v.set(d[4], d[5], d[6]); this.spin = { side: d[7], top: d[8] }; if (d[0] === 1) this.g.sfx.clang(); else this.g.sfx.smack(); }
+    else if (ev === 'res') { this.k.caught = !!d[1]; this.touched = !!d[2]; if (d[1]) this.g.sfx.smack(); this.decide(RESULTS[d[0]] || 'wide'); }
   }
   input(e) {
     if (e.type === 'keydown' && e.code === 'KeyQ') return this.quit();
@@ -114,14 +130,14 @@ export class Penalties extends Solo {
       this.aim.y = Math.max(0.15, Math.min(BAR + 1, this.aim.y - e.movementY * 0.005));
     }
     const press = (e.type === 'keydown' && e.code === 'Space' && !e.repeat) || e.type === 'mousedown', release = (e.type === 'keyup' && e.code === 'Space') || e.type === 'mouseup';
-    if (press && this.st === 'aim' && this.t > 0.6) { this.holding = true; this.charge = 0; }
-    if (release && this.holding) { this.holding = false; this.st = 'run'; this.t = 0; this.power = this.charge; }
+    if (press && this.st === 'aim' && this.t > 0.6) { this.holding = true; this.charge = 0; this.emit('hold'); }
+    if (release && this.holding) { this.holding = false; this.st = 'run'; this.t = 0; this.power = this.charge; this.shot = this.decideShot(); this.emit('run', ...writeShot(this.shot)); }
   }
 
   // ---------------------------------------------------------------- every frame
   update(dt, real) {
     const g = this.g, P = g.player, C = P.char;
-    this.t += real;
+    this.t += real; this.tell(real);
     if (this.st === 'aim') {
       if (this.holding) this.charge = Math.min(1, this.charge + real * 0.85);
       const s = world(START.lat, 0, START.dep); this.place(s.x, -s.z, heading(KICK.lat - START.lat + 0.6, KICK.dep - START.dep));
@@ -129,12 +145,15 @@ export class Penalties extends Solo {
       g.prompt(`Kick ${this.kicks.length + 1} of 5 · ${this.holding ? `power ${Math.round(this.charge * 100)}%` : '<kbd>Space</kbd>hold and let go'}`);
     } else { g.prompt(''); if (this.st === 'run') this.runUp(dt, real); } // the run-up may end in the strike, this same frame
     if (this.st === 'kick' || this.st === 'flight' || this.st === 'result') this.strike(dt, real);
+    if (this.meter) {
     this.meter.firstChild.style.width = `${Math.round((this.st === 'aim' ? this.charge : this.power || 0) * 100)}%`; this.meter.classList.toggle('hot', this.charge > 0.85);
     this.meter.style.opacity = this.st === 'aim' || this.st === 'run' ? 1 : 0;
+    }
     if (this.st === 'flight' || this.st === 'result') this.physics(real);
     this.keeperMoves(dt, real);
     if (this.k.caught) { const a = palm(this.keeper, 'l'), b = palm(this.keeper, 'r'); local(a.lerp(b, 0.5), this.p); this.v.set(0, 0, 0); }
     world(this.p.x, this.p.y, this.p.z, this.ball.position);
+    if (this.watching) return;
     // the aim ring on the goal
     world(this.aim.x, this.aim.y, 0, this.reticle.position); this.reticle.lookAt(g.camera.position); this.reticle.visible = this.st === 'aim';
     this.view(dt);
@@ -156,11 +175,12 @@ export class Penalties extends Solo {
   strike(dt, real) {
     const C = this.g.player.char, s = world(KICK.lat, 0, KICK.dep);
     this.kt += real; // time in the kicking clip, which goes on while the ball flies
+    if (this.watching && this.st === 'kick') this.kt = Math.min(this.kt, STRIKE); // the ball goes when it went for the player
     if (this.kt < KICKING.end) {
       this.place(s.x, -s.z, heading(0, -1));
       applyPose(C, sample(KICKING, this.kt));
       blend(C, this.snap, 1 - clamp01(this.kt / 0.14)); // out of the running stride
-      if (this.st === 'kick' && this.kt >= STRIKE) this.launch();
+      if (this.st === 'kick' && this.kt >= STRIKE && !this.watching) this.launch();
       return;
     }
     // after: a step on, and a reaction once the kick is decided
@@ -176,18 +196,22 @@ export class Penalties extends Solo {
   }
   // The ball leaves the foot: where it was aimed, how hard, how far off (more, the harder), and the spin of the strike.
   launch() {
-    this.st = 'flight'; this.t = 0; this.g.sfx.kick();
+    const s = this.shot; this.st = 'flight'; this.t = 0; this.g.sfx.kick(); this.emit('go');
+    this.v.copy(s.v); this.spin = { ...s.spin }; this.k.plan = { ...s.plan };
+  }
+  // All of that, and what the keeper will do, is settled as the run-up begins, so that those watching know it in time.
+  decideShot() {
     const pw = this.power, err = 0.12 + 0.38 * pw * pw;
     const target = new THREE.Vector3(this.aim.x + gauss() * err, Math.max(0.12, this.aim.y + gauss() * err * 0.8 + Math.max(0, pw - 0.82) * 5), 0);
-    this.spin = strike(this.aim.x, pw);
+    const spin = strike(this.aim.x, pw), v = new THREE.Vector3();
     const speed = 15 + 14 * pw, from = this.p.clone(), aimAt = target.clone();
     for (let i = 0; i < 4; i++) { // aim, fly, see where it crosses the line, and aim again for what the air did
-      this.v.copy(velocityTo(from, aimAt, speed));
-      const hit = this.predict(from, this.v, this.spin); if (!hit) break;
+      v.copy(velocityTo(from, aimAt, speed));
+      const hit = this.predict(from, v, spin); if (!hit) break;
       aimAt.x += target.x - hit.p.x; aimAt.y += target.y - hit.p.y;
     }
     // the keeper decides
-    const hit = this.predict(from, this.v, this.spin), K = this.k;
+    const hit = this.predict(from, v, spin), K = { lat: 0, plan: null };
     const early = Math.random() < 0.3, side = early ? (Math.random() < 0.12 ? 0 : Math.random() < 0.5 ? -1 : 1) : 0;
     const lat = early ? side * rand(1.6, 2.8) : (hit ? hit.p.x : 0) + gauss() * 0.3, h = early ? rand(0.3, 1.7) : (hit ? hit.p.y : 1) + gauss() * 0.25;
     K.plan = { start: early ? 0.02 : rand(0.15, 0.24), lat, h, early, arrive: hit ? hit.t : 0.6 };
@@ -200,6 +224,7 @@ export class Penalties extends Solo {
       K.plan.R = Math.min(1.2, Math.max(0.7, 1.3 - h * 0.28));
       K.plan.T = 0.28 + 0.11 * K.plan.D + 0.08 * Math.max(0, K.plan.yc - 0.8);
     }
+    return { power: pw, v, spin, plan: K.plan };
   }
   // Where a ball kicked like this crosses the goal line, flying free.
   predict(p0, v0, spin) {
@@ -217,13 +242,16 @@ export class Penalties extends Solo {
       const p = this.p, v = this.v;
       if (p.y < R) { p.y = R; if (v.y < -0.5) this.g.sfx.thud?.(Math.min(1, -v.y / 8)); v.y = Math.abs(v.y) > 0.8 ? -v.y * 0.55 : 0; v.x *= 0.88; v.z *= 0.88; this.spin.side *= 0.6; this.spin.top *= 0.3; }
       if (p.y <= R + 0.01) { const f = Math.exp(-h * 0.7); v.x *= f; v.z *= f; }
+      if (this.watching) { this.netting(); continue; }
       this.woodwork(); this.netting(); if (!this.k.caught) this.saves();
       if (!this.result) {
         if (p.z < -R && Math.abs(p.x) < HALF && p.y < BAR) this.decide('goal');
         else if (p.z < -R || (this.t > 0.4 && v.lengthSq() < 0.5)) this.decide(this.touched ? 'saved' : this.wood ? 'wood' : p.y > BAR ? 'over' : 'wide');
       }
     }
-    if (this.t > 3.5 && !this.result) this.decide(this.touched ? 'saved' : 'wide');
+    if (this.contact && !this.k.caught) this.emit('ball', this.contact, ...this.p.toArray(), ...this.v.toArray(), this.spin.side, this.spin.top);
+    this.contact = 0;
+    if (this.t > 3.5 && !this.result && !this.watching) this.decide(this.touched ? 'saved' : 'wide');
     spinBall(this.ball, dirWorld(this.v), R, real, (Math.abs(this.spin.side) + Math.abs(this.spin.top)) * 120);
   }
   woodwork() {
@@ -231,6 +259,7 @@ export class Penalties extends Solo {
     const bounce = (nx, ny, nz, d) => {
       const n = new THREE.Vector3(nx, ny, nz).divideScalar(d || 1), vn = v.dot(n);
       p.addScaledVector(n, R + POST - d); if (vn < 0) { v.addScaledVector(n, -1.65 * vn); v.multiplyScalar(0.9); }
+      this.contact = 1;
       if (!this.wood) { this.wood = true; this.g.sfx.clang?.(); this.shake = 0.35; }
     };
     for (const s of [-1, 1]) { // the posts, standing on the line
@@ -259,7 +288,7 @@ export class Penalties extends Solo {
       if (d > R + r) continue;
       const nW = bw.clone().sub(c).normalize(), n = dirLocal(nW), rel = this.v.clone().sub(this.k.vel), vn = rel.dot(n);
       if (vn >= 0) continue;
-      this.touched = true;
+      this.touched = true; this.contact = 2;
       const hands = kind === 'hand';
       if (hands && this.v.length() < 17 && palm(K, 'l').distanceTo(palm(K, 'r')) < 0.4) { this.k.caught = true; this.g.sfx.smack?.(); this.decide('saved'); return; }
       rel.addScaledVector(n, -(1 + (hands ? 0.35 : 0.25)) * vn); rel.multiplyScalar(0.75); this.v.copy(rel.add(this.k.vel.clone().multiplyScalar(0.5)));
@@ -277,6 +306,7 @@ export class Penalties extends Solo {
   }
   decide(what) {
     if (this.result) return;
+    this.emit('res', RESULTS.indexOf(what), this.k.caught ? 1 : 0, this.touched ? 1 : 0);
     this.result = what; this.st = 'result'; this.t = 0; const goal = what === 'goal';
     this.kicks.push(goal);
     const n = this.kicks.filter(Boolean).length, score = `${n} of ${this.kicks.length}`;
@@ -323,7 +353,7 @@ export class Penalties extends Solo {
     this.pivotAt(lat, y, roll); applyPose(A, pose);
     A.root.updateMatrixWorld(true); for (const w of this.gloves) w.update();
     const now = world(lat, y, K.dep); K.vel.copy(dirLocal(now.sub(was).divideScalar(Math.max(real, 1e-3))));
-    this.parts = this.bodyParts();
+    if (!this.watching) this.parts = this.bodyParts();
   }
   // roll > 0 tips the keeper over to its own left
   pivotAt(lat, y, roll) { world(lat, y, this.k.dep, this.pivot.position); this.pivot.rotation.set(0, heading(0, 1), -roll * this.keeper.leftSign); this.pivot.updateMatrixWorld(true); }
@@ -354,6 +384,15 @@ export class Penalties extends Solo {
     const n = this.kicks.filter(Boolean).length, best = this.s.best('penalties', n);
     this.g.caption(`${n} of 5`, best ? 'A new best' : `Best: ${settings.bests.penalties} of 5`, 3500); this.quit();
   }
+}
+
+// A kick as a list of numbers, and back (within what a kick can be: it may come from a stranger).
+const RESULTS = ['goal', 'saved', 'wood', 'over', 'wide'], KINDS = ['stay', 'jump', 'dive'];
+function writeShot({ power, v, spin, plan: k }) { return [power, ...v.toArray(), spin.side, spin.top, k.start, k.lat, k.h, k.arrive, KINDS.indexOf(k.kind), k.side || 0, k.D || 0, k.yc || 0, k.R || 0, k.T || 0]; }
+function readShot(d) {
+  const c = (i, lo, hi) => Math.max(lo, Math.min(hi, d[i]));
+  return { power: c(0, 0, 1), v: new THREE.Vector3(c(1, -40, 40), c(2, -40, 40), c(3, -40, 40)), spin: { side: c(4, -0.05, 0.05), top: c(5, -0.05, 0.05) },
+    plan: { start: c(6, 0, 1), lat: c(7, -6, 6), h: c(8, 0, 4), arrive: c(9, 0, 3), kind: KINDS[d[10]] || 'stay', side: d[11] < 0 ? -1 : 1, D: c(12, 0, 2), yc: c(13, 0.3, 1.5), R: c(14, 0.5, 1.3), T: c(15, 0.2, 1) } };
 }
 
 // How a right-footed penalty taker strikes the ball, from where it is aimed (lat, + to their right) and how hard (0..1).

@@ -105,7 +105,7 @@ mini-games that are cheaper to run took their place. If racing comes back, it wi
 | Chat | **Done.** Everyone in the same copy of the campus: a box at the top left (Enter or /), and bubbles over heads. Any words: only control characters and text-direction tricks are taken out. One line every 1.5 s; the last 30 lines for newcomers; moderators can read and mute. The plaza games announce themselves in it. |
 | Motorbikes instead of bicycles | **Done**, everywhere: cruise 9 m/s, boost 18 m/s, grip and lean for those speeds, brakes of 10 m/s², an engine whose note climbs through four gears. A new model (`src/motorbike.js`); the parked bicycles stay as scenery. The wire format carries speeds to 25.5 m/s and a protocol version: an old copy of the game is asked to reload. |
 | Multiplayer mini-games | **Done**: a glass bridge from the cafeteria roof to the auditorium roof (`server/games.js`, `src/games/`). Register in its pink circle (on the minimap too); matches of up to 10 are called once two are in line, one at a time. Run inside each copy of the campus and judged from where players already say they are, so it adds a message per player only to register or leave the line. |
-| Single-player mini-games | **Done**: penalties at the central field and an over in the cricket nets, in the game alone; best scores kept in the browser. |
+| Single-player mini-games | **Done**: penalties at the central field and an over in the cricket nets, played alone while others on campus can watch; best scores kept in the browser. |
 | Accounts | **Later**, as planned: Google sign-in for the IUT domain would allow per-person scores, and bans. |
 
 ## Phase 5 — Operating it at IUT scale

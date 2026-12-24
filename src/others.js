@@ -1,7 +1,8 @@
 // The other players: a student (and a bike when they ride) per person, smoothed between messages,
 // with a name tag above the head, and what they last said in chat as a bubble over it (for BUBBLE_FOR ms, within
 // BUBBLE_RANGE metres). In a mini-game, contestants have their number by their name, greyed once out (badge: set by
-// src/games/plaza-games.js). Some are left out while they play a game alone, or while you do (hide: set by src/games/sports.js).
+// src/games/plaza-games.js). Some are left out while they play a game alone, or while you do, or
+// shown in their game by it instead (hide, staged: set by src/games/sports.js).
 import * as THREE from 'three';
 import { Motorbike } from './motorbike.js';
 import { clamp } from './util.js';
@@ -101,6 +102,7 @@ export class Others {
       root.position.set(o.x, o.h, -o.y); root.rotation.set(0, o.a, 0);
       if (limbs) o.c.update(step, o.v < 0.05 ? 0 : o.v, o.up > 0.02);
     }
+    const at = this.staged?.(p.id); if (at) { root.visible = false; o.x = at.x; o.y = at.y; o.h = 0; } // their game draws them (src/games/watch.js); the name stays here
     this.label(o, tags && drawn);
   }
   label(o, on) {

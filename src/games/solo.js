@@ -10,13 +10,15 @@ export const rand = (a, b) => a + Math.random() * (b - a);
 export const gauss = () => { let s = 0; for (let i = 0; i < 4; i++) s += Math.random(); return (s - 2) / 0.577; }; // about N(0, 1)
 
 export class Solo {
-  constructor(s) { this.s = s; this.g = s.g; this.input = this.input.bind(this); this.cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 60, ready: false }; }
+  // watching: this is somebody else's game, shown here (src/games/watch.js): no keys, no camera, and it decides nothing
+  constructor(s, watching = false) { this.watching = watching; this.T = 0; this.beat = 0; this.s = s; this.g = s.g; this.input = this.input.bind(this); this.cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 60, ready: false }; }
   enter() {
     const P = this.g.player; P.enabled = false; P.keys.clear(); this.cam.ready = false;
     for (const k of ['keydown', 'keyup', 'mousemove', 'mousedown', 'mouseup']) addEventListener(k, this.input);
-    this.begin();
+    this.T = 0; this.emit('in'); this.begin();
   }
   exit() {
+    this.emit('out');
     const P = this.g.player; P.enabled = true; this.g.prompt('');
     for (const k of ['keydown', 'keyup', 'mousemove', 'mousedown', 'mouseup']) removeEventListener(k, this.input);
     this.end();
@@ -24,6 +26,10 @@ export class Solo {
     P.char.standUp(); P.prev = { ...P.sim, bike: { ...P.sim.bike } }; P.acc = 0; P.yaw = P.sim.heading + Math.PI;
     const c = this.g.camera; c.fov = 60; c.updateProjectionMatrix();
   }
+  // Tell those near by what happened, with the numbers they need to show it (EVENTS in src/games/watch.js).
+  emit(ev, ...d) { if (this.watching) return; this.beat = 0; this.s.emit(this.key, ev, this.T, d); }
+  // the game's clock, which stops while it is paused; they hear from it every second at least
+  tell(real) { this.T += real; this.beat += real; if (this.beat >= 1) this.emit('tick', ...this.score()); }
   quit() { this.g.setMode(this.g.freeRoam); }
   // put the player's student here (map x, y, facing `heading`): the rest of the game (network, map) sees it too
   place(x, y, heading, speed = 0) {

@@ -57,7 +57,7 @@ enough for a full one (10), and takes the first in line; the rest wait for the m
 can watch from the plaza and more can register; the next match starts only once that one is over. The box at the top
 says how many are in line, when the next match is called and which match will be yours. Once registered you can go
 anywhere on campus, on foot or on the motorbike: you are told a few seconds before your match is called, and at the call
-you are taken to the bridge from wherever you are (the motorbike is left parked there), out of the pause menu too. Your
+you are taken to the bridge from wherever you are (your motorbike is parked in front of the cafeteria, ready for when you come down), out of the pause menu too. Your
 place is kept if your connection drops or you reload the page: for two minutes in line, half a minute in a match.
 
 When your match is called you are taken up to a deck on the cafeteria roof. Fifteen rows of two glass panels span the
@@ -69,7 +69,7 @@ A match needs at least two players, in a private room (`?room=name`) too, where 
 it with others on your own computer,
 `npm run serve`, then `npm run game-bots -- --n 8` in another terminal: bots line up and play.
 
-**Penalties** (the central field's north goal) and **cricket nets** (east of the courts) are single-player and keep your
+**Penalties** (the central field's north goal) and **cricket nets** (east of the courts) are single-player (others near by can watch) and keep your
 best score. The student runs up and strikes the ball; a keeper reads the kick or guesses early and dives, and a save is
 the ball meeting its hands or body. In the nets a bowler runs in and bowls, and you bat in helmet and pads: the batter
 reads the length (drive or pull) and steps into line, the timing is yours, and where the ball goes comes from where the

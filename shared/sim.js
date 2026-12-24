@@ -54,6 +54,9 @@ function park(b, x, y, heading) { Object.assign(b, { x, y, heading, v: 0, steer:
 // (the glass bridge calling your match), which then puts you where it wants.
 /** @param {PlayerState} s */
 export function dismount(s) { if (!s.ride) return; const b = s.bike; s.ride = false; park(b, b.x, b.y, b.heading); }
+// The motorbike left parked at a place, on the ground there, wherever it was before (its rider gets off first).
+/** @param {PlayerState} s @param {{ x: number, y: number, a: number }} at a: heading @param {Collision} col */
+export function leaveBike(s, at, col) { dismount(s); park(s.bike, at.x, at.y, at.a); s.bike.h = 0; settle(s.bike, col); }
 // On the motorbike at a place, standing still, on the ground there.
 /** @param {PlayerState} s @param {number} x @param {number} y @param {number} heading @param {Collision} [col] */
 export function mount(s, x, y, heading, col) {

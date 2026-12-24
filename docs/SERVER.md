@@ -55,7 +55,7 @@ send, and this one is judged from where players already say they are.
   once there are enough for a full one (10: fifteen rows break about 7.5 on average). The first in line are taken, and
   the rest wait. While a match is being played the countdown does not start; it runs while the results show. Once
   registered a player can go anywhere: at the call they are warped to the start deck from wherever they are (their
-  game gets them off a motorbike first and leaves it parked), and the warp lets that long move through. Only leaving
+  game gets them off a motorbike first and parks it in front of the cafeteria, wherever it was), and the warp lets that long move through. Only leaving
   the line, or being gone for more than 2 minutes, takes you out of it (*Keeping your place*, below). Registering and leaving are taken at most once every 0.4 s from each player, and the line is sent at most 4
   times a second however many join. The server counts a player 1.5 m outside the circle as in it, as its idea of where
   they are may be a step behind.
@@ -88,7 +88,12 @@ send, and this one is judged from where players already say they are.
   for another public copy, `--once`, `--quiet`, `--debug`. `--drop 60` and `--stall 40` give them bad connections, and at the
   end it says what became of every registration: 95 bots for 9 minutes with 468 dropped connections (160 of them page
   reloads), 461 hold-backs of 2 to 12 s and one restart of the server lost no place, and none was sent away.
-- **Single-player games** (penalties, cricket nets) run in the game alone and send nothing.
+- **Single-player games** (penalties, cricket nets) run in the player's own game, and those within 150 m can watch. The
+  game sends a short event for whatever they could not work out themselves: `{ t:'game', g:'sport', k, ev, T, d }`, with
+  the game, the event, the player's game clock and a list of numbers (`EVENTS`, `src/games/watch.js`). That is one or two
+  a second. The Room checks the form, adds the player's `id` and passes it on; it does not know the games. Those watching
+  run the same game half a second behind and never decide a result. One player is shown at each game, and nobody else is
+  shown to whoever is playing.
 
 ## Measured (December 2026, a laptop running the server locally)
 

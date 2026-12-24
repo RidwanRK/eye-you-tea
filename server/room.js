@@ -37,6 +37,7 @@ const MAX_SPEED = 21, SLACK = 3; // m/s (a motorbike boosts to 18) and metres of
 // as long as it was stuck), which is no reason to send anyone away: only a flood no hold-back explains is (CUT_OFF), or
 // too many for OVER seconds in a row. Text messages, which may go on to everyone, are ignored past PER_SECOND.
 const PER_SECOND = 30, CUT_OFF = 600, OVER = 8;
+const WORD = /^[a-z]{1,12}$/;
 const KEY = /^[\w-]{16,40}$/;
 const STRIKES = 30, STRIKE_WINDOW = 10000; // refused updates within that many ms before the player is sent away
 const TEXT_MAX = 1024;
@@ -129,8 +130,20 @@ export class Room {
       // players are)
       if (!was) { p.conn.send(JSON.stringify({ t: 'players', players: [...this.players.values()].filter(q => q !== p && q.name).map(q => ({ id: q.id, name: q.name, shirt: q.shirt })), chat: this.chat })); this.games.welcome(p); }
     } else if (m.t === 'chat') this.say(p, m.text);
+    else if (m.t === 'game' && m.g === 'sport') this.sport(p, m);
     else if (m.t === 'game' && p.name) this.games.text(p, m);
     else if (m.t === 'ping' && typeof m.c === 'number') p.conn.send(JSON.stringify({ t: 'pong', c: m.c, s: this.now() }));
+  }
+
+  // What happens in a game someone plays alone (penalties, the nets), passed on to those near enough to see it. The server
+  // knows nothing of these games: it only sees to it that this is a short list of numbers. (src/games/watch.js reads it.)
+  /** @param {Player} p @param {Record<string, unknown>} m */
+  sport(p, m) {
+    const { k, ev, T, d } = m, s = p.s;
+    if (!p.name || !s || typeof k !== 'string' || typeof ev !== 'string' || !WORD.test(k) || !WORD.test(ev) || !Number.isFinite(T)) return;
+    if (!Array.isArray(d) || d.length > 20 || !d.every(Number.isFinite)) return;
+    const data = JSON.stringify({ t: 'game', g: 'sport', id: p.id, k, ev, T, d });
+    for (const q of this.players.values()) if (q !== p && q.name && q.s && Math.hypot(q.s.x - s.x, q.s.y - s.y) <= RANGE) q.conn.send(data);
   }
 
   // A chat line from a player: cleaned and sent to everyone here, the sender too (their screen shows it at

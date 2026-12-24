@@ -209,6 +209,25 @@ describe('who sees whom', () => {
   });
 });
 
+describe('games played alone, watched by others', () => {
+  const ev = { t: 'game', g: 'sport', k: 'penalties', ev: 'res', T: 12.5, d: [0, 0, 1] };
+  const got = c => texts(c).filter(m => m.g === 'sport');
+  const tell = (room, id, m) => room.message(id, JSON.stringify(m));
+
+  it('passes what happens on to those near by, said to be from the player, and to nobody else', () => {
+    const { room } = field(), a = arrive(room, 'A', 0, 0), b = arrive(room, 'B', 40, 0), far = arrive(room, 'C', RANGE + 20, 0);
+    tell(room, a.id, { ...ev, id: 999, more: 'x' });
+    expect(got(b.c)).toEqual([{ ...ev, id: a.id }]);
+    expect(got(a.c)).toEqual([]); expect(got(far.c)).toEqual([]);
+  });
+
+  it('refuses anything but a short list of numbers', () => {
+    const { room } = field(), a = arrive(room, 'A', 0, 0), b = arrive(room, 'B', 5, 0);
+    for (const bad of [{ d: ['<b>'] }, { d: [null] }, { d: Array(21).fill(0) }, { d: 'x' }, { d: {} }, { k: 'A b' }, { ev: 5 }, { T: 'now' }, { T: null }]) tell(room, a.id, { ...ev, ...bad });
+    expect(got(b.c)).toEqual([]);
+  });
+});
+
 describe('chat', () => {
   const say = (room, id, text) => room.message(id, JSON.stringify({ t: 'chat', text }));
   const lines = c => texts(c).filter(m => m.t === 'chat');

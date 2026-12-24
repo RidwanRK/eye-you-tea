@@ -79,6 +79,7 @@ const ADDRESS = { theta: 0.25, G: [-0.02, 0.84, 0.36] };
  // the bat grounded by the toes while waiting
 
 export class Nets extends Solo {
+  key = 'nets';
   begin() {
     const g = this.g;
     this.balls = []; this.wickets = 0; this.lofted = false; this.keys = new Set();
@@ -90,7 +91,7 @@ export class Nets extends Solo {
     this.snap = snapshot(this.bowler);
     this.batter = { lx: GUARD.lx, want: GUARD.lx };
     g.caption('Cricket nets', 'Space or click to swing as the ball arrives · hold Shift to loft it · Q leaves', 4500);
-    this.fade(true); // the camera looks through the end net
+    if (!this.watching) this.fade(true); // the camera looks through the end net
     this.nextBall(true);
   }
   // The end net between the camera and the wicket, the target board on it, and the tennis court's north fence just behind
@@ -101,7 +102,7 @@ export class Nets extends Solo {
     if (M.netTarget) M.netTarget.visible = !on;
   }
   end() {
-    this.fade(false);
+    if (!this.watching) this.fade(false);
     const g = this.g; g.player.char.root.remove(this.bat);
     g.scene.remove(this.ball, this.bowler.root, this.wicket.group, ...this.kit.map(w => w.mesh)); this.bowler.dispose();
     for (const root of [this.ball, this.bat, this.wicket.group, ...this.kit.map(w => w.mesh)]) root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); } });
@@ -117,18 +118,38 @@ export class Nets extends Solo {
     this.st = 'runup'; this.t = 0; this.bt = 0; this.hit = null; this.over = null; this.sw = null; this.passed = false;
     this.bw = { st: first ? 'run' : 'back', lz: first ? MARK : this.bw.lz, t: 0, speed: 0 };
     this.p = new THREE.Vector3(); this.v = new THREE.Vector3(); this.swingDrift = 0; this.seam = 0; this.bounced = false;
-    this.batter.want = GUARD.lx; this.wicket.reset();
+    this.batter.want = GUARD.lx; this.wicket.reset(); this.contact = 0; this.read = null;
+    this.emit('next', first ? 1 : 0, ...this.score());
+  }
+  score() { return [this.balls.reduce((a, b) => a + b, 0), this.wickets, this.balls.length]; }
+  setScore([runs, wickets, n]) { this.balls = n > 0 ? [runs, ...Array(Math.min(5, n - 1) | 0).fill(0)] : []; this.wickets = wickets; }
+  // what the player's game says happened (src/games/watch.js)
+  hear(ev, d) {
+    const c = (i, lo, hi) => Math.max(lo, Math.min(hi, d[i])), vec = (i, m) => new THREE.Vector3(c(i, -m, m), c(i + 1, -m, m), c(i + 2, -m, m));
+    if (ev === 'next') { this.setScore(d.slice(1)); this.nextBall(!!d[0]); return; }
+    if (ev === 'bowl') {
+      const w = this.bw; if (w.st !== 'deliver') { w.st = 'deliver'; w.lz = DELIVER; snapshot(this.bowler, this.snap); }
+      w.t = RELEASE; this.st = 'flight'; this.bt = 0; this.bounced = false; this.hit = this.over = this.sw = null;
+      this.p.copy(vec(0, 20)); this.v.copy(vec(3, 40)); this.swingDrift = c(6, -3, 3); this.seam = c(7, -3, 3);
+      const kind = d[8] ? 'pull' : 'drive'; this.read = { kind, shot: SHOTS[kind], t: c(9, 0, 2), y: c(10, 0, 3), x: c(11, -3, 3) }; this.batter.want = c(12, -1.3, 0.15); return;
+    }
+    if (this.st !== 'flight') return; // came in half way through this ball
+    if (ev === 'swing') { this.bt = c(0, 0, 3); this.sw = swing(d[7] ? 'pull' : 'drive', this.bt, c(1, 0.5, 2), c(2, -1.5, 1.5), c(3, -1, 1), vec(4, 3).toArray()); }
+    else if (ev === 'hit') { this.p.copy(vec(1, 20)); this.v.copy(vec(4, 60)); this.bounced = true; this.hit = { t: this.bt, pad: !!d[0] }; if (d[0]) this.g.sfx.pad(); else this.g.sfx.bat(); }
+    else if (ev === 'bails') { this.g.sfx.clatter(); this.wicket.fall(vec(0, 40)); }
+    else if (ev === 'res') this.decide({ runs: c(0, 0, 6), label: '', out: !!d[1] });
   }
 
   // ---------------------------------------------------------------- every frame
   update(dt, real) {
-    this.t += real; this.lofted = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    this.t += real; this.tell(real); this.lofted = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     this.bowl(dt, real);
     if (this.st === 'flight' || this.st === 'after') { this.bt += real; this.physics(real); }
     this.batting(dt, real);
     if (this.st === 'runup' || this.st === 'deliver') { const h = this.handBall(); world(h.x, h.y, h.z, this.ball.position); }
     else world(this.p.x, this.p.y, this.p.z, this.ball.position);
     this.wicket.update(real);
+    if (this.watching) return;
     this.view(dt);
     this.frame(dt);
     const left = 6 - this.balls.length;
@@ -152,9 +173,10 @@ export class Nets extends Solo {
       return;
     }
     if (w.st === 'deliver') {
+      if (this.watching && this.st !== 'flight') w.t = Math.min(w.t, RELEASE); // the ball goes when it went for the player
       this.placeBowler(DELIVER, heading(0, 1));
       applyPose(B, sample(DELIVERY, w.t)); blend(B, this.snap, 1 - clamp01(w.t / 0.12));
-      if (this.st === 'deliver' && w.t >= RELEASE) this.release();
+      if (this.st === 'deliver' && w.t >= RELEASE && !this.watching) this.release();
       if (w.t >= DELIVERY.end) { w.st = 'follow'; w.lz = DELIVER + CARRY; w.speed = 4.5; w.t = 0; snapshot(B, this.snap); }
       return;
     }
@@ -162,7 +184,7 @@ export class Nets extends Solo {
       w.speed = Math.max(0, w.speed - real * 3.5); w.lz += w.speed * real;
       this.placeBowler(w.lz, heading(0, 1)); B.update(dt, w.speed, false); blend(B, this.snap, 1 - clamp01(w.t / 0.15));
       if (this.over?.out && w.speed < 1) { applyPose(B, mix(STAND, APPEAL, ease(clamp01(w.t - 1.4)))); }
-      if (this.st === 'done' && w.t > 1.5) { w.st = 'back'; w.t = 0; w.speed = 0; this.balls.length >= 6 ? this.finish() : this.nextBall(false); }
+      if (this.st === 'done' && w.t > 1.5 && !this.watching) { w.st = 'back'; w.t = 0; w.speed = 0; this.balls.length >= 6 ? this.finish() : this.nextBall(false); }
     }
   }
   placeBowler(lz, head) { const r = this.bowler.root; world(BOWL_X, 0, lz, r.position); r.rotation.set(0, head, 0); r.updateMatrixWorld(true); }
@@ -188,6 +210,7 @@ export class Nets extends Solo {
     const kind = c && c.y > 0.62 ? 'pull' : 'drive', shot = SHOTS[kind], lzShot = GUARD.lz - shot.x, k = this.foresee(lzShot) || c || { t: 0.6, x: line, y: 0.3 };
     this.read = { kind, shot, t: k.t, y: k.y, x: k.x };
     this.batter.want = Math.max(-1.3, Math.min(0.15, k.x - shot.plane)); // step into the line of the ball
+    this.emit('bowl', ...from.toArray(), ...this.v.toArray(), this.swingDrift, this.seam, kind === 'pull' ? 1 : 0, k.t, k.y, k.x, this.batter.want);
   }
   toBounce(p0, v0) { const p = p0.clone(), v = v0.clone(), h = 1 / 240; for (let t = 0; t < 2; t += h) { this.fly(p, v, h, false); if (p.y <= R) return p; } return null; }
   // where the ball will be when it reaches lz (as bowled, nobody batting)
@@ -219,13 +242,15 @@ export class Nets extends Solo {
       const t0 = this.bt - real + h * i, t1 = t0 + h, was = this.bounced;
       if (this.fly(p, v, h) === 'bounce' && Math.abs(v.y) > 0.6) this.g.sfx.thud?.(Math.min(1, Math.abs(v.y) / 6) * (was ? 0.4 : 0.8));
       if (this.over) continue;
+      if (this.watching) { this.netting(); continue; }
       if (!this.hit && this.sw?.started) this.batContact(t0, t1);
       if (!this.hit) this.pads();
-      if (this.wicket.struck(p)) { this.g.sfx.clatter?.(); this.wicket.fall(v); this.decide(this.hit ? { runs: 0, label: 'Played on', out: true } : { runs: 0, label: 'Bowled', out: true }); }
+      if (this.wicket.struck(p)) { this.g.sfx.clatter?.(); this.wicket.fall(v); this.emit('bails', ...v.toArray()); this.decide(this.hit ? { runs: 0, label: 'Played on', out: true } : { runs: 0, label: 'Bowled', out: true }); }
       this.netting();
       if (!this.hit && p.z > STUMPS + 0.6) this.decide({ runs: 0, label: this.sw?.started ? 'Beaten' : 'Left alone', out: false });
     }
-    if (this.hit && !this.over && (this.bt - this.hit.t > 1.6 || v.lengthSq() < 0.1)) this.decide(this.hit.result);
+    if (this.contact) { this.emit('hit', this.hit.pad ? 1 : 0, ...p.toArray(), ...v.toArray()); this.contact = 0; }
+    if (this.hit && !this.over && !this.watching && (this.bt - this.hit.t > 1.6 || v.lengthSq() < 0.1)) this.decide(this.hit.result);
     if (this.over && this.bt - this.over.at > 1.7) this.st = 'done';
     spinBall(this.ball, dirWorld(v), R, real, this.hit ? 25 : 60);
   }
@@ -242,7 +267,7 @@ export class Nets extends Solo {
       const d = toSegment(bw, at(A, s + a), at(A, s + b), c); if (d > R + 0.08) continue;
       const n = local(bw).sub(local(c)).normalize(), vn = this.v.dot(n); if (vn >= 0) return;
       this.v.addScaledVector(n, -1.3 * vn).multiplyScalar(0.5); this.p.addScaledVector(n, R + 0.08 - d);
-      this.g.sfx.pad?.(); this.hit = { t: this.bt, result: { runs: 0, label: 'Hit on the pad', out: false }, pad: true }; return;
+      this.g.sfx.pad?.(); this.hit = { t: this.bt, result: { runs: 0, label: 'Hit on the pad', out: false }, pad: true }; this.contact = 1; return;
     }
   }
   // Does the blade meet the ball between t0 and t1? The bat's path is known at any moment of the swing.
@@ -261,7 +286,7 @@ export class Nets extends Solo {
     rel.addScaledVector(nEff, -(1 + cor) * vn); const along = rel.clone().addScaledVector(nEff, -rel.dot(nEff)); rel.addScaledVector(along, -0.2);
     this.v.copy(rel.add(vb)); this.p.copy(c).addScaledVector(nEff, R + 0.02);
     this.bounced = true; // no more swing or seam once it is hit
-    this.g.sfx.bat(); this.hit = { t: t1, result: this.score(this.v.clone(), edge > 0.5, sweet), edge, sweet, along: s, exit: this.v.clone(), bat: vb.clone(), tau: (t1 - this.sw.t0) / this.sw.scale, at: c.clone(), wn, we };
+    this.g.sfx.bat(); this.hit = { t: t1, result: this.worth(this.v.clone(), edge > 0.5, sweet), edge, sweet, along: s, exit: this.v.clone(), bat: vb.clone(), tau: (t1 - this.sw.t0) / this.sw.scale, at: c.clone(), wn, we }; this.contact = 1;
   }
   // The blade, in the net's frame, at ball time t: its centre line a..b, face normal n, edge direction e, grip g, down d.
   bladeAt(t) {
@@ -295,12 +320,12 @@ export class Nets extends Solo {
     const along = Math.max(0.2, Math.min(0.7, SWEET + e * 2.2 + gauss() * 0.015)), edge = (Math.random() - 0.5) * (Math.abs(e) * 1.6 + 0.012);
     // where the ball will be, from where the batter will then stand (as far into its line as they could get)
     const Gc = new THREE.Vector3(shot.x, rd.y, rd.x - this.batter.want).addScaledVector(f.d, -along).addScaledVector(across, -edge);
-    const keys = shot.swing.map(([t, th, off]) => ({ t, theta: t === 0.2 ? theta : th + (t > 0.2 ? theta : 0), off }));
     const scale = Math.abs(e) < 0.1 ? Math.max(0.6, Math.min(1.6, (rd.t - this.bt) / 0.2)) : 1;
-    this.sw = { started: true, t0: this.bt, scale, e, yaw, shot, kind: rd.kind, clip: clip(keys, {}), Gc: Gc.toArray() };
+    this.sw = swing(rd.kind, this.bt, scale, yaw, theta, Gc.toArray());
+    this.emit('swing', this.bt, scale, yaw, theta, ...this.sw.Gc, rd.kind === 'pull' ? 1 : 0);
   }
   // What the shot is worth: how far it would have gone on a ground, and which way.
-  score(v, edged, sweet) {
+  worth(v, edged, sweet) {
     const p = new THREE.Vector3(0, 0.5, 0), q = v.clone(), h = 1 / 120; let carry = 0;
     for (let t = 0; t < 8; t += h) { const s = q.length(); q.x -= 0.004 * s * q.x * h; q.z -= 0.004 * s * q.z * h; q.y -= (0.004 * s * q.y + G) * h; p.addScaledVector(q, h); if (p.y <= 0) { carry = Math.hypot(p.x, p.z); break; } }
     const ground = Math.hypot(q.x, q.z), total = carry + ground * ground / 8; // it bounces and rolls on, slowing
@@ -315,6 +340,7 @@ export class Nets extends Solo {
   }
   decide(r) {
     if (this.over) return;
+    this.emit('res', r.runs, r.out ? 1 : 0);
     this.over = { ...r, at: this.bt }; this.balls.push(r.out ? 0 : r.runs); if (r.out) this.wickets++;
     const total = this.balls.reduce((a, b) => a + b, 0);
     const big = r.out ? r.label : r.runs ? `${r.runs} run${r.runs > 1 ? 's' : ''}` : r.label;
@@ -390,6 +416,13 @@ export class Nets extends Solo {
 }
 
 Nets.SHOTS = SHOTS; // for trying the shots by hand from the console (EYT.games.sports.nets.constructor.SHOTS)
+
+// A swing of the bat from ball time t0: scale (slower or quicker), yaw (the face turned), theta (the bat's angle where it meets
+// the ball) and Gc (where the grip is then, in the batter's own space).
+function swing(kind, t0, scale, yaw, theta, Gc) {
+  const shot = SHOTS[kind], keys = shot.swing.map(([t, th, off]) => ({ t, theta: t === 0.2 ? theta : th + (t > 0.2 ? theta : 0), off }));
+  return { started: true, t0, scale, yaw, shot, kind, clip: clip(keys, {}), Gc };
+}
 
 // ---------------------------------------------------------------- things
 function velocityTo(from, to, speed) {

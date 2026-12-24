@@ -1,7 +1,9 @@
 // The movement rules (shared/sim.js): the game and, from Phase 3, the server run them, and must agree to the step.
 import { describe, it, expect } from 'vitest';
-import { newPlayer, step, copyState, mount, KEY, TICK, RAD, CRUISE, SPRINT } from '../shared/sim.js';
+import { readFileSync } from 'node:fs';
+import { newPlayer, step, copyState, mount, leaveBike, nearBike, KEY, TICK, RAD, CRUISE, SPRINT } from '../shared/sim.js';
 import { Collision } from '../shared/collision.js';
+import { BIKE, BOOTH, ZONE } from '../shared/games/glass.js';
 
 const open = () => ({ col: new Collision(), spawn: { x: 0, y: 0, heading: Math.PI / 2 } }); // empty field, facing north
 const run = (s, world, keys, seconds, yaw = 0) => { const events = []; for (let i = 0; i < Math.round(seconds / TICK); i++) { const e = step(s, keys, yaw, world); if (e) events.push(e); } return events; };
@@ -153,5 +155,23 @@ describe('determinism', () => {
       return trail;
     };
     expect(play()).toEqual(play());
+  });
+});
+
+describe("a contestant's motorbike", () => {
+  it('waits in front of the cafeteria, on open ground, and can be ridden away both ways', () => {
+    const col = Collision.fromJSON(JSON.parse(readFileSync(new URL('../data/collision.json', import.meta.url), 'utf8')));
+    const w = { col, spawn: { x: 0, y: 0, heading: 0 } };
+    expect(col.blocked(BIKE.x, BIKE.y, 1)).toBe(false); expect(col.floor(BIKE.x, BIKE.y, 0.5)).toBeLessThan(0.05);
+    expect(Math.hypot(BIKE.x - BOOTH.x, BIKE.y - BOOTH.y)).toBeGreaterThan(BOOTH.r + 2); // E there registers, it does not get on
+    expect(BIKE.y).toBeGreaterThan(ZONE.y1 + 1); // nobody falls on it
+    for (const turn of [0, Math.PI]) {
+      const s = newPlayer(w); mount(s, 100, -100, 1, col); s.bike.v = 12; // riding somewhere else
+      leaveBike(s, { ...BIKE, a: BIKE.a + turn }, col);
+      expect(s.ride).toBe(false); expect(s.bike).toMatchObject({ x: BIKE.x, y: BIKE.y, v: 0 });
+      Object.assign(s, { x: BIKE.x - 1, y: BIKE.y, h: 0, vz: 0 }); expect(nearBike(s)).toBe(true);
+      step(s, KEY.USE, 0, w); expect(s.ride).toBe(true);
+      run(s, w, KEY.FWD, 3); expect(Math.hypot(s.x - BIKE.x, s.y - BIKE.y)).toBeGreaterThan(10);
+    }
   });
 });

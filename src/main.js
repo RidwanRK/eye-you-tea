@@ -145,7 +145,7 @@ function setupQuality() {
   if (csm) { csm.remove(); for (const l of csm.lights) l.dispose(); csm.dispose(); }
   csm = createSun(scene, camera, preset);
   for (const m of Object.values(M)) useSun(m);
-  for (const r of [character.root, bike.group, others.group, games?.glass.group].filter(Boolean)) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) useSun(m); });
+  for (const r of [character.root, bike.group, others.group, games?.glass.group, games?.sports.group].filter(Boolean)) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) useSun(m); });
   for (const m of others.shirts.values()) useSun(m); // dyed shirts not being worn just now
   if (water) { scene.remove(water); water.material.uniforms?.mirrorSampler?.value.renderTarget?.dispose(); water.geometry.dispose(); water.material.dispose(); }
   water = buildWater(data, preset, M); water.userData.noAO = true; scene.add(water);
@@ -445,7 +445,7 @@ function frame() {
   }
   net.update();
   others.update(dt, net.peers, onCampusNow());
-  games?.update(dt);
+  games?.update(dt, real);
   chat?.update();
   if (grass && player) grass.update(player.x, player.y);
   fans.userData.turn(dt, camera.position.x, -camera.position.z);

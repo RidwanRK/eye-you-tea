@@ -1,7 +1,7 @@
 // The mini-games on this computer. The glass bridge over the plaza is run by the game server (server/games.js), which
 // tells everyone what happens as { t: 'game', ... } events; this shows them: the glass, the boards, the pink circles,
 // the line at the top of the screen, the announcer's captions, sounds, and contestant numbers by name tags. The sports
-// games (src/games/sports.js) need no server at all.
+// games (src/games/sports.js) run here alone; the server only passes on what happens in them to those watching.
 //
 // Walk into the pink circle at the booth and press E (or click) to register; X twice, anywhere, leaves the line (never E
 // or a click, which people press again when a slow network has not answered yet). Then go where you like: a few seconds
@@ -17,7 +17,7 @@ import { GlassMode } from './glass-mode.js';
 import { Sports } from './sports.js';
 import { Sfx } from './sfx.js';
 import { Circles, SPOTS } from './circles.js';
-import { copyState, dismount } from '../../shared/sim.js';
+import { copyState, dismount, leaveBike } from '../../shared/sim.js';
 import { LINE, inCircle } from '../../shared/games/plaza.js';
 import * as G from '../../shared/games/glass.js';
 
@@ -63,11 +63,12 @@ export class Games {
   near() { const P = this.g.player; return Math.hypot(P.x - LINE.area.x, P.y - LINE.area.y) < LINE.area.r + 25; }
   // whether to make a fuss (sound, caption): near the plaza, or in the match
   audience() { return this.near() || !!this.mine(); }
-  badge(id) { const e = this.line.m?.list.get(id); return e ? { text: `#${num(e.n)}`, out: e.st === 'out' } : null; }
+  badge(id) { const e = this.line.m?.list.get(id); return e ? { text: `#${num(e.n)}`, out: e.st === 'out' } : this.sports.badge(id); }
 
   // ---------------------------------------------------------------- what the server says
   on(m) {
     if (m.ev === 'warp') return this.warp(m);
+    if (m.g === 'sport') return this.sports.on(m);
     if (m.g !== 'glass') return;
     const L = this.line;
     const say = (t, sub, ms) => { if (this.audience()) { this.sfx.chime(); this.caption(t, sub, ms); } };
@@ -165,7 +166,7 @@ export class Games {
   warp(m) {
     const P = this.g.player, s = P.sim, up = m.h > 2;
     if (up && this.g.getMode() === this.glassMode && this.glassMode.up()) { this.g.net.sayWhere(); return; } // told again, but there already
-    dismount(s); // the motorbike stays parked where I was (the minimap shows it)
+    if (up) leaveBike(s, G.BIKE, this.g.col); else dismount(s); // the motorbike waits in front of the cafeteria for when I come down
     if (this.g.getMode() !== this.g.freeRoam && this.g.getMode() !== this.glassMode) this.g.setMode(this.g.freeRoam); // out of a sports game
     Object.assign(s, { x: m.x, y: m.y, h: m.h, vx: 0, vy: 0, vz: 0, heading: m.a ?? s.heading, speed: 0 });
     P.prev = copyState(s); P.acc = 0; P.yaw = s.heading + Math.PI;
@@ -225,8 +226,8 @@ export class Games {
   }
 
   // ---------------------------------------------------------------- every frame
-  update(dt) {
-    this.glass.update(dt);
+  update(dt, real) {
+    this.glass.update(dt); this.sports.update(dt, real);
     const now = this.now(), L = this.line;
     if (L.m && L.m.phase === 'ready' && now >= L.m.go) { L.m.phase = 'play'; L.m.until = L.m.ends; } // no event says so
     if (L.m && L.m.phase === 'results' && now > L.m.until + 1000) L.m = null;

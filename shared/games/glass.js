@@ -53,6 +53,10 @@ export const atBooth = (x, y) => Math.hypot(x - BOOTH.x, y - BOOTH.y) < BOOTH.r;
 export const startSpot = i => ({ x: 57.2 + (i % 4) * 0.9, y: -1.5 + Math.floor(i / 4) * 1.0, h: START.h, a: -Math.PI / 2 });
 export const DOWN = { start: { x: 47.5, y: 2.5, h: 0, a: -Math.PI / 2 }, finish: { x: 19.5, y: 3.5, h: 0, a: Math.PI / 2 } };
 
+// Where a contestant's motorbike is put when they are taken up: on the plaza in front of the cafeteria steps, clear of the
+// booth and of the ground under the bridge, so that it is at hand when they come down.
+export const BIKE = { x: 52, y: 6, a: 0 };
+
 // A small seeded random number generator, so a bridge can be laid out from one number.
 /** @param {number} seed */
 export function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
