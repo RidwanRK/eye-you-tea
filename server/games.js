@@ -6,14 +6,15 @@
 // ({ t: 'game', g: 'glass', join: 1 }) and can leave the line the same way ({ leave: 1 }). Once LINE.min are in line
 // and no match is being played, the next match is called after a countdown (LINE.call, or LINE.full once there are
 // enough for a full match); the first in line, up to a full match, are taken into it, and the rest wait for the one
-// after. One match at a time: whoever registers while it is on waits for it to end. Leave the plaza, or be on a
-// motorbike when your match is called, and you are taken out of the line and told why.
+// after. One match at a time: whoever registers while it is on waits for it to end. Once registered, a player can go
+// anywhere on campus, on foot or on a motorbike: when their match is called they are taken up to the bridge's start
+// deck from wherever they are (their game gets them off the motorbike first).
 //
 // It costs almost nothing to run. Players already say where they are, many times a second, and that is all the game
 // needs to judge them: which panel someone lands on, who falls, who reaches the far deck. A player sends a message only
 // to register or leave the line. What the server says goes to everyone as small JSON events ({ t: 'game', g, ev, ... });
 // the line is told at most every LINE.every ms, however many join at once.
-import { LINE, inArea, inCircle } from '../shared/games/plaza.js';
+import { LINE, inCircle } from '../shared/games/plaza.js';
 import * as G from '../shared/games/glass.js';
 
 /** @typedef {import('./room.js').Room} Room */
@@ -56,12 +57,8 @@ export class PlazaGames {
     if (this.fresh) { this.fresh = false; this.send(this.state()); }
     if (!this.cur) this.strays(now);
     const players = this.room.players;
-    // those in line who have gone (the room has already said) or wandered off
-    for (const id of [...this.queue]) {
-      const p = players.get(id);
-      if (!p) { this.drop(id); continue; }
-      if (p.s && !inArea(p.s.x, p.s.y)) { this.drop(id); this.tell(p, { g: 'glass', ev: 'drop', why: 'far' }); }
-    }
+    // those in line who have gone (the room has already said); wherever the rest are, they keep their place
+    for (const id of [...this.queue]) if (!players.has(id)) this.drop(id);
     if (this.cur) { this.cur.tick(now); if (this.cur.over) { this.cur = null; this.dirty = true; } }
     // the next match: called once enough are in line and the one before has finished being played (its results may
     // still be showing)
@@ -105,7 +102,7 @@ export class PlazaGames {
   /** Out of the line, if in it. @param {number} id @returns {boolean} */
   drop(id) { const i = this.queue.indexOf(id); if (i < 0) return false; this.queue.splice(i, 1); this.dirty = true; return true; }
 
-  // Call the next match: the first in line, up to a full one. Anyone on a motorbike loses their place.
+  // Call the next match: the first in line, up to a full one, from wherever they are (Glass warps them to the deck).
   /** @param {number} now */
   start(now) {
     /** @type {Player[]} */
@@ -114,7 +111,6 @@ export class PlazaGames {
       if (picked.length >= G.MAX) break;
       const p = this.room.players.get(id);
       if (!p || !p.s || !p.name) { this.drop(id); continue; }
-      if (p.s.ride) { this.drop(id); this.tell(p, { g: 'glass', ev: 'drop', why: 'ride' }); continue; }
       picked.push(p);
     }
     this.callAt = 0; this.dirty = true;

@@ -50,6 +50,10 @@ function toSpawn(s, { spawn, col }) {
 }
 /** @param {BikeState} b @param {number} x @param {number} y @param {number} heading */
 function park(b, x, y, heading) { Object.assign(b, { x, y, heading, v: 0, steer: 0.22, lean: -PARK_LEAN, throttle: 0, footDown: 0 }); }
+// Off the motorbike at once, whatever its speed, and it is left parked where it is: for a game that moves you elsewhere
+// (the glass bridge calling your match), which then puts you where it wants.
+/** @param {PlayerState} s */
+export function dismount(s) { if (!s.ride) return; const b = s.bike; s.ride = false; park(b, b.x, b.y, b.heading); }
 // On the motorbike at a place, standing still, on the ground there.
 /** @param {PlayerState} s @param {number} x @param {number} y @param {number} heading @param {Collision} [col] */
 export function mount(s, x, y, heading, col) {

@@ -50,15 +50,16 @@ send, and this one is judged from where players already say they are.
   booth (`{ t: 'game', g: 'glass', join: 1 }`, or `leave: 1` to leave the line). Once 2 are in line (in private rooms too,
   where the countdown is 5 s: the Worker tells the Channel its name with an `X-Channel` header), the next match is called 20 s later, or 6 s
   once there are enough for a full one (10: fifteen rows break about 7.5 on average). The first in line are taken, and
-  the rest wait. While a match is being played the countdown does not start; it runs while the results show. Leaving
-  the plaza (75 m round it) or the room takes you out of the line, and so does being on a motorbike when your match is
-  called. Registering and leaving are taken at most once every 0.4 s from each player, and the line is sent at most 4
+  the rest wait. While a match is being played the countdown does not start; it runs while the results show. Once
+  registered a player can go anywhere: at the call they are warped to the start deck from wherever they are (their
+  game gets them off a motorbike first and leaves it parked), and the warp lets that long move through. Only leaving
+  the room takes you out of the line. Registering and leaving are taken at most once every 0.4 s from each player, and the line is sent at most 4
   times a second however many join. The server counts a player 1.5 m outside the circle as in it, as its idea of where
   they are may be a step behind.
 - **What is sent.** Events to everyone in the copy of the campus as JSON (`{ t: 'game', g: 'glass', ev, … }`):
   `queue` (the line, when the next match is called, its size), `start` (contestants and their numbers), `out`, `done`,
-  `safe`, `break`, `shatter`, `end`. To one player: `warp`, `no` (why a registration was refused), `drop` (why they
-  left the line). A newcomer gets `state`: the line and any match being played.
+  `safe`, `break`, `shatter`, `end`. To one player: `warp`, `no` (why a registration was refused), `drop` (they
+  left the line themselves). A newcomer gets `state`: the line and any match being played.
 - **Who is seen.** Contestants still in a match come first in the snapshots, so that a crowd watching from the plaza
   does not push them out of the 30 players each watcher is sent.
 - **The match** (`shared/games/glass.js`). When it is called the contestants are moved up to the cafeteria roof deck:

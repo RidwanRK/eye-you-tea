@@ -146,34 +146,42 @@ describe('lining up', () => {
     expect(p.games.queue).toEqual([a.id]);
   });
 
-  it('takes away the place of whoever leaves the plaza, or goes, and tells them why', () => {
+  it('keeps the place of whoever wanders off across campus, and takes them up to the bridge from there at the call', () => {
     const p = plaza();
-    const [a, b, c] = crowd(p, 3); p.later();
-    // Anika walks off across campus, a little at a time
-    for (let x = C.x; x < LINE.area.x + LINE.area.r + 5; x += 2) { p.later(100); a.go(x, C.y); }
+    const [a, b] = crowd(p, 2); p.later();
+    // Anika walks off across campus, a little at a time, far from the plaza
+    const far = LINE.area.x + LINE.area.r + 40;
+    for (let x = C.x; x < far; x += 2) { p.later(100); a.go(x, C.y); }
     p.later(LINE.every);
-    expect(a.last('drop')).toMatchObject({ g: 'glass', why: 'far' });
-    p.room.leave(b.id); p.later(LINE.every);
-    expect(c.last('queue').q).toEqual([c.id]);
-  });
-
-  it('drops whoever is on a motorbike when the match is called, and starts with the rest if enough', () => {
-    const p = plaza();
-    const [a, b, c] = crowd(p, 3); p.later();
-    p.run(1000); a.go(a.at().x, a.at().y, { ride: true });
+    expect(a.last('drop')).toBeUndefined();
+    expect(p.games.queue).toEqual([a.id, b.id]);
     p.run(LINE.call);
-    expect(a.last('drop')).toMatchObject({ why: 'ride' });
-    expect(a.ev().some(m => m.ev === 'warp')).toBe(false);
-    expect(b.last('start').list.map(e => e.id)).toEqual([b.id, c.id]);
+    expect(a.last('start').list.map(e => e.id)).toEqual([a.id, b.id]);
+    const w = a.follow();
+    expect(w).toMatchObject({ x: G.startSpot(0).x, y: G.startSpot(0).y, h: G.START.h });
+    const at = a.at(); // the room let the long move through
+    expect(Math.hypot(at.x - w.x, at.y - w.y)).toBeLessThan(0.05); expect(at.h).toBeCloseTo(w.h, 1);
+    b.follow(); p.run(G.TIMES.ready);
+    expect(p.games.cur.phase).toBe('play');
+    expect([...p.games.featured()].sort()).toEqual([a.id, b.id].sort());
   });
 
-  it('does not start with one when the other rider is dropped at the call, and waits instead', () => {
+  it('takes away the place of whoever goes', () => {
+    const p = plaza();
+    const [, b, c] = crowd(p, 3); p.later();
+    p.room.leave(b.id); p.later(LINE.every);
+    expect(c.last('queue').q).toEqual([p.games.queue[0], c.id]);
+  });
+
+  it('takes whoever is on a motorbike when the match is called too: their game gets them off it', () => {
     const p = plaza();
     const [a, b] = crowd(p, 2); p.later();
     p.run(1000); a.go(a.at().x, a.at().y, { ride: true });
     p.run(LINE.call);
-    expect(p.games.cur).toBeNull();
-    expect(b.last('queue')).toMatchObject({ q: [b.id], call: 0 });
+    expect(a.last('drop')).toBeUndefined();
+    expect(b.last('start').list.map(e => e.id)).toEqual([a.id, b.id]);
+    a.follow();
+    expect(a.at().ride).toBe(false); expect(a.at().h).toBeCloseTo(G.START.h, 1);
   });
 
   it('turns away a held key: register and leave no faster than LINE.gap', () => {

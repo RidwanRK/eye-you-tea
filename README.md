@@ -55,8 +55,9 @@ and dots on the minimap, and can chat with them (Enter). Add `?room=anything` to
 or click to register. Once two have registered, the next match is called 20 seconds later, or 6 seconds after there are
 enough for a full one (10), and takes the first in line; the rest wait for the match after. While a match is on, anyone
 can watch from the plaza and more can register; the next match starts only once that one is over. The box at the top
-says how many are in line, when the next match is called and which match will be yours. Leave the plaza, or be on a
-motorbike when your match is called, and you lose your place.
+says how many are in line, when the next match is called and which match will be yours. Once registered you can go
+anywhere on campus, on foot or on the motorbike: you are told a few seconds before your match is called, and at the call
+you are taken to the bridge from wherever you are (the motorbike is left parked there).
 
 When your match is called you are taken up to a deck on the cafeteria roof. Fifteen rows of two glass panels span the
 plaza to the auditorium roof; in each row one panel holds and one breaks. Jump left or right, row by row, before the
