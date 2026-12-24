@@ -35,10 +35,13 @@ the site (`wrangler.jsonc`): pushing to `main` publishes both.
   150–250 ms), reached by drawing up to 10% slower or 5% faster, never by a jump. A state that is late anyway is covered
   by carrying the player on for up to 120 ms, and the difference when it comes fades over about 0.2 s.
 - **What the server believes.** Every move is checked: no faster than 21 m/s (a motorbike boosts to 18), not inside a wall,
-  trunk or post of the campus, not more than 1.5 m above the ground, not more than 30 messages a second. A refused move
-  is ignored; more than 30 refusals in 10 seconds, or a flood of messages, and the player is sent away with the reason.
+  trunk or post of the campus, not more than 1.5 m above the ground, not more than 30 text messages a second. A refused move
+  is ignored; more than 30 refusals in 10 seconds, or a flood of messages (600 in a second, or over 30 a second for 8
+  seconds: a connection that was stuck delivers a lot at once, which is fine), and the player is sent away with the
+  reason. Their game then connects again by itself, unless a moderator sent them away.
 - **If the server cannot be reached** (over its limits, down, or not there at all, as in `npm run dev`), the game uses
-  the public relays instead, as it did before. A player who has been sent away is told why, and does not.
+  the public relays instead, after four tries, and looks now and then whether the server is back. A connection on which
+  nothing is heard for 12 s is given up and made again. A player who has been sent away is told why, and does not.
 
 ## Mini-games
 
@@ -53,18 +56,28 @@ send, and this one is judged from where players already say they are.
   the rest wait. While a match is being played the countdown does not start; it runs while the results show. Once
   registered a player can go anywhere: at the call they are warped to the start deck from wherever they are (their
   game gets them off a motorbike first and leaves it parked), and the warp lets that long move through. Only leaving
-  the room takes you out of the line. Registering and leaving are taken at most once every 0.4 s from each player, and the line is sent at most 4
+  the line, or being gone for more than 2 minutes, takes you out of it (*Keeping your place*, below). Registering and leaving are taken at most once every 0.4 s from each player, and the line is sent at most 4
   times a second however many join. The server counts a player 1.5 m outside the circle as in it, as its idea of where
   they are may be a step behind.
 - **What is sent.** Events to everyone in the copy of the campus as JSON (`{ t: 'game', g: 'glass', ev, … }`):
   `queue` (the line, when the next match is called, its size), `start` (contestants and their numbers), `out`, `done`,
   `safe`, `break`, `shatter`, `end`. To one player: `warp`, `no` (why a registration was refused), `drop` (they
-  left the line themselves). A newcomer gets `state`: the line and any match being played.
+  left the line themselves, or missed the call). A newcomer gets `state`: the line and any match being played.
+- **Keeping your place.** Each game connects with a random key (`/ws?key=…`, kept by the browser tab across a reload).
+  When someone registered or playing loses their connection, their place is kept: 2 minutes in line, 30 s in a match.
+  Coming back with the same key gives them the same id and place, even if the copy of the campus has filled up, or if
+  the server has not noticed yet that the old connection is dead. While they are away the line goes on without them.
+  A contestant whose page was reloaded is put back on the panel they stood on. The line is saved in the Durable Object's
+  storage (at most once a second), so publishing a new version, which cuts every connection, does not empty it;
+  contestants in a match it interrupts are first in line afterwards.
+- **In the game.** Registering is asked again every second until the server answers. E or a click never leaves the line:
+  X twice does, from anywhere. The call takes a player out of the pause menu, and reaches a tab in the background too
+  (its title says so). On new glass the game waits for the server's word, however slow the network.
 - **Who is seen.** Contestants still in a match come first in the snapshots, so that a crowd watching from the plaza
   does not push them out of the 30 players each watcher is sent.
 - **The match** (`shared/games/glass.js`). When it is called the contestants are moved up to the cafeteria roof deck:
-  the server sets a *warp* it will accept once, and tells their game to go there. Whoever is not on the deck 8 s later
-  is out. In each of the 15 rows the server picks the panel that holds and keeps it to itself; when a contestant's
+  the server sets a *warp* it will accept once, and tells their game to go there. It is told again every 1.5 s until they are there. Whoever never
+  gets there in the 8 s before the start is put first in line for the next match, once. In each of the 15 rows the server picks the panel that holds and keeps it to itself; when a contestant's
   position is on a panel nobody has stood on, it says `safe` or `break` to everyone, and anyone on a panel already
   broken is out. While on the bridge or falling from it, a contestant's moves are checked by the game instead of the
   room's height rule. 150 s a match; then the rest of the glass breaks, and everyone left on the decks is warped back
@@ -72,7 +85,9 @@ send, and this one is judged from where players already say they are.
 - **Bots for trying it** (`scripts/game-bots.js`): `npm run game-bots -- --n 8` with `npm run serve` running. They
   walk to the circle by the game's movement rules, register, and jump row by row (a panel known to hold when there is
   one, a guess after a few seconds' nerve otherwise), then line up again. `--room name` for a private room, `--ch 2`
-  for another public copy, `--once`, `--quiet`, `--debug`.
+  for another public copy, `--once`, `--quiet`, `--debug`. `--drop 60` and `--stall 40` give them bad connections, and at the
+  end it says what became of every registration: 95 bots for 9 minutes with 468 dropped connections (160 of them page
+  reloads), 461 hold-backs of 2 to 12 s and one restart of the server lost no place, and none was sent away.
 - **Single-player games** (penalties, cricket nets) run in the game alone and send nothing.
 
 ## Measured (December 2026, a laptop running the server locally)

@@ -105,12 +105,36 @@ describe('what the server believes', () => {
     expect(c.closed[0]).toBe(1008);
   });
 
-  it('ignores more than 30 messages a second, and sends away a flood', () => {
-    const { room } = field(), { id, c } = arrive(room, 'A', 10, 10), p = room.players.get(id);
-    for (let i = 0; i < 40; i++) room.message(id, state(10 + i * 0.01, 10));
-    expect(p.s.x).toBeLessThan(10.3); // the ones after 30 were not used
-    for (let i = 0; i < 100; i++) room.message(id, state(10, 10));
-    expect(c.closed?.[0]).toBe(1008);
+  it('takes in all a connection held back delivers at once when it recovers, and nobody is sent away for it', () => {
+    const { room, later } = field(), { id, c } = arrive(room, 'A', 10, 10), p = room.players.get(id);
+    later(30000); // half a minute of running, all of it arriving together
+    for (let i = 1; i <= 300; i++) room.message(id, state(10 + i * 0.5, 10));
+    expect(c.closed).toBe(null);
+    expect(p.s.x).toBeCloseTo(160, 1); // where they are now, not where they were
+    later(100); room.message(id, state(160.5, 10)); expect(p.s.x).toBeCloseTo(160.5, 1);
+    expect(p.strikes.length).toBe(0);
+  });
+
+  it('sends away a flood, and whoever keeps sending too much', () => {
+    const { room, later } = field(), a = arrive(room, 'A', 10, 10), b = arrive(room, 'B', 10, 10);
+    for (let i = 0; i < 700; i++) room.message(a.id, state(10, 10));
+    expect(a.c.closed?.[0]).toBe(1008);
+    for (let s = 0; s < 12 && !b.c.closed; s++) { for (let i = 0; i < 60; i++) room.message(b.id, state(10, 10)); later(1000); }
+    expect(b.c.closed?.[0]).toBe(1008);
+  });
+
+  it('lets a game sent away by a check connect again by itself, but not one sent away by a moderator', () => {
+    const { room } = field(), a = arrive(room, 'A'), b = arrive(room, 'B');
+    for (let i = 0; i < 700; i++) room.message(a.id, state(10, 10));
+    room.kick(b.id, 'removed by a moderator');
+    expect(texts(a.c).at(-1)).toMatchObject({ t: 'bye', again: 1 });
+    expect(texts(b.c).at(-1).again).toBeUndefined();
+  });
+
+  it('passes on at most 30 text messages a second from one player', () => {
+    const { room } = field(), a = arrive(room, 'A'), b = arrive(room, 'B');
+    for (let i = 0; i < 100; i++) room.message(a.id, JSON.stringify({ t: 'name', name: 'A' + i }));
+    expect(texts(b.c).filter(m => m.t === 'name').length).toBeLessThanOrEqual(30);
   });
 });
 

@@ -41,6 +41,9 @@ export const onStart = (x, y, h) => inside(START, x, y, 0.1) && Math.abs(h - STA
 export const onFinish = (x, y, h) => inside(FINISH, x, y, 0.1) && Math.abs(h - FINISH.h) < 0.6;
 /** @param {number} x @param {number} y */
 export const inZone = (x, y) => inside(ZONE, x, y);
+/** Up on the bridge: on a deck, on the glass, or in a jump between, not on the plaza below or falling to it.
+ * @param {number} x @param {number} y @param {number} h */
+export const onBridge = (x, y, h) => inside(ZONE, x, y) && h > START.h - 3;
 /** @param {number} x @param {number} y */
 export const atBooth = (x, y) => Math.hypot(x - BOOTH.x, y - BOOTH.y) < BOOTH.r;
 

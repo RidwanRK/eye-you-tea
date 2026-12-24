@@ -8,6 +8,10 @@
 //   open the browser at ?room=name too; one player is then enough for a match) · --ch 1 (the public copy to join:
 //   the browser goes to main-1 first, as do the bots) · --once (each bot plays one match, then stands about)
 //   · --seconds 0 (how long, 0: until Ctrl+C) · --quiet (no news from the games)
+// For trying bad connections: --drop 60 (each bot loses its connection about once in so many seconds, and comes back
+//   with its key within 1 to 15 s, one time in three as if the page had been reloaded: at the main gate) · --stall 40
+//   (about once in so many seconds, a bot's connection holds everything back for 2 to 12 s, then delivers it at once).
+// At the end (--seconds or Ctrl+C) it says what became of every registration.
 import { readFileSync } from 'node:fs';
 import { newPlayer, step, KEY, TICK } from '../shared/sim.js';
 import { Collision } from '../shared/collision.js';
@@ -17,9 +21,11 @@ import * as G from '../shared/games/glass.js';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const flag = k => process.argv.includes('--' + k);
 const URL_ = arg('url', 'ws://localhost:8787/ws'), N = +arg('n', 8), ROOM = arg('room', ''), CH = +arg('ch', 1);
+const DROP = +arg('drop', 0), STALL = +arg('stall', 0);
 const ONCE = flag('once'), QUIET = flag('quiet'), SECONDS = +arg('seconds', 0);
 const SEND_MS = 100; // a moving player says where they are this often (src/net-server.js)
 const col = Collision.fromJSON(JSON.parse(readFileSync(new URL('../data/collision.json', import.meta.url), 'utf8')));
+const GATE = JSON.parse(readFileSync(new URL('../data/campus.json', import.meta.url), 'utf8')).spawn;
 const world = { col, spawn: { x: 35, y: 0, heading: 0 } };
 
 let seed = 11; const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
@@ -30,6 +36,7 @@ const HOP = 0.55, RESULTS = G.TIMES.results;
 const ROUTE = [[46, 9], [G.BOOTH.x, G.BOOTH.y - 0.5]];
 const names = new Map(); // id -> name, for the news
 const news = (...a) => { if (!QUIET) console.log(new Date().toTimeString().slice(0, 8), ...a); };
+const tally = { asked: 0, registered: 0, played: 0, refused: 0, lost: 0, missed: 0, left: 0, sentAway: 0, drops: 0, reloads: 0, stalls: 0, matches: 0, done: 0, waits: [], answers: [] };
 const nm = id => names.get(id) || `#${id}`;
 
 class Bot {
@@ -44,38 +51,77 @@ class Bot {
     this.id = 0; this.offset = 0; this.timers = new Set(); this.stuck = { at: 0, x, y, until: 0 };
     this.nerve = between(1.5, 7);  // seconds before guessing a glass panel nobody has stood on
     this.line = { q: [] }; this.match = null; this.panels = new Map();
+    this.key = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
+    this.want = false; this.held = null; // want: registered, and not played yet; held: messages a stalled connection keeps back
+    this.nextDrop = DROP ? performance.now() + between(0.5, 1.5) * DROP * 1000 : Infinity;
+    this.nextStall = STALL ? performance.now() + between(0.5, 1.5) * STALL * 1000 : Infinity;
     this.open();
   }
   later(ms, f) { const t = setTimeout(() => { this.timers.delete(t); f(); }, ms); this.timers.add(t); }
   serverNow() { return Date.now() + this.offset; }
   open() {
-    const ws = new WebSocket(`${URL_}?${ROOM ? `room=${ROOM}` : `ch=${CH}`}`); ws.binaryType = 'arraybuffer'; this.ws = ws;
+    const ws = new WebSocket(`${URL_}?${ROOM ? `room=${ROOM}` : `ch=${CH}`}&key=${this.key}`); ws.binaryType = 'arraybuffer'; this.ws = ws;
     ws.onopen = () => this.send(JSON.stringify({ t: 'hello', v: PROTOCOL, name: this.name, shirt: this.i % 9 }));
-    ws.onmessage = e => { if (typeof e.data === 'string') this.text(JSON.parse(e.data)); };
-    ws.onclose = e => { if (!this.done) console.log(`${this.name} disconnected (${e.code} ${e.reason || ''})`); };
+    ws.onmessage = e => { if (typeof e.data === 'string' && this.ws === ws) this.text(JSON.parse(e.data)); };
+    ws.onclose = e => { if (this.done || this.ws !== ws) return; if (e.code !== 1000) console.log(`${this.name} disconnected (${e.code} ${e.reason || ''})`); this.later(between(500, 1500), () => this.open()); };
   }
-  send(d) { if (this.ws.readyState === 1) this.ws.send(d); }
+  send(d) { if (this.held) this.held.push(d); else if (this.ws.readyState === 1) this.ws.send(d); }
+  // the connection goes, and comes back later; now and then with the page reloaded
+  trouble(now) {
+    if (now > this.nextDrop && !this.held) {
+      this.nextDrop = now + between(0.5, 1.5) * DROP * 1000 + 15000; tally.drops++;
+      const ws = this.ws; this.ws = { readyState: 3 }; ws.close(1000, 'dropped');
+      if (rand() < 0.33) { tally.reloads++; this.mode = 'walk'; this.air = null; this.path = []; Object.assign(this.s, { x: GATE.x, y: GATE.y, h: 0, vx: 0, vy: 0, vz: 0 }); }
+      this.later(between(1000, 15000), () => this.open());
+    }
+    if (now > this.nextStall && this.ws.readyState === 1) {
+      this.nextStall = now + between(0.5, 1.5) * STALL * 1000 + 12000; tally.stalls++; this.held = [];
+      this.later(between(2000, 12000), () => { const h = this.held; this.held = null; for (const d of h) this.send(d); });
+    }
+  }
+  // registering, as the game does it: asked again until the server answers
+  ask() {
+    if (this.asking) return; this.asking = performance.now(); tally.asked++; const again = () => { if (!this.asking) return; this.send(JSON.stringify({ t: 'game', g: 'glass', join: 1 })); this.later(1000, again); }; again();
+  }
+  inLine(q) {
+    const at = q.includes(this.id);
+    if (at && this.asking) { tally.answers.push(performance.now() - this.asking); this.asking = 0; tally.registered++; this.want = performance.now(); }
+    return at;
+  }
 
   // ---------------------------------------------------------------- what the server says
   text(m) {
-    if (m.t === 'welcome') { this.id = m.id; this.offset = m.time - Date.now(); for (const p of m.players) names.set(p.id, p.name); this.later(between(500, 2500), () => this.goRegister()); return; }
+    if (m.t === 'welcome') { this.id = m.id; this.offset = m.time - Date.now(); for (const p of m.players) names.set(p.id, p.name); if (!this.been) { this.been = true; this.later(between(500, 2500), () => this.goRegister()); } return; }
     if (m.t === 'join' || m.t === 'players') for (const p of m.t === 'join' ? [m] : m.players) names.set(p.id, p.name);
-    if (m.t === 'bye') console.log(`${this.name} sent away: ${m.why}`);
+    if (m.t === 'bye') { tally.sentAway++; console.log(`${this.name} sent away: ${m.why}`); }
     if (m.t === 'chat' && m.id === 0 && this.i === 0) news('  chat:', m.text);
     if (m.t !== 'game') return;
     if (this.i === 0) this.report(m);
     if (m.ev === 'warp') return this.warp(m);
     if (m.g !== 'glass') return;
     switch (m.ev) {
-      case 'state': case 'queue': this.line = m; if (m.ev === 'state' && m.match) this.match = m.match; return;
+      case 'state': case 'queue': this.line = m; {
+          const at = this.inLine(m.q);
+          if (m.ev === 'state') { // connected (again): what of my place?
+            if (m.match) { this.match = m.match; for (const [r, s, st] of m.match.panels) this.panels.set(r * 2 + s, st); }
+            const e = m.match?.phase !== 'results' && m.match?.list.find(e => e.id === this.id); this.playing = e?.st === 'in';
+            if (this.want && !at && !this.playing) { this.want = false; if (e || m.match?.phase === 'results') tally.left++; else { tally.lost++; console.log(`${this.name} lost its place`); } }
+            if (this.mode === 'air' && this.air?.st === 'stand' && this.panels.get(this.row * 2 + this.side)) { if (this.panels.get(this.row * 2 + this.side) === 'broken') this.fall(); else this.air.wait = 0; }
+            if (!at && !this.playing) this.later(between(3000, 6000), () => this.goRegister());
+          }
+          return;
+        }
       case 'no':
+        if (m.why === 'already') return;
+        this.asking = 0; tally.refused++;
         if (m.why === 'far') this.later(1000, () => this.goRegister());
-        else if (m.why !== 'already') this.later(5000, () => this.goRegister());
+        else this.later(5000, () => this.goRegister());
         return;
-      case 'drop': if (m.why !== 'self') this.later(2000, () => this.goRegister()); return;
+      case 'drop': if (m.why === 'missed') tally.missed++; if (m.why !== 'self' && !m.kept) this.later(2000, () => this.goRegister()); return;
       case 'start':
         this.match = m; this.panels.clear();
-        if (m.list.some(e => e.id === this.id)) this.playing = true;
+        if (this.i === 0) tally.matches++;
+        if (m.list.some(e => e.id === this.id)) { this.playing = true; if (this.want) { tally.played++; tally.waits.push(performance.now() - this.want); this.want = false; } }
         return;
       case 'safe': case 'break': {
         this.panels.set(m.row * 2 + m.side, m.ev === 'safe' ? 'safe' : 'broken');
@@ -83,6 +129,8 @@ class Bot {
         return;
       }
       case 'shatter': if (this.mode === 'air' && this.air && this.air.st !== 'finish') this.fall(); return;
+      case 'out': if (m.id === this.id) { if (m.why === 'left') tally.left++; if (m.why === 'missed') { this.playing = false; this.want = performance.now(); tally.played--; } } return;
+      case 'done': if (m.id === this.id) tally.done++; return;
       case 'end':
         if (!this.playing) return;
         this.playing = false;
@@ -110,19 +158,20 @@ class Bot {
     if (this.mode === 'air' || this.playing || this.line.q?.includes(this.id)) return;
     this.mode = 'walk';
     const near = Math.hypot(this.s.x - G.BOOTH.x, this.s.y - G.BOOTH.y) < 12;
-    this.walk(near ? [ROUTE.at(-1)] : ROUTE, () => this.later(between(300, 2000), () => this.send(JSON.stringify({ t: 'game', g: 'glass', join: 1 }))));
+    this.walk(near ? [ROUTE.at(-1)] : ROUTE, () => this.later(between(300, 2000), () => this.ask()));
   }
   walk(path, then) { this.path = path.map(([x, y]) => [x + between(-0.6, 0.6), y + between(-0.6, 0.6)]); this.arrive = then; }
   warp(m) {
     Object.assign(this.s, { x: m.x, y: m.y, h: m.h, vx: 0, vy: 0, vz: 0, heading: m.a ?? this.s.heading, speed: 0 });
     this.path = []; this.keys = 0;
     // the server moves contestants just before it says the match has started: a move up is the call
-    if (m.h > 2) { this.playing = true; this.mode = 'air'; this.air = { st: 'stand', wait: 0 }; this.row = -1; this.side = -1; return; } // up on the deck
+    if (m.h > 2) { if (this.held) return; this.playing = true; this.mode = 'air'; this.air = { st: 'stand', wait: 0 }; this.row = m.row ?? -1; this.side = m.side ?? -1; return; } // up on the deck, or back on a panel
     this.mode = 'walk'; this.air = null;                                                       // brought back down
     if (this.again) { this.again = false; this.later(between(1000, 4000), () => this.goRegister()); }
   }
   tick(now) {
     const dt = Math.min(0.25, (now - this.last) / 1000); this.last = now;
+    this.trouble(now);
     if (this.mode === 'air') this.flyTick(dt);
     else {
       this.steer(now);
@@ -179,7 +228,7 @@ class Bot {
     this.row = row; this.side = side;
     const known = this.panels.get(row * 2 + side);
     if (known === 'broken') return this.fall();
-    this.air = { st: 'stand', wait: known === 'safe' ? 0.2 : 2.5 }; // on new glass, until the server says it holds
+    this.air = { st: 'stand', wait: known === 'safe' ? 0.2 : Infinity }; // on new glass, until the server says it holds
   }
   fall() { this.air = { st: 'fall', vz: 0 }; }
 }
@@ -188,7 +237,14 @@ console.log(`${N} bots for the glass bridge → ${URL_} (${ROOM ? `room ${ROOM}`
 console.log(`Open ${URL_.replace(/^ws/, 'http').replace(/\/ws$/, '/')}${ROOM ? `?room=${ROOM}` : ''} in a browser and go to the mosque plaza to watch or play.`);
 const bots = Array.from({ length: N }, (_, i) => new Bot(i));
 const loop = setInterval(() => { const now = performance.now(); for (const b of bots) b.tick(now); }, 1000 / 60);
-const stop = () => { clearInterval(loop); for (const b of bots) { b.done = true; for (const t of b.timers) clearTimeout(t); b.ws.close(); } setTimeout(() => process.exit(0), 300); };
+const report = () => {
+  const mid = (a, q) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * q))] : 0; }, T = tally;
+  console.log(`\n${T.matches} matches · registrations: ${T.asked} asked for, ${T.registered} given (answered in ${mid(T.answers, 0.5).toFixed(0)} ms, 95% within ${mid(T.answers, 0.95).toFixed(0)} ms), ${T.refused} refused`);
+  console.log(`of those: ${T.played} taken to the bridge (after ${(mid(T.waits, 0.5) / 1000).toFixed(0)} s, at most ${(mid(T.waits, 1) / 1000).toFixed(0)} s), ${bots.filter(b => b.want).length} still in line, ${T.lost} PLACES LOST`);
+  console.log(`in matches: ${T.done} made it, ${T.missed} missed the call and were put back, ${T.left} out for being gone too long · ${T.sentAway} SENT AWAY`);
+  if (DROP || STALL) console.log(`trouble: ${T.drops} dropped connections (${T.reloads} of them page reloads), ${T.stalls} stalls`);
+};
+const stop = () => { report(); clearInterval(loop); for (const b of bots) { b.done = true; for (const t of b.timers) clearTimeout(t); b.ws.close?.(); } setTimeout(() => process.exit(0), 300); };
 process.on('SIGINT', stop);
 if (SECONDS) setTimeout(stop, SECONDS * 1000);
 if (flag('debug')) setInterval(() => { for (const b of bots) console.log(`${b.name} id ${b.id} ${b.mode} at ${b.s.x.toFixed(1)},${b.s.y.toFixed(1)},${b.s.h.toFixed(1)} path ${b.path.length} keys ${b.keys} playing ${!!b.playing} ws ${b.ws.readyState}`); }, 2000);

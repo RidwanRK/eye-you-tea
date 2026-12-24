@@ -21,8 +21,8 @@ function plaza() {
   // on, a tick at a time, for ms
   const run = (ms, step = 100) => { for (let k = 0; k < ms; k += step) later(step); };
   let k = 0;
-  const arrive = (name, x, y) => {
-    const c = conn(), id = room.join(c);
+  const arrive = (name, x, y, key = '') => {
+    const c = conn(), id = room.join(c, key);
     room.message(id, JSON.stringify({ t: 'hello', v: PROTOCOL, name, shirt: 1 }));
     room.message(id, state(x, y));
     const who = {
@@ -38,7 +38,7 @@ function plaza() {
     return who;
   };
   // someone standing in the pink circle (spread round its middle, as a crowd would be)
-  const inCircle = name => { const a = (k++) * 2.4, r = C.r * 0.6 * ((k % 3) + 1) / 3; return arrive(name, C.x + Math.cos(a) * r, C.y + Math.sin(a) * r); };
+  const inCircle = (name, key) => { const a = (k++) * 2.4, r = C.r * 0.6 * ((k % 3) + 1) / 3; return arrive(name, C.x + Math.cos(a) * r, C.y + Math.sin(a) * r, key); };
   const register = who => who.say({ join: 1 });
   return { room, games, later, run, arrive, inCircle, register, now: () => t };
 }
@@ -257,11 +257,45 @@ describe('the glass bridge', () => {
     c.go(G.startSpot(0).x, G.startSpot(0).y, { h: G.START.h }); expect(c.at().h).toBe(0); // not called, no lift
   });
 
-  it('puts out whoever is not up on the deck when the match begins', () => {
+  it('puts out whoever never got up to the deck by the start, and puts them first in line for the next match', () => {
     const p = plaza(), [a, b] = crowd(p, 2);
     p.run(LINE.call + 200); a.follow(); // Bilal's game never took him up
     p.run(G.TIMES.ready + 200);
-    expect(a.last('out')).toMatchObject({ id: b.id, why: 'left' });
+    expect(a.last('out')).toMatchObject({ id: b.id, why: 'missed' });
+    expect(p.games.queue).toEqual([b.id]);
+    expect(b.last('drop')).toMatchObject({ why: 'missed', kept: 1 });
+    expect(b.ev().filter(m => m.ev === 'warp').length).toBeGreaterThan(3); // told again and again meanwhile
+  });
+
+  it('gives up on whoever misses two matches running, so that they do not hold the line up', () => {
+    const p = plaza(), [a, b] = crowd(p, 2);
+    p.run(LINE.call + 200); a.follow(); p.run(G.TIMES.ready + G.TIMES.play + G.TIMES.results + 500, 500);
+    a.follow(); a.go(C.x, C.y); p.run(10000); a.go(C.x, C.y); p.register(a);
+    p.run(LINE.call + G.TIMES.ready + 1000);
+    expect(b.last('drop')).toMatchObject({ why: 'missed', kept: 0 });
+    expect(p.games.queue).not.toContain(b.id);
+  });
+
+  it('takes someone whose game answers the call only just before the start, or whose answer is slow to arrive', () => {
+    const p = plaza(), [a, b] = crowd(p, 2);
+    p.run(LINE.call + 200); a.follow(); p.run(G.TIMES.ready - 400);
+    b.go(C.x, C.y); b.follow(); p.run(600); // an old position of theirs still on its way, then the deck
+    expect(p.games.cur.phase).toBe('play');
+    expect([...p.games.cur.who.values()].map(e => e.st)).toEqual(['in', 'in']);
+  });
+
+  it('lets a contestant whose clock is a little ahead be in their first jump at the start', () => {
+    const p = plaza(), [a, b] = crowd(p, 2);
+    p.run(LINE.call + 200); a.follow(); b.follow(); p.run(G.TIMES.ready - 300);
+    a.go(G.START.x0 - 0.5, 0.5, { h: G.START.h + 0.6 }); p.run(400);
+    expect(p.games.cur.who.get(a.id).st).toBe('in');
+  });
+
+  it('judges every landing, also those that arrive together between two ticks', () => {
+    const { later, run, a, games } = ready();
+    run(G.TIMES.ready); later(2000);
+    for (let row = 0; row < 2; row++) { const c = G.centre(G.panel(row, games.cur.tempered[row])); a.go(c.x, c.y, { h: c.h }); }
+    expect(a.ev().filter(m => m.ev === 'safe').map(m => m.row)).toEqual([0, 1]);
   });
 
   it('breaks the fragile panel under whoever lands on it, and lets the tempered one hold', () => {

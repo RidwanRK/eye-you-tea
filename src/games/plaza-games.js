@@ -3,9 +3,11 @@
 // the line at the top of the screen, the announcer's captions, sounds, and contestant numbers by name tags. The sports
 // games (src/games/sports.js) need no server at all.
 //
-// Walk into the pink circle at the booth and press E (or click) to register, and again to leave the line. Then go where
-// you like: a few seconds before your match is called you are told, and at the call you are taken up to the bridge's
-// start deck from wherever you are (off the motorbike, out of a sports game). The status box says how many are
+// Walk into the pink circle at the booth and press E (or click) to register; X twice, anywhere, leaves the line (never E
+// or a click, which people press again when a slow network has not answered yet). Then go where you like: a few seconds
+// before your match is called you are told, and at the call you are taken up to the bridge's start deck from wherever you
+// are (off the motorbike, out of a sports game, out of the pause menu; with the tab in the background, its title says so).
+// What I asked for is asked again until the server answers, and my place is kept if the connection drops. The status box says how many are
 // registered and how many a match needs, when the next match is called, which match will be yours, and how the one
 // being played is going.
 // The feel is a tense game show, made of original parts: numbered contestants, a cold announcer, a buzzer, a drone and a
@@ -20,13 +22,14 @@ import { LINE, inCircle } from '../../shared/games/plaza.js';
 import * as G from '../../shared/games/glass.js';
 
 const NAME = 'The glass bridge';
-const WHY = { left: 'Left the game', time: 'Out of time', fell: 'The glass broke' };
+const WHY = { left: 'Left the game', time: 'Out of time', fell: 'The glass broke', missed: 'Not here at the start' };
+const ASK_EVERY = 1000, ASK_FOR = 10000; // ms between askings, and how long before giving up
 const num = n => String(n).padStart(3, '0');
 const nth = n => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export class Games {
-  // g: { scene, camera, net, player, others, hud, audio, audioEnv, toast, $, col, character, setMode, freeRoam, getMode, useSun }
+  // g: { scene, camera, net, player, others, hud, audio, audioEnv, toast, $, col, character, setMode, freeRoam, getMode, useSun, wake }
   constructor(g) {
     this.g = g; this.sfx = new Sfx(g.audio); this.feed = [];
     this.line = { q: [], call: 0, max: G.MAX, min: LINE.min, round: 0, m: null }; // the line, and the match (m) if one is on
@@ -37,10 +40,17 @@ export class Games {
     this.sports = new Sports({ ...g, sfx: this.sfx, caption, prompt });
     this.glassMode = new GlassMode({ player: g.player, hud: g.hud, audio: g.audio, audioEnv: g.audioEnv, view: this.glass, sfx: this.sfx, started: () => this.started(), prompt, fell: () => this.toFreeRoam() });
     g.net.onGame = m => { try { this.on(m); } catch (e) { console.warn('mini-game event not understood', m, e); } };
+    g.net.keep = () => this.queued() || this.playing();
     g.others.badge = id => this.badge(id);
     const $ = g.$; this.el = { box: $('gameBox'), line: $('gameLine'), feed: $('gameFeed'), cap: $('caption'), flash: $('flash'), prompt: $('gamePrompt') };
     this.el.prompt.addEventListener('click', e => { if (e.target.closest('[data-act]')) this.act(); }); // when the mouse is not captured
-    this.capUntil = 0; this.shownPrompt = null; this.lastBoard = 0; this.acted = 0; this.warned = 0;
+    this.capUntil = 0; this.shownPrompt = null; this.lastBoard = 0; this.warned = 0;
+    this.asked = null;    // what I asked of the server and have no answer to yet: { join, at (last asked), since }
+    this.leaveAt = 0;     // when X was first pressed
+    this.wasIn = false;   // registered or playing, as last heard (to notice if a place was lost)
+    this.title = '';
+    setInterval(() => { if (document.hidden) { this.headsUp(this.now()); this.ask(); } }, 1000); // no frames are drawn then
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.untitle(); });
   }
   get me() { return this.g.net.id; }
   now() { return this.g.net.serverNow(); }
@@ -63,25 +73,36 @@ export class Games {
     const say = (t, sub, ms) => { if (this.audience()) { this.sfx.chime(); this.caption(t, sub, ms); } };
     switch (m.ev) {
       case 'no':
-        // the server had me a step or two behind, outside the circle: once more, now it knows where I am
-        if (m.why === 'far' && this.inCircle() && !this.retry) { this.retry = setTimeout(() => { this.retry = 0; this.acted = 0; this.act(); }, 700); return; }
+        if (m.why === 'already') { this.asked = null; return; } // an answer to asking twice
+        // the server had me a step or two behind, outside the circle or on the motorbike: ask() asks again, now it knows
+        if ((m.why === 'far' && this.inCircle() || m.why === 'ride' && !this.g.player.riding) && this.asked) return;
+        this.asked = null;
         return this.g.toast({
           far: 'Stand inside the pink circle, on foot, to register for the glass bridge.', ride: 'Get off the motorbike to register.',
-          playing: 'You are still in this match.', already: 'You are already in the line for the glass bridge.',
+          playing: 'You are still in this match.',
         }[m.why] || 'Not now.', 4000);
       case 'drop':
-        if (m.why === 'self') this.g.toast('You left the line for the glass bridge.', 3000);
+        if (m.why === 'self') { this.asked = null; this.wasIn = false; this.g.toast('You left the line for the glass bridge.', 3000); }
+        if (m.why === 'missed') {
+          this.wasIn = !!m.kept;
+          this.g.toast(m.kept ? 'Your game did not reach the bridge in time. You are first in line for the next match.' : 'You missed your match twice, so you are out of the line. Register again when you are ready.', 9000);
+        }
         return;
       case 'state': {
         this.setLine(m); L.m = m.match ? this.match(m.match) : null; this.feed = [];
-        this.glass.reset(); for (const [row, side, st] of m.match?.panels || []) this.glass.set(row, side, st, false);
+        this.glass.reset(); for (const [row, side, st] of m.match?.panels || []) { this.glass.set(row, side, st, false); this.glassMode.verdict(row, side, st); }
+        const was = this.wasIn; this.wasIn = this.queued() || this.playing();
+        if (was && this.queued()) this.g.toast(`Connected again. Your place in line was kept: ${nth(L.q.indexOf(this.me) + 1)}.`, 5000);
+        else if (was && !this.wasIn) this.g.toast('You were away too long for your place on the glass bridge to be kept. Register again at the pink circle.', 8000);
         return;
       }
       case 'queue': {
         const was = L.q.indexOf(this.me); this.setLine(m); const at = L.q.indexOf(this.me);
-        if (was < 0 && at >= 0) {
+        if (at >= 0) this.wasIn = true;
+        if (was < 0 && at >= 0 && this.asked?.join) {
+          this.asked = null;
           this.sfx.chime(); this.caption('Registered', `${NAME} · ${nth(at + 1)} in line · ${this.yourMatch(at)}`, 4000);
-          this.g.toast('Go where you like: when your match is called you will be taken to the bridge.', 5000);
+          this.g.toast('Go anywhere you like. You will be told when your match is near, and taken to the bridge when it starts.', 7000);
         }
         return;
       }
@@ -90,6 +111,7 @@ export class Games {
         this.glass.reset();
         const me = this.mine();
         if (me) {
+          this.wasIn = true;
           this.sfx.chime(); this.sfx.droneOn();
           this.caption(`Contestant ${num(me.n)}`, `${NAME} · match ${m.round} · ${plural(L.m.list.size, 'contestant')} · it begins in ${Math.round((m.go - this.now()) / 1000)} s`, 4500);
         } else say(`${NAME} · match ${m.round}`, `${plural(L.m.list.size, 'contestant')} · watch from the plaza`, 3000);
@@ -99,14 +121,14 @@ export class Games {
     const c = L.m; if (!c) return;
     switch (m.ev) {
       case 'out': {
-        const e = c.list.get(m.id); if (!e) break; e.st = 'out';
+        const e = c.list.get(m.id); if (!e) break; e.st = 'out'; if (m.id === this.me) this.wasIn = false;
         this.log(`#${num(e.n)} eliminated · ${WHY[m.why] || m.why}`);
         if (m.id === this.me) { this.flash(); this.sfx.buzzer(); this.sfx.droneOff(); this.caption(`Contestant ${num(e.n)}. Eliminated.`, WHY[m.why] || '', 3500, 'red'); }
         else if (this.audience()) this.sfx.buzzer(0.04);
         break;
       }
       case 'done': {
-        const e = c.list.get(m.id); if (!e) break; e.st = 'done'; e.place = m.place;
+        const e = c.list.get(m.id); if (!e) break; e.st = 'done'; e.place = m.place; if (m.id === this.me) this.wasIn = false;
         this.log(`#${num(e.n)} safe · place ${m.place}`);
         if (m.id === this.me) { this.sfx.ding(); this.sfx.droneOff(); this.caption(`Contestant ${num(e.n)}. Safe.`, `Place ${m.place}`, 3500, 'green'); }
         break;
@@ -127,7 +149,7 @@ export class Games {
       }
     }
   }
-  setLine(m) { const L = this.line; L.q = Array.isArray(m.q) ? m.q : []; L.call = m.call || 0; L.max = m.max || L.max; L.min = m.min || L.min; L.round = m.round || 0; }
+  setLine(m) { const L = this.line; L.q = Array.isArray(m.q) ? m.q : []; L.call = m.call || 0; L.max = m.max || L.max; L.min = m.min || L.min; L.round = m.round || 0; L.pace = m.pace || 0; }
   match(m) {
     const c = { phase: m.phase, round: m.round || 0, go: m.go || 0, ends: m.ends || 0, until: m.until || 0, list: new Map() };
     for (const e of m.list || []) c.list.set(e.id, { n: e.n, st: e.st, place: e.place });
@@ -137,18 +159,27 @@ export class Games {
   yourMatch(i) {
     const L = this.line, ahead = Math.floor(i / L.max), on = L.m && L.m.phase !== 'results';
     if (ahead === 0) return on ? 'you play in the next match, after this one' : 'you play in the next match';
-    return `${plural(ahead, 'match', 'matches')} before yours`;
+    return `${plural(ahead, 'match', 'matches')} before yours${L.pace ? `, about ${Math.max(1, Math.round((ahead + (on ? 0.5 : 0)) * L.pace / 60000))} min` : ''}`;
   }
   // the server moves me: up to the bridge (from wherever I am when my match is called), or back down to the plaza
   warp(m) {
-    const P = this.g.player, s = P.sim;
+    const P = this.g.player, s = P.sim, up = m.h > 2;
+    if (up && this.g.getMode() === this.glassMode && this.glassMode.up()) { this.g.net.sayWhere(); return; } // told again, but there already
     dismount(s); // the motorbike stays parked where I was (the minimap shows it)
     if (this.g.getMode() !== this.g.freeRoam && this.g.getMode() !== this.glassMode) this.g.setMode(this.g.freeRoam); // out of a sports game
     Object.assign(s, { x: m.x, y: m.y, h: m.h, vx: 0, vy: 0, vz: 0, heading: m.a ?? s.heading, speed: 0 });
     P.prev = copyState(s); P.acc = 0; P.yaw = s.heading + Math.PI;
-    if (G.onStart(m.x, m.y, m.h)) this.g.setMode(this.glassMode);
-    else if (this.g.getMode() === this.glassMode) this.toFreeRoam();
+    if (up) {
+      if (this.g.getMode() === this.glassMode) this.glassMode.enter(); else this.g.setMode(this.glassMode);
+      if (Number.isInteger(m.row)) this.glassMode.standOn(m.row, m.side);
+      this.g.wake(); // out of the pause menu
+      this.retitle('▶ Your match is starting!');
+    } else if (this.g.getMode() === this.glassMode) this.toFreeRoam();
+    P.show(0); this.g.net.sayWhere(); // at once, even paused or in the background, when no frames would do it
   }
+  // the tab's title, while it is in the background
+  retitle(text) { if (!document.hidden) return; this.title ||= document.title; document.title = text; }
+  untitle() { if (this.title) { document.title = this.title; this.title = ''; } if (this.playing()) this.g.wake(); }
   toFreeRoam() { this.g.player.mask = 0; this.g.setMode(this.g.freeRoam); }
 
   // ---------------------------------------------------------------- registering: E or a click in the pink circle
@@ -158,11 +189,29 @@ export class Games {
   act() {
     if (!this.inCircle() || this.g.player.riding || this.g.getMode() !== this.g.freeRoam) return false;
     if (!this.g.net.canChat) { this.g.toast('The glass bridge needs the game server, which cannot be reached just now.', 4000); return true; }
-    if (performance.now() - this.acted < LINE.gap) return true;
-    this.acted = performance.now();
-    this.g.net.game(this.queued() ? { g: 'glass', leave: 1 } : { g: 'glass', join: 1 });
+    if (this.playing()) return true;
+    if (this.queued()) { this.g.toast('You are registered: go anywhere you like. To leave the line, press X twice.', 4000); return true; }
+    if (!this.asked?.join) { const t = performance.now(); this.asked = { join: true, since: t, at: -Infinity }; this.ask(); }
     return true;
   }
+  // Ask the server to put me in line, or take me out of it, until it has: an answer can be lost with the connection.
+  ask() {
+    const a = this.asked, t = performance.now(); if (!a) return;
+    if (this.queued() === a.join || a.join && this.playing()) { this.asked = null; return; }
+    if (t - a.since > ASK_FOR) { this.asked = null; this.g.toast('The game server is not answering. Please try again in a moment.', 5000); return; }
+    if (t - a.at < ASK_EVERY || !this.g.net.canChat) return;
+    a.at = t; if (a.join) this.g.net.sayWhere(); // so that it judges me where I stand
+    this.g.net.game(a.join ? { g: 'glass', join: 1 } : { g: 'glass', leave: 1 });
+  }
+  // X: out of the line, from anywhere; twice, so that it is never by accident
+  leaveKey() {
+    if (!this.queued()) return false;
+    const t = performance.now();
+    if (t - this.leaveAt > 3000) { this.leaveAt = t; this.g.toast('Press X again to leave the line for the glass bridge.', 3000); return true; }
+    this.leaveAt = 0; this.asked = { join: false, since: t, at: -Infinity }; this.ask(); return true;
+  }
+  // where people crowd together, they do not push each other about: the pink circle, and the bridge's start deck
+  packed() { const s = this.g.player.sim; return this.g.getMode() === this.glassMode || inCircle({ ...G.BOOTH, r: G.BOOTH.r + 2 }, s.x, s.y); }
   click() { return this.act(); } // a left click while the mouse is captured (src/main.js)
 
   // ---------------------------------------------------------------- keys: true when used
@@ -170,6 +219,7 @@ export class Games {
     const mode = this.g.getMode();
     if (mode === this.glassMode) return this.glassMode.key(e);
     if (mode !== this.g.freeRoam) return false; // a sports game has the keys
+    if (e.code === 'KeyX' && !e.repeat && this.leaveKey()) return true;
     if (e.code === 'KeyE' && !e.repeat && this.inCircle()) return this.act();
     return this.sports.key(e);
   }
@@ -182,7 +232,7 @@ export class Games {
     if (L.m && L.m.phase === 'results' && now > L.m.until + 1000) L.m = null;
     const live = new Set(L.q.length || L.m ? ['glass'] : []);
     this.circles.update(dt, live); this.g.hud.live = live;
-    this.status(now); this.headsUp(now);
+    this.ask(); this.status(now); this.headsUp(now);
     if (performance.now() - this.lastBoard > 250) { this.lastBoard = performance.now(); this.boards(now); }
     if (this.g.getMode() === this.g.freeRoam) this.prompt(this.circlePrompt() || this.sports.prompt());
     if (this.capUntil && performance.now() > this.capUntil) { this.capUntil = 0; this.el.cap.classList.remove('show'); }
@@ -193,8 +243,10 @@ export class Games {
     const L = this.line, at = L.q.indexOf(this.me);
     const btn = text => `<button type="button" data-act>${text}</button>`;
     if (this.g.player.riding) return 'Get off the motorbike to register';
+    if (this.asked?.join) return 'Registering…';
+    if (this.g.net.via === 'server' && !this.g.net.canChat) return 'Connecting to the game server…';
     if (!this.g.net.canChat) return 'The glass bridge needs the game server, which cannot be reached just now';
-    if (at >= 0) return `${btn('<kbd>E</kbd>or click: leave the line')} · you are ${nth(at + 1)} in line for the glass bridge`;
+    if (at >= 0) return `Registered: ${nth(at + 1)} in line · go anywhere, you will be taken to the bridge · <kbd>X</kbd>twice to leave the line`;
     if (this.playing()) return '';
     const n = L.q.length, more = Math.max(0, L.min - n);
     return `${btn('<kbd>E</kbd>or click: register for the glass bridge')} · ${n ? `${n} in line` : 'nobody in line yet'}${more ? ` · ${more} more needed to start` : ''}`;
@@ -202,10 +254,10 @@ export class Games {
   // in the next match, which is about to be called: a warning before I am taken to the bridge, wherever I am
   headsUp(now) {
     const L = this.line, at = L.q.indexOf(this.me);
-    if (at < 0 || at >= L.max || !L.call || L.call === this.warned || L.call - now > LINE.warn || L.call - now < 500) return;
+    if (at < 0 || at >= L.max || !L.call || Math.abs(L.call - this.warned) < 3000 || L.call - now > LINE.warn || L.call - now < 1000) return;
     if (L.m && L.m.phase !== 'results') return; // a match is still on: the call waits for it
-    this.warned = L.call; this.sfx.chime();
-    this.caption('Your match is about to be called', `${NAME} · you will be taken to the bridge in ${Math.ceil((L.call - now) / 1000)} s`, 3500);
+    this.warned = L.call; this.sfx.chime(); this.retitle('⏳ Your match is about to start');
+    this.caption('Your match is about to start', `${NAME} · you will be taken to the bridge in ${Math.ceil((L.call - now) / 1000)} s`, 3500);
   }
 
   // the box at the top of the screen, while I am in the line or the match, or near the plaza with something going on
@@ -220,6 +272,7 @@ export class Games {
   lineText(now) {
     const L = this.line, t = ms => `<span class="t">${clock(ms)}</span>`, c = L.m, me = this.mine(), at = L.q.indexOf(this.me);
     const parts = [];
+    if (!this.g.net.canChat) return `${NAME} · connection lost, connecting again…${at >= 0 || this.playing() ? ' <span class="me">your place is kept</span>' : ''}`;
     if (c && c.phase === 'ready') parts.push(`${NAME} · match ${c.round} begins in${t(c.go - now)}${plural(c.list.size, 'contestant')}`);
     else if (c && c.phase === 'play') parts.push(`${NAME}${t(c.ends - now)}${[...c.list.values()].filter(e => e.st === 'in').length} of ${c.list.size} left`);
     else {
@@ -230,6 +283,7 @@ export class Games {
     if (c && c.phase !== 'results' && L.q.length) parts.push(`${L.q.length} waiting`);
     if (me && c.phase !== 'results') parts.push(`<span class="me">you: #${num(me.n)}${me.st === 'out' ? ' · out' : me.st === 'done' ? ' · safe' : ''}</span>`);
     else if (at >= 0) parts.push(`<span class="me">you: ${nth(at + 1)} in line · ${this.yourMatch(at)}</span>`);
+    if (at >= 0 && L.call && at < L.max && !(c && c.phase !== 'results')) parts.push('you will be taken to the bridge');
     return parts.join(' · ');
   }
   boards(now) {

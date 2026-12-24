@@ -1,7 +1,8 @@
 // A Cloudflare Durable Object: one copy of the campus, holding the WebSockets of the players in it. The rules are in
 // server/room.js; this connects them to the sockets and runs the tick, 15 times a second while anyone is here.
 // Sockets are accepted with the WebSocket Hibernation API, and each carries its player's id and name, so that if the
-// object is restarted, it knows its players again.
+// object is restarted, it knows its players again. The line for the glass bridge is kept in the object's storage, as a
+// new version of the server cuts every connection: the players come back by themselves, to the places they had.
 import { DurableObject } from 'cloudflare:workers';
 import { Room, TICK_HZ } from './room.js';
 import { Collision } from '../shared/collision.js';
@@ -16,11 +17,17 @@ export class Channel extends DurableObject {
     this.room = new Room({ col, spawn: campus.spawn });
     this.timer = null;
     this.ids = new WeakMap(); // socket -> player id, so that a position (most messages) does not read the attachment
-    for (const ws of ctx.getWebSockets()) { // back after a restart: the players are still connected
-      const was = ws.deserializeAttachment();
-      if (was?.id) this.room.adopt(this.conn(ws), was);
-    }
-    if (this.room.size) this.start();
+    ctx.blockConcurrencyWhile(async () => {
+      let line; try { line = await ctx.storage.get('line'); } catch (e) { console.warn('the line was not kept', e); }
+      for (const ws of ctx.getWebSockets()) { // back after a restart: the players are still connected
+        const was = ws.deserializeAttachment();
+        if (was?.id) this.room.adopt(this.conn(ws), was);
+      }
+      this.room.games.restore(line, Date.now());
+      // unconfirmed: messages to the players do not wait for the disk
+      this.room.games.save = s => { ctx.storage.put('line', s, { allowUnconfirmed: true }).catch(e => console.warn('the line was not saved', e)); };
+      if (this.room.size) this.start();
+    });
   }
 
   async fetch(request) {
@@ -30,15 +37,17 @@ export class Channel extends DurableObject {
     if (name.startsWith('room:')) this.room.games.privateRoom(name.slice(5));
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    const id = this.room.join(this.conn(server));
-    if (id !== null) { server.serializeAttachment({ id }); this.ids.set(server, id); this.start(); }
+    const key = new URL(request.url).searchParams.get('key') || '';
+    const id = this.room.join(this.conn(server), key);
+    if (id !== null) { server.serializeAttachment({ id, key: this.room.players.get(id)?.key || '' }); this.ids.set(server, id); this.start(); }
     return new Response(null, { status: 101, webSocket: client });
   }
 
   conn(ws) {
     return {
       send: data => { try { ws.send(data); } catch (e) { /* closing already */ } },
-      close: (code, reason) => { try { ws.close(code, reason); } catch (e) { /* closed already */ } },
+      // closed by us: whatever still comes from it is no one's, as its player may be back on another connection by then
+      close: (code, reason) => { this.ids.set(ws, 0); try { ws.serializeAttachment(null); } catch (e) { /* closed already */ } try { ws.close(code, reason); } catch (e) { /* closed already */ } },
     };
   }
 

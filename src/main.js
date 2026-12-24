@@ -109,10 +109,10 @@ async function boot() {
   chat = new Chat({ net, others, player, $ });
   freeRoam = mode;
   // the mini-games: the glass bridge over the plaza, penalties and cricket nets (src/games/)
-  games = new Games({ scene, camera, net, player, others, hud, audio, audioEnv, toast, $, col, character, setMode, freeRoam, getMode: () => mode, useSun });
+  games = new Games({ scene, camera, net, player, others, hud, audio, audioEnv, toast, $, col, character, setMode, freeRoam, getMode: () => mode, useSun, wake });
   // other explorers to bump into: those near, on the same level, and not in a game alone (it is theirs, and the next to
   // play it stands where they do)
-  player.crowd = () => { const out = []; for (const p of net.peers.values()) if (p.play && p.s && !p.s.solo && Math.abs(p.s.h - player.sim.h) < 1.2) out.push(p.s); return out; };
+  player.crowd = () => { if (games.packed()) return []; const out = []; for (const p of net.peers.values()) if (p.play && p.s && !p.s.solo && Math.abs(p.s.h - player.sim.h) < 1.2) out.push(p.s); return out; };
   character.onStep = speed => audio.step(surfaceAt(player.x, player.y), speed);
   wireUI();
   progress(0.95, 'Preparing graphics…');
@@ -145,7 +145,7 @@ function setupQuality() {
   if (csm) { csm.remove(); for (const l of csm.lights) l.dispose(); csm.dispose(); }
   csm = createSun(scene, camera, preset);
   for (const m of Object.values(M)) useSun(m);
-  for (const r of [character.root, bike.group, others.group, games?.rl.group, games?.glass.group].filter(Boolean)) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) useSun(m); });
+  for (const r of [character.root, bike.group, others.group, games?.glass.group].filter(Boolean)) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) useSun(m); });
   for (const m of others.shirts.values()) useSun(m); // dyed shirts not being worn just now
   if (water) { scene.remove(water); water.material.uniforms?.mirrorSampler?.value.renderTarget?.dispose(); water.geometry.dispose(); water.material.dispose(); }
   water = buildWater(data, preset, M); water.userData.noAO = true; scene.add(water);
@@ -355,6 +355,13 @@ function pause() {
 function resume() {
   closePanels(); show('pause', false);
   state = 'play'; player.enabled = true; audio.resume(); lockPointer();
+}
+// back into play from the pause menu, by the game itself (a match of the glass bridge has been called). The browser gives
+// the mouse only to a click, so that is left for the next one.
+function wake() {
+  if (state !== 'pause' || document.hidden) return;
+  closePanels(); show('pause', false); state = 'play'; player.enabled = true; audio.resume();
+  if (!player.dragLook) { $('look').textContent = 'Click to look around'; show('look'); setTimeout(() => show('look', false), 4000); }
 }
 function closePanels() { for (const id of ['settings', 'controls', 'credits']) show(id, false); }
 

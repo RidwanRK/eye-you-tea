@@ -23,7 +23,9 @@ import { PlazaGames } from './games.js';
  * @typedef {{ t: number, at: number, tick: number }} Sent */
 /** s: the state believed, at: when it arrived, t: when it was true (server time), bytes: s as sent to others,
  * clock: for turning the sender's clock into ours (`when`), sent: what this player has been sent of each one near
- * @typedef {{ id: number, conn: Conn, name: string, shirt: number, s: WireState | null, at: number, t: number, bytes: Uint8Array | null, clock: { lo: number, prev: number, since: number } | null, sent: Map<number, Sent>, strikes: number[], count: number, window: number, said: number[], muted: boolean, warp: { x: number, y: number, h: number, until: number } | null }} Player */
+ * @typedef {{ id: number, conn: Conn, name: string, shirt: number, s: WireState | null, at: number, t: number, bytes: Uint8Array | null, clock: { lo: number, prev: number, since: number } | null, sent: Map<number, Sent>, strikes: number[], count: number, window: number, said: number[], muted: boolean, texts: number, over: number, key: string, warp: { x: number, y: number, h: number, until: number, again: number } | null }} Player
+ * key: a secret their game made up, to get their place in a mini-game back after losing the connection ('' if none)
+ * texts, over: text messages in this second, and seconds in a row with too many messages */
 /** A chat line; id 0 is the game itself (mini-game results and the like). @typedef {{ id: number, name: string, text: string, time: number }} Line */
 
 // CAPACITY: each player sends up to 10 messages a second, and Cloudflare advises keeping one Durable Object under about
@@ -31,7 +33,11 @@ import { PlazaGames } from './games.js';
 export const CAPACITY = 100, RANGE = 150, NEAR = 30, TICK_HZ = 15, MAP_EVERY = 2000, KEEP_ALIVE = 500;
 const CLOCK_WINDOW = 5000; // ms: the quickest of the last 5 to 10 seconds' messages sets a sender's clock (`when`)
 const MAX_SPEED = 21, SLACK = 3; // m/s (a motorbike boosts to 18) and metres of leeway for messages arriving in bunches
-const PER_SECOND = 30, CUT_OFF = 100; // messages a second: more are ignored; far more and the player is sent away
+// Messages a second. A connection held back by the network delivers everything at once when it recovers (ten a second for
+// as long as it was stuck), which is no reason to send anyone away: only a flood no hold-back explains is (CUT_OFF), or
+// too many for OVER seconds in a row. Text messages, which may go on to everyone, are ignored past PER_SECOND.
+const PER_SECOND = 30, CUT_OFF = 600, OVER = 8;
+const KEY = /^[\w-]{16,40}$/;
 const STRIKES = 30, STRIKE_WINDOW = 10000; // refused updates within that many ms before the player is sent away
 const TEXT_MAX = 1024;
 export const HISTORY = 30, CHAT_GAP = 1500, CHAT_BURST = 5, CHAT_WINDOW = 10000; // a line per 1.5 s, at most 5 in 10 s
@@ -50,32 +56,43 @@ export class Room {
   }
   get size() { return this.players.size; }
 
-  /** A new connection. Returns its id, or null when the room is full (the connection has then been told so).
-   * @param {Conn} conn @returns {number | null} */
-  join(conn) {
-    if (this.players.size >= this.capacity) { conn.send(JSON.stringify({ t: 'full' })); conn.close(1013, 'full'); return null; }
-    while (this.players.has(this.nextId) || this.nextId === 0) this.nextId = (this.nextId % 65535) + 1;
-    const id = this.nextId++, now = this.now();
-    this.players.set(id, this.player(id, conn, '', 0, now));
+  /** A new connection. Returns its id, or null when the room is full (the connection has then been told so). With the key
+   * of someone whose place in a mini-game is being kept, it is them again: the same id, and let in even if it is full.
+   * @param {Conn} conn @param {string} [key] @returns {number | null} */
+  join(conn, key = '') {
+    if (!KEY.test(key)) key = '';
+    // their old connection may not know yet that it is dead
+    if (key) for (const q of this.players.values()) if (q.key === key) { this.leave(q.id); q.conn.close(4001, 'replaced'); break; }
+    const back = key ? this.games.claim(key) : null;
+    if (back === null && this.players.size >= this.capacity) { conn.send(JSON.stringify({ t: 'full' })); conn.close(1013, 'full'); return null; }
+    const now = this.now();
+    let id = back ?? 0;
+    if (!id) {
+      while (this.nextId > 65535 || this.players.has(this.nextId) || this.games.away.has(this.nextId)) this.nextId = (this.nextId % 65535) + 1; // an id travels as 16 bits
+      id = this.nextId++;
+    }
+    const p = this.player(id, conn, '', 0, now); p.key = key; p.muted = !!this.games.away.get(id)?.muted;
+    this.players.set(id, p);
     conn.send(JSON.stringify({ t: 'welcome', id, time: now, players: [...this.players.values()].filter(p => p.id !== id && p.name).map(p => ({ id: p.id, name: p.name, shirt: p.shirt })), chat: this.chat }));
     return id;
   }
 
   // A connection that was already here before the server restarted (server/channel.js): same id, same name.
-  /** @param {Conn} conn @param {{ id: number, name?: string, shirt?: number, muted?: boolean }} was */
+  /** @param {Conn} conn @param {{ id: number, name?: string, shirt?: number, muted?: boolean, key?: string }} was */
   adopt(conn, was) {
-    const p = this.player(was.id, conn, was.name || '', was.shirt || 0, this.now()); p.muted = !!was.muted;
+    const p = this.player(was.id, conn, was.name || '', was.shirt || 0, this.now()); p.muted = !!was.muted; p.key = was.key || '';
     this.players.set(was.id, p);
     this.nextId = Math.max(this.nextId, was.id + 1);
   }
 
   /** @param {number} id @param {Conn} conn @param {string} name @param {number} shirt @param {number} now @returns {Player} */
-  player(id, conn, name, shirt, now) { return { id, conn, name, shirt, s: null, at: now, t: 0, bytes: null, clock: null, sent: new Map(), strikes: [], count: 0, window: now, said: [], muted: false, warp: null }; }
+  player(id, conn, name, shirt, now) { return { id, conn, name, shirt, s: null, at: now, t: 0, bytes: null, clock: null, sent: new Map(), strikes: [], count: 0, window: now, said: [], muted: false, texts: 0, over: 0, key: '', warp: null }; }
 
   /** @param {number} id */
   leave(id) {
     const p = this.players.get(id); if (!p) return;
-    this.players.delete(id); this.games.leave(id);
+    this.players.delete(id);
+    if (!this.games.keep(p, this.now())) this.games.leave(id);
     if (p.name) this.broadcast(JSON.stringify({ t: 'leave', id }));
   }
 
@@ -83,17 +100,17 @@ export class Room {
   message(id, data) {
     const p = this.players.get(id); if (!p) return;
     const now = this.now();
-    if (now - p.window >= 1000) { p.window = now; p.count = 0; }
-    if (++p.count > CUT_OFF) { this.kick(id, 'too many messages'); return; }
-    if (p.count > PER_SECOND) return;
-    if (typeof data === 'string') { this.text(p, data); return; }
+    if (now - p.window >= 1000) { p.over = p.count > PER_SECOND && now - p.window < 2000 ? p.over + 1 : 0; p.window = now; p.count = p.texts = 0; }
+    if (++p.count > CUT_OFF || p.over >= OVER) { this.kick(id, 'too many messages', true); return; }
+    if (typeof data === 'string') { if (++p.texts <= PER_SECOND) this.text(p, data); return; }
     const m = decodeStateMessage(data);
     if (!m || !p.name) return; // a state before saying who you are, or not a state at all
-    const s = m.s;
-    if (this.plausible(p, s, now)) { p.s = s; p.at = now; p.t = this.when(p, m.stamp, now); p.bytes = encodeState(s); }
+    const s = m.s, ok = this.plausible(p, s, now);
+    if (ok === 'wait') return; // on its way back to the glass bridge
+    if (ok) { p.s = s; p.at = now; p.t = this.when(p, m.stamp, now); p.bytes = encodeState(s); this.games.moved(p, now); }
     else {
       p.strikes = p.strikes.filter(t => now - t < STRIKE_WINDOW); p.strikes.push(now);
-      if (p.strikes.length > STRIKES) this.kick(id, 'moved where no one can');
+      if (p.strikes.length > STRIKES) this.kick(id, 'moved where no one can', true);
     }
   }
 
@@ -128,7 +145,7 @@ export class Room {
     if (p.said.length >= CHAT_BURST || (p.said.length && now - p.said[p.said.length - 1] < CHAT_GAP)) {
       p.conn.send(JSON.stringify({ t: 'chat-no', why: 'slow' }));
       p.strikes = p.strikes.filter(t => now - t < STRIKE_WINDOW); p.strikes.push(now);
-      if (p.strikes.length > STRIKES) this.kick(p.id, 'too many messages');
+      if (p.strikes.length > STRIKES) this.kick(p.id, 'too many messages', true);
       return;
     }
     p.said.push(now);
@@ -144,7 +161,7 @@ export class Room {
   }
 
   // Could someone playing the game have got there? (Their own computer runs the same rules: these are only limits.)
-  /** @param {Player} p @param {WireState} s @param {number} now */
+  /** @param {Player} p @param {WireState} s @param {number} now @returns {boolean | 'wait'} */
   plausible(p, s, now) {
     const game = this.games.vouch(p, s, now); // a mini-game moving people (onto the glass bridge, off it, down from it)
     if (game !== null) return game;
@@ -217,10 +234,13 @@ export class Room {
   /** @param {string | Uint8Array} data @param {number} [except] */
   broadcast(data, except) { for (const p of this.players.values()) if (p.id !== except && p.name) p.conn.send(data); }
 
-  /** @param {number} id @param {string} why */
-  kick(id, why) {
+  // Sent away. again: by a check, not a person: their game may connect again by itself (a check can be wrong, and it is
+  // then put right by starting afresh), and a place in a mini-game is kept meanwhile.
+  /** @param {number} id @param {string} why @param {boolean} [again] */
+  kick(id, why, again = false) {
     const p = this.players.get(id); if (!p) return;
-    p.conn.send(JSON.stringify({ t: 'bye', why }));
+    if (!again) p.key = '';
+    p.conn.send(JSON.stringify(again ? { t: 'bye', why, again: 1 } : { t: 'bye', why }));
     this.leave(id); p.conn.close(1008, why);
   }
 

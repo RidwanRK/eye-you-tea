@@ -19,13 +19,26 @@ export class Net {
   constructor(getState) {
     this.peers = new Map(); this.stats = { in: 0, out: 0 }; this.onJoin = this.onLeave = null;
     const hooks = { join: p => this.onJoin?.(p), leave: p => this.onLeave?.(p), notice: text => this.onNotice?.(text),
-      chat: l => this.onChat?.(l, false), history: list => this.onHistory?.(list), chatNo: why => this.onChatNo?.(why), game: m => this.onGame?.(m) };
+      chat: l => this.onChat?.(l, false), history: list => this.onHistory?.(list), chatNo: why => this.onChatNo?.(why), game: m => this.onGame?.(m), keep: () => !!this.keep?.() };
+    this.keep = null; // () -> whether to stay connected with the tab in the background (src/games/plaza-games.js)
     this.onNotice = this.onChat = this.onHistory = this.onChatNo = this.onGame = null;
     // the server keeps the public copies of the campus apart by itself; a private room keeps its name
-    this.link = new ServerLink(getState, this.peers, this.stats, hooks, wanted, () => {
+    const server = () => new ServerLink(getState, this.peers, this.stats, hooks, wanted, () => {
       console.info('no game server here: using the public relays');
       this.link = new Relays(getState, this.peers, this.stats, hooks, room);
+      setTimeout(look, wait); wait = Math.min(300e3, wait * 2);
     });
+    // On the relays, look now and then whether the game server can be reached after all, and go over to it. Asked for
+    // without a WebSocket, /ws says 426 when it is there, and it costs a copy of the campus nothing.
+    let wait = 20e3;
+    const look = async () => {
+      let there = false; try { there = !new URLSearchParams(location.search).get('server') && (await fetch('/ws', { cache: 'no-store' })).status === 426; } catch (e) { /* offline */ }
+      if (!there) { setTimeout(look, wait); wait = Math.min(300e3, wait * 2); return; }
+      this.link.close();
+      for (const p of this.peers.values()) if (p.play) hooks.leave(p);
+      this.peers.clear(); this.link = server();
+    };
+    this.link = server();
   }
   get via() { return this.link.via; } // 'server' or 'relays'
   get connected() { return this.link.connected; }
@@ -40,6 +53,8 @@ export class Net {
   chat(text) { if (this.canChat) this.link.chat(text); }
   // the mini-games, like chat, need the game server
   game(m) { if (this.canChat) this.link.game(m); }
+  // tell the server where I am at once
+  sayWhere() { if (this.canChat) this.link.sendState(performance.now(), true); }
   get id() { return this.via === 'server' ? this.link.id : 0; } // my id on the server
   serverNow() { return this.via === 'server' ? this.link.serverNow() : Date.now(); }
 }

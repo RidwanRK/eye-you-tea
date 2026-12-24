@@ -41,7 +41,7 @@ WASD move · Shift run · Space jump · E get on/off the motorbike · Mouse look
 On the motorbike: W throttle · S brake · A/D steer · Shift boost (cruise 9 m/s, boost 18 m/s). It waits by the main
 entrance, stays where you leave it (marked on the minimap), and comes back when you respawn.
 
-Mini-games: E (or a click) in the glass bridge's pink circle to register, and again to leave the line · Q / E on the glass bridge to jump to the left or right panel
+Mini-games: E (or a click) in the glass bridge's pink circle to register, X twice to leave the line · Q / E on the glass bridge to jump to the left or right panel
 (A / D too once on the glass) · E at the central field's penalty spot or in the cricket net to play, Q to stop. Penalties:
 mouse aims, hold Space for power and let go. Nets: Space or click swings, Shift held
 as well lofts the shot.
@@ -57,7 +57,8 @@ enough for a full one (10), and takes the first in line; the rest wait for the m
 can watch from the plaza and more can register; the next match starts only once that one is over. The box at the top
 says how many are in line, when the next match is called and which match will be yours. Once registered you can go
 anywhere on campus, on foot or on the motorbike: you are told a few seconds before your match is called, and at the call
-you are taken to the bridge from wherever you are (the motorbike is left parked there).
+you are taken to the bridge from wherever you are (the motorbike is left parked there), out of the pause menu too. Your
+place is kept if your connection drops or you reload the page: for two minutes in line, half a minute in a match.
 
 When your match is called you are taken up to a deck on the cafeteria roof. Fifteen rows of two glass panels span the
 plaza to the auditorium roof; in each row one panel holds and one breaks. Jump left or right, row by row, before the
