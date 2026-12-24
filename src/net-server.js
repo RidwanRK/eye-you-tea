@@ -69,7 +69,7 @@ export class ServerLink {
     const was = this.welcomed, ws = this.ws; this.welcomed = false; this.ws = null;
     try { ws?.close(1000, 'lost'); } catch (e) { /* closed already */ }
     for (const p of this.peers.values()) if (p.play) this.hooks.leave(p);
-    this.peers.clear();
+    this.peers.clear(); this.hooks.ride?.({ t: 'rides', list: [] });
     if (code === 4001) this.kicked = 'opened somewhere else'; // someone else came with my key
     if (this.kicked) { this.hooks.notice?.(`Multiplayer: the server closed the connection (${this.kicked}).`); this.closed = true; return; }
     if (this.closed || this.away) return;
@@ -83,6 +83,7 @@ export class ServerLink {
   close() { this.closed = true; clearInterval(this.timer); clearTimeout(this.giveUp); clearTimeout(this.again); removeEventListener('pagehide', this.onHide); removeEventListener('pageshow', this.onShow); try { this.ws?.close(1000, 'bye'); } catch (e) { /* closed */ } }
   chat(text) { if (this.welcomed) this.send(JSON.stringify({ t: 'chat', text })); }
   game(m) { if (this.welcomed) this.send(JSON.stringify({ ...m, t: 'game' })); }
+  ride(m) { if (this.welcomed) this.send(JSON.stringify({ ...m, t: 'ride' })); }
   // the server's clock (ms): roughly from its welcome, then as the pings measure it; the computer's own, which may be
   // minutes out, only before that
   serverNow() { return this.ever ? performance.now() + this.offset : Date.now(); }
@@ -119,7 +120,7 @@ export class ServerLink {
     if (!this.welcomed || !force && (document.hidden || now - this.lastSent < SEND_MS - 8)) return; // 8: not a frame late at 60 fps
     if (!force && this.ws.bufferedAmount > 1000) return; // the network is holding back: where I was is no use by the time it goes
     const s = this.getState(); if (!s) return;
-    const key = [r2(s.x), r2(s.y), r2(s.h), r2(s.a), s.ride, s.solo, r2(s.steer)].join(), moved = key !== this.lastKey;
+    const key = [r2(s.x), r2(s.y), r2(s.h), r2(s.a), s.ride, s.solo, r2(s.steer)].join(), moved = !s.aboard && key !== this.lastKey; // on the back of a motorbike the server moves me (server/room.js)
     if (!force && !moved && !this.moving && now - this.lastSent < STILL_EVERY) return;
     this.moving = moved; this.lastKey = key; this.lastSent = now;
     this.send(encodeStateMessage(s, now));
@@ -145,6 +146,7 @@ export class ServerLink {
     }
     else if (m.t === 'chat') this.hooks.chat?.(this.line(m));
     else if (m.t === 'game') this.hooks.game?.(m); // the mini-games on the plaza (src/games/plaza-games.js)
+    else if (m.t === 'ride' || m.t === 'rides') this.hooks.ride?.(m); // who is on the back of whose motorbike (src/modes/pillion.js)
     else if (m.t === 'chat-no') this.hooks.chatNo?.(m.why === 'muted' ? 'muted' : 'slow');
     else if (m.t === 'join' || m.t === 'name') this.person(m.id, m.name, m.shirt);
     else if (m.t === 'players' && Array.isArray(m.players)) {

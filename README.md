@@ -40,6 +40,7 @@ WASD move · Shift run · Space jump · E get on/off the motorbike · Mouse look
 
 On the motorbike: W throttle · S brake · A/D steer · Shift boost (cruise 9 m/s, boost 18 m/s). It waits by the main
 entrance, stays where you leave it (marked on the minimap), and comes back when you respawn.
+E next to someone who has stopped theirs gets you on the back; E again gets off once it slows down.
 
 Mini-games: E (or a click) in the glass bridge's pink circle to register, X twice to leave the line · Q / E on the glass bridge to jump to the left or right panel
 (A / D too once on the glass) · E at the central field's penalty spot or in the cricket net to play, Q to stop. Penalties:

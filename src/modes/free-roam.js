@@ -4,9 +4,9 @@
 //   enter()             play begins in this mode
 //   update(dt, real)    every frame while playing; dt is capped at 50 ms for smoothing, real is the time that passed
 //   exit()              play in this mode ends
-// g: what a mode may use, from main.js: { player, hud, audio, toast, $, audioEnv }
+// g: what a mode may use, from main.js: { player, hud, audio, toast, $, audioEnv }, and pillion (pillion.js)
 export class FreeRoam {
-  constructor(g) { this.g = g; this.promptOn = false; this.hint = 0; }
+  constructor(g) { this.g = g; this.prompt = ''; this.hint = 0; }
 
   enter() {
     this.g.player.onEvent = e => this.bikeSays(e);
@@ -17,14 +17,15 @@ export class FreeRoam {
     const { player, hud, audio, $ } = this.g;
     player.update(real);
     hud.update(player, dt);
-    if (player.nearBike !== this.promptOn) { this.promptOn = player.nearBike; $('prompt').classList.toggle('show', this.promptOn); }
+    const rider = this.g.pillion?.near(), text = rider ? `Ride with ${rider.name}` : player.nearBike ? 'Ride the motorbike' : '';
+    if (text !== this.prompt) { this.prompt = text; if (text) $('promptTxt').textContent = text; $('prompt').classList.toggle('show', !!text); }
     audio.update(dt, { ...this.g.audioEnv(), roll: player.riding ? player.speed : 0, engine: player.riding ? { v: player.speed, thr: player.bike.throttle } : null });
     if (this.hint > 0 && (this.hint -= dt) <= 0) $('hint').style.opacity = 0;
   }
 
   exit() {
     this.g.player.onEvent = null;
-    this.promptOn = false; this.g.$('prompt').classList.remove('show');
+    this.prompt = ''; this.g.$('prompt').classList.remove('show');
   }
 
   bikeSays(r) {

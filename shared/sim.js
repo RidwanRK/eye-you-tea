@@ -95,14 +95,21 @@ function useBike(s, col) {
     return 'on';
   }
   if (Math.abs(b.v) > 3) return 'fast';
-  // step off to the left, else the right, else behind: wherever there is room
-  const [dx, dy] = ahead(b.heading);
-  const spot = [[-dy, dx, 0.7], [dy, -dx, 0.7], [-dx, -dy, 1.5]]
-    .find(([ax, ay, d]) => !col.blocked(b.x + ax * d, b.y + ay * d, RAD, b.h) && [0.35, 0.7].every(k => !col.blocked(b.x + ax * d * k, b.y + ay * d * k, 0.2, b.h)));
+  const spot = stepOff(b, col);
   if (!spot) return 'blocked';
-  Object.assign(s, { ride: false, x: b.x + spot[0] * spot[2], y: b.y + spot[1] * spot[2], heading: b.heading, speed: 0, vx: 0, vy: 0 });
+  Object.assign(s, { ride: false, x: spot[0], y: spot[1], heading: b.heading, speed: 0, vx: 0, vy: 0 });
   park(b, b.x, b.y, b.heading);
   return 'off';
+}
+
+// Where someone getting off a motorbike stands: to its left, else the right, else behind, wherever there is room (a
+// passenger tries the right first); null if nowhere is.
+/** @param {{ x: number, y: number, h: number, heading: number }} b @param {Collision} col @param {boolean} [passenger] @returns {[number, number] | null} */
+export function stepOff(b, col, passenger = false) {
+  const [dx, dy] = ahead(b.heading), left = [-dy, dx, 0.7], right = [dy, -dx, 0.7];
+  const spot = [...(passenger ? [right, left] : [left, right]), [-dx, -dy, 1.5]]
+    .find(([ax, ay, d]) => !col.blocked(b.x + ax * d, b.y + ay * d, RAD, b.h) && [0.35, 0.7].every(k => !col.blocked(b.x + ax * d * k, b.y + ay * d * k, 0.2, b.h)));
+  return spot ? [b.x + spot[0] * spot[2], b.y + spot[1] * spot[2]] : null;
 }
 
 /** @type {(k: number) => number} */

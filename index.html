@@ -119,7 +119,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
   <canvas id="mm" width="460" height="460" aria-label="Minimap"></canvas>
   <div id="card" role="status" aria-live="polite"><h3 id="cardName"></h3><div class="fl" id="cardFloors"></div><p id="cardText"></p></div>
   <div id="hint">WASD move · Shift run · Space jump · E motorbike · Mouse look · Enter chat · L labels · N mute · Esc menu</div>
-  <div id="prompt"><kbd>E</kbd>Ride the motorbike</div>
+  <div id="prompt"><kbd>E</kbd><span id="promptTxt">Ride the motorbike</span></div>
   <div id="gamePrompt" aria-live="polite"></div>
   <div id="gameBox" class="hidden" role="status" aria-live="polite"><div id="gameLine"></div><div id="gameFeed"></div></div>
   <div id="caption" role="alert"></div>
@@ -186,6 +186,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
       <kbd>Shift</kbd><span>Run</span>
       <kbd>Space</kbd><span>Jump</span>
       <kbd>E</kbd><span>Get on or off the motorbike (it is marked on the minimap)</span>
+      <kbd>E</kbd><span>Next to someone who has stopped their motorbike: ride on the back, and get off again once it slows down</span>
       <kbd>On the motorbike</kbd><span>W throttle, S brake, A D steer, Shift boost</span>
       <kbd>Mouse</kbd><span>Look around (click the view first)</span>
       <kbd>Scroll</kbd><span>Camera distance</span>

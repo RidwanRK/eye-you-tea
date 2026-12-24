@@ -13,6 +13,7 @@
 // the last HISTORY lines are given to each newcomer. The mini-games on the plaza run in here too (server/games.js).
 import { cleanName, cleanText } from '../shared/names.js';
 import { decodeStateMessage, encodeState, encodeSnapshot, encodeMinimap, PROTOCOL } from '../shared/protocol.js';
+import { PILLION } from '../shared/pillion.js';
 import { PlazaGames } from './games.js';
 
 /** @typedef {import('../shared/protocol.js').WireState} WireState */
@@ -23,7 +24,9 @@ import { PlazaGames } from './games.js';
  * @typedef {{ t: number, at: number, tick: number }} Sent */
 /** s: the state believed, at: when it arrived, t: when it was true (server time), bytes: s as sent to others,
  * clock: for turning the sender's clock into ours (`when`), sent: what this player has been sent of each one near
- * @typedef {{ id: number, conn: Conn, name: string, shirt: number, s: WireState | null, at: number, t: number, bytes: Uint8Array | null, clock: { lo: number, prev: number, since: number } | null, sent: Map<number, Sent>, strikes: number[], count: number, window: number, said: number[], muted: boolean, texts: number, over: number, key: string, warp: { x: number, y: number, h: number, until: number, again: number } | null }} Player
+ * @typedef {{ id: number, conn: Conn, name: string, shirt: number, s: WireState | null, at: number, t: number, bytes: Uint8Array | null, clock: { lo: number, prev: number, since: number } | null, sent: Map<number, Sent>, strikes: number[], count: number, window: number, said: number[], muted: boolean, texts: number, over: number, key: string, warp: { x: number, y: number, h: number, until: number, again: number } | null, on: number, pillion: number, boarded: number }} Player
+ * on: whose motorbike they are on the back of, pillion: who is on the back of theirs (ids, 0 for nobody), boarded: when
+ * they last got on one
  * key: a secret their game made up, to get their place in a mini-game back after losing the connection ('' if none)
  * texts, over: text messages in this second, and seconds in a row with too many messages */
 /** A chat line; id 0 is the game itself (mini-game results and the like). @typedef {{ id: number, name: string, text: string, time: number }} Line */
@@ -54,6 +57,7 @@ export class Room {
     /** @type {Line[]} */
     this.chat = [];
     this.games = new PlazaGames(this, games);
+    this.adopted = false; // players from before a restart: their games are told that nobody rides with anybody now
   }
   get size() { return this.players.size; }
 
@@ -81,17 +85,18 @@ export class Room {
   // A connection that was already here before the server restarted (server/channel.js): same id, same name.
   /** @param {Conn} conn @param {{ id: number, name?: string, shirt?: number, muted?: boolean, key?: string }} was */
   adopt(conn, was) {
-    const p = this.player(was.id, conn, was.name || '', was.shirt || 0, this.now()); p.muted = !!was.muted; p.key = was.key || '';
+    const p = this.player(was.id, conn, was.name || '', was.shirt || 0, this.now()); p.muted = !!was.muted; p.key = was.key || ''; this.adopted = true;
     this.players.set(was.id, p);
     this.nextId = Math.max(this.nextId, was.id + 1);
   }
 
   /** @param {number} id @param {Conn} conn @param {string} name @param {number} shirt @param {number} now @returns {Player} */
-  player(id, conn, name, shirt, now) { return { id, conn, name, shirt, s: null, at: now, t: 0, bytes: null, clock: null, sent: new Map(), strikes: [], count: 0, window: now, said: [], muted: false, texts: 0, over: 0, key: '', warp: null }; }
+  player(id, conn, name, shirt, now) { return { id, conn, name, shirt, s: null, at: now, t: 0, bytes: null, clock: null, sent: new Map(), strikes: [], count: 0, window: now, said: [], muted: false, texts: 0, over: 0, key: '', warp: null, on: 0, pillion: 0, boarded: -Infinity }; }
 
   /** @param {number} id */
   leave(id) {
     const p = this.players.get(id); if (!p) return;
+    this.alight(p, 'gone'); this.alight(this.players.get(p.pillion), 'gone');
     this.players.delete(id);
     if (!this.games.keep(p, this.now())) this.games.leave(id);
     if (p.name) this.broadcast(JSON.stringify({ t: 'leave', id }));
@@ -106,9 +111,10 @@ export class Room {
     if (typeof data === 'string') { if (++p.texts <= PER_SECOND) this.text(p, data); return; }
     const m = decodeStateMessage(data);
     if (!m || !p.name) return; // a state before saying who you are, or not a state at all
+    if (p.on) return; // on the back of a motorbike they are where it is, whatever their game still says
     const s = m.s, ok = this.plausible(p, s, now);
     if (ok === 'wait') return; // on its way back to the glass bridge
-    if (ok) { p.s = s; p.at = now; p.t = this.when(p, m.stamp, now); p.bytes = encodeState(s); this.games.moved(p, now); }
+    if (ok) { p.s = s; p.at = now; p.t = this.when(p, m.stamp, now); p.bytes = encodeState(s); this.games.moved(p, now); this.carry(p, now); }
     else {
       p.strikes = p.strikes.filter(t => now - t < STRIKE_WINDOW); p.strikes.push(now);
       if (p.strikes.length > STRIKES) this.kick(id, 'moved where no one can', true);
@@ -128,8 +134,9 @@ export class Room {
       this.broadcast(JSON.stringify(was ? { t: 'name', id: p.id, name: p.name, shirt: p.shirt } : { t: 'join', id: p.id, name: p.name, shirt: p.shirt }), p.id);
       // who came in, and what was said, while this player was on the start screen: they were not told then (only named
       // players are)
-      if (!was) { p.conn.send(JSON.stringify({ t: 'players', players: [...this.players.values()].filter(q => q !== p && q.name).map(q => ({ id: q.id, name: q.name, shirt: q.shirt })), chat: this.chat })); this.games.welcome(p); }
+      if (!was) { p.conn.send(JSON.stringify({ t: 'players', players: [...this.players.values()].filter(q => q !== p && q.name).map(q => ({ id: q.id, name: q.name, shirt: q.shirt })), chat: this.chat })); this.games.welcome(p); this.tellRides(p); }
     } else if (m.t === 'chat') this.say(p, m.text);
+    else if (m.t === 'ride') { if (m.off === 1) this.alight(p, 'self'); else this.board(p, m.on); }
     else if (m.t === 'game' && m.g === 'sport') this.sport(p, m);
     else if (m.t === 'game' && p.name) this.games.text(p, m);
     else if (m.t === 'ping' && typeof m.c === 'number') p.conn.send(JSON.stringify({ t: 'pong', c: m.c, s: this.now() }));
@@ -144,6 +151,45 @@ export class Room {
     if (!Array.isArray(d) || d.length > 20 || !d.every(Number.isFinite)) return;
     const data = JSON.stringify({ t: 'game', g: 'sport', id: p.id, k, ev, T, d });
     for (const q of this.players.values()) if (q !== p && q.name && q.s && Math.hypot(q.s.x - s.x, q.s.y - s.y) <= RANGE) q.conn.send(data);
+  }
+
+  // ---------------------------------------------------------------- on the back of someone's motorbike
+  // Who rides with whom goes to everyone here, as { t: 'ride', id, on } on getting on (on: the driver) and
+  // { t: 'ride', id, on: 0, why } on getting off; a refusal, { t: 'ride', no }, only to who asked. From then on the
+  // passenger's state is their driver's, so they are seen, counted near and on the map where the motorbike is.
+  /** @param {Player} p @param {unknown} id the driver */
+  board(p, id) {
+    const now = this.now(), d = typeof id === 'number' ? this.players.get(id) : undefined;
+    const no = (/** @type {string} */ why) => p.conn.send(JSON.stringify({ t: 'ride', no: why }));
+    if (!p.name || !p.s || p.on || p.s.ride || p.warp && now < p.warp.until || this.games.featured().has(p.id)) return no('busy');
+    if (now - p.boarded < PILLION.gap) return no('soon');
+    if (!d || d === p || !d.name || !d.s?.ride) return no('gone');
+    if (d.pillion) return no('taken');
+    if (d.s.v > PILLION.slow + PILLION.slowSlack) return no('moving');
+    if (Math.hypot(d.s.x - p.s.x, d.s.y - p.s.y) > PILLION.reach + PILLION.reachSlack || Math.abs(d.s.h - p.s.h) > 1) return no('far');
+    p.on = d.id; d.pillion = p.id; p.boarded = now;
+    this.broadcast(JSON.stringify({ t: 'ride', id: p.id, on: d.id }));
+    this.carry(d, now);
+  }
+  /** Off the back of a motorbike, if on one. why: 'self', 'stopped' (the driver got off), 'gone' (one of them left),
+   * 'called' (to the glass bridge) @param {Player | undefined} p @param {string} why */
+  alight(p, why) {
+    if (!p?.on) return;
+    const d = this.players.get(p.on); if (d) d.pillion = 0;
+    p.on = 0; this.broadcast(JSON.stringify({ t: 'ride', id: p.id, on: 0, why }));
+  }
+  /** The driver has moved: their passenger with them, or off if the driver has got off. @param {Player} d @param {number} now */
+  carry(d, now) {
+    const p = d.pillion ? this.players.get(d.pillion) : undefined; if (!p || !p.s || !d.s) return;
+    if (!d.s.ride) { this.alight(p, 'stopped'); return; }
+    p.s = { ...p.s, x: d.s.x, y: d.s.y, h: d.s.h, a: d.s.a, v: 0, ride: false, solo: false };
+    p.at = now; p.t = Math.max(p.t + 1, d.t); p.bytes = encodeState(p.s);
+  }
+  /** To a newcomer (if anyone rides with anyone), or to everyone. @param {Player} [to] */
+  tellRides(to) {
+    const list = []; for (const p of this.players.values()) if (p.on) list.push([p.id, p.on]);
+    const data = JSON.stringify({ t: 'rides', list });
+    if (!to) this.broadcast(data); else if (list.length) to.conn.send(data);
   }
 
   // A chat line from a player: cleaned and sent to everyone here, the sender too (their screen shows it at
@@ -203,6 +249,7 @@ export class Room {
   // others near them at least every KEEP_ALIVE ms (so the game knows they are still near: src/net-server.js).
   tick() {
     const now = this.now(), tick = ++this.ticks;
+    if (this.adopted) { this.adopted = false; this.tellRides(); }
     /** @type {Player[]} */
     const placed = []; for (const p of this.players.values()) if (p.s && p.name) placed.push(p); // nobody to see from the start screen
     const star = this.games.featured();

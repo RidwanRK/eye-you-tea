@@ -28,6 +28,14 @@ the site (`wrangler.jsonc`): pushing to `main` publishes both.
   and a line is cut at 140 characters (`cleanText` in `shared/names.js`). One line every 1.5 seconds, five in 10
   seconds. A faster line is refused with `{ t: 'chat-no', why: 'slow' }` and counts as a strike, like a refused move.
   The last 30 lines are kept in memory (not stored) and given to each newcomer in `welcome`.
+- **Riding on the back** of someone's motorbike (`shared/pillion.js`, `src/modes/pillion.js`). A player asks with
+  `{ t: 'ride', on: id }`; the server checks that the driver is on a motorbike, has (almost) stopped, is within reach and
+  has nobody on the back, and tells everyone `{ t: 'ride', id, on }`, or only the one who asked `{ t: 'ride', no: why }`.
+  From then on it moves the passenger along with their driver and takes no notice of the passenger's own states, which
+  drop to one a second. It ends with `{ t: 'ride', off: 1 }`, when the driver gets off, when either of them leaves, or when
+  the passenger's glass bridge match is called; everyone is told `{ t: 'ride', id, on: 0, why }`. Newcomers get
+  `{ t: 'rides', list }`. Every game draws the passenger on the motorbike it draws the driver on. Not kept through a
+  restart of the server.
 - **Smooth movement.** Every state goes with the time it was true. The server turns a player's clock into its own
   from the quickest of their recent messages, which takes out what the network added on the way up (`when` in
   `server/room.js`). The game draws others a little in the past, between the two states either side of the time drawn

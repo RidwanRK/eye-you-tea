@@ -11,7 +11,7 @@ const RW = 0.31; // wheel radius
 const REAR = V(0, RW, -0.6), FRONT = V(0, RW, 0.72);
 const HEAD0 = V(0, 0.7, 0.5), HEAD1 = V(0, 0.98, 0.4);
 const GRIP_IN = V(0.22, 1.04, 0.36), GRIP_OUT = V(0.34, 1.035, 0.33);
-const PEG = V(0.17, 0.37, -0.14);
+const PEG = V(0.17, 0.37, -0.14), PEG2 = V(0.19, 0.45, -0.46); // the rider's foot pegs, and the passenger's
 
 const blob = (sx, sy, sz, p, n = 16) => flat(new THREE.SphereGeometry(1, n, Math.round(n * 0.6)).scale(sx, sy, sz).translate(p.x, p.y, p.z));
 const disc = (r, h, p, n = 20) => flat(new THREE.CylinderGeometry(r, r, h, n).rotateZ(Math.PI / 2).translate(p.x, p.y, p.z));
@@ -19,6 +19,7 @@ const disc = (r, h, p, n = 20) => flat(new THREE.CylinderGeometry(r, r, h, n).ro
 export class Motorbike extends Bike {
   build() {
     this.seat = V(0, 0.93, -0.3); // where the rider's hips go
+    this.seat2 = V(0, 0.99, -0.64); // and the passenger's
     this.crank = 0; this.pedalling = 0; this.throttle = 0; // the rider's legs read the crank: it never turns
     const G = this.group;
 
@@ -34,6 +35,7 @@ export class Motorbike extends Bike {
       black.push(tube(V(s * 0.09, 0.42, -0.12), V(s * 0.08, REAR.y, REAR.z), 0.022)); // swing arm
       black.push(tube(V(s * 0.08, REAR.y, REAR.z), V(s * 0.1, 0.8, -0.44), 0.02)); // shock absorber
       black.push(tube(PEG.clone().setX(s * 0.1), PEG.clone().setX(s * PEG.x), 0.016, 0.016, 8)); // foot pegs
+      black.push(tube(PEG2.clone().setX(s * 0.085), PEG2.clone().setX(s * PEG2.x), 0.014, 0.014, 8));
     }
     const chrome = [tube(V(-0.1, 0.36, 0.14), V(-0.14, 0.34, -0.3), 0.024), tube(V(-0.14, 0.34, -0.3), V(-0.15, 0.42, -0.76), 0.04, 0.045, 14)]; // exhaust
     chrome.push(tube(V(-0.15, 0.42, -0.79), V(-0.15, 0.425, -0.81), 0.03, 0.03, 12));
@@ -93,6 +95,9 @@ export class Motorbike extends Bike {
   }
   // Where a foot goes, in bike space (sign +1 = left): on its peg.
   pedal(sign, out) { return out.set(sign * PEG.x, PEG.y + 0.02, PEG.z); }
+  // The same for a passenger, and where their hands go: the rider's waist.
+  peg2(sign, out) { return out.set(sign * PEG2.x, PEG2.y + 0.02, PEG2.z); }
+  waist(sign, out) { return out.set(sign * 0.18, 1.08, -0.27); }
   // Middle of a grip, and the way a hand on it points: `along` the fingers, `palm` into the bar.
   grip(sign, at, along, palm) {
     const m = new THREE.Matrix4().makeRotationY(this.steer).premultiply(this.pivot.matrix).multiply(this.toBars);

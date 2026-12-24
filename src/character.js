@@ -253,7 +253,7 @@ class Animator {
 
   // Sit on the bike: hands on the grips, feet on the pedals, one foot down when stopped.
   ride(dt, bike) {
-    this.t += dt; this.walkW = this.runW = this.air = this.push = this.bank = this.dip = this.dipV = this.sink = this.lastSpeed = 0; this.wasAir = false; this.lastYaw = this.root.rotation.y;
+    this.still(dt);
     const L = this.leftSign, breathe = Math.sin(this.t * 1.9) * 0.012, down = bike.footDown;
     const hip = this.bones.pelvis.wp;
     const push = Math.sin(bike.crank) * bike.pedalling;
@@ -285,6 +285,32 @@ class Animator {
       this.curl(side, 0.82, 0.7);
     }
   }
+  // Sit behind the rider of a motorbike (motorbike.js): feet on the back pegs, hands on the rider's waist.
+  pillion(dt, bike) {
+    this.still(dt);
+    const L = this.leftSign, breathe = Math.sin(this.t * 1.7) * 0.012, hip = this.bones.pelvis.wp;
+    this.model.position.set(0, this.baseY + bike.seat2.y - hip.y, bike.seat2.z - hip.z);
+    this.pose('pelvis', [[AX, 0.02]]);
+    this.pose('spine', [[AX, 0.03]]);
+    this.pose('spine1', [[AX, 0.05 + breathe]]);
+    this.pose('spine2', [[AX, 0.05 + breathe]]);
+    this.pose('neck', []);
+    this.pose('head', [[AX, -0.1], [AY, 0.12]]); // looking past the rider
+    this.root.updateMatrixWorld(true);
+    const target = new THREE.Vector3(), along = new THREE.Vector3(), palm = new THREE.Vector3();
+    for (const [side, sign] of [['l', L], ['r', -L]]) {
+      const tip = 0.1, foot = this.bones[side + 'foot'];
+      bike.peg2(sign, target).add(_ball.set(0, 0.1, -0.125).applyAxisAngle(AX, tip));
+      const qF = this.reach(this.limbs[side + 'leg'], target, _pole.set(sign * 0.45, 0.35, 1));
+      foot.b.quaternion.copy(qF.invert().multiply(this.tmp.setFromAxisAngle(AX, tip)).multiply(foot.restW)); this.pose(side + 'toe0', []);
+      along.set(-sign * 0.25, -0.1, 1).normalize(); palm.set(-sign, 0, -0.25).normalize();
+      bike.waist(sign, target).addScaledVector(along, -0.08);
+      this.reach(this.limbs[side + 'arm'], target, new THREE.Vector3(sign * 0.8, -0.7, -0.3), this.limbs[side + 'hand'], along, palm);
+      this.curl(side, 0.35, 0.2);
+    }
+  }
+  // seated: what walking had built up is forgotten
+  still(dt) { this.t += dt; this.walkW = this.runW = this.air = this.push = this.bank = this.dip = this.dipV = this.sink = this.lastSpeed = 0; this.wasAir = false; this.lastYaw = this.root.rotation.y; }
   dispose() { this.model.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
   standUp() { this.model.position.set(0, this.baseY, 0); }
 }

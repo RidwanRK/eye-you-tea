@@ -16,7 +16,7 @@ export class Player {
     this.press = 0; this.onEvent = null;
     this.crowd = null; // () -> the other explorers near by, to bump into (main.js)
     this.mask = 0; // keys a mini-game takes away (shared/sim.js KEY bits): on the glass bridge, only jumps
-    this.riding = false; this.lookIdle = 9; this.eye = new THREE.Vector3();
+    this.riding = false; this.carried = false; this.lookIdle = 9; this.eye = new THREE.Vector3();
     this.yaw = 0; this.pitch = 0.2; this.dist = this.zoom = this.camDist = 3.3; // dist: what the wheel asks for, zoom: eased towards it, camDist: after walls
     this.keys = new Set(); this.enabled = false; this.dragLook = false; this.dragging = false; this.typing = false; // typing: the chat box is open
     addEventListener('keydown', e => { if (this.typing) return; if (this.enabled && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); this.keys.add(e.code); });
@@ -55,12 +55,32 @@ export class Player {
     }
     const h0 = this.heading;
     this.show(dt);
-    if (this.riding) {
-      // the camera turns with the bike, and drifts back behind it once the mouse is left alone
-      this.lookIdle += dt; this.yaw += angleTo(h0, this.heading);
-      if (this.lookIdle > 1 && this.bike.v > 0.5) this.yaw += angleTo(this.yaw, this.heading + Math.PI) * (1 - Math.exp(-dt * 1.8));
-    }
+    if (this.riding) this.turnWith(h0, this.bike.v, dt);
     this.updateCamera(dt);
+  }
+  // the camera turns with the bike, and drifts back behind it once the mouse is left alone
+  turnWith(h0, v, dt) {
+    this.lookIdle += dt; this.yaw += angleTo(h0, this.heading);
+    if (this.lookIdle > 1 && v > 0.5) this.yaw += angleTo(this.yaw, this.heading + Math.PI) * (1 - Math.exp(-dt * 1.8));
+  }
+
+  // On the back of someone else's motorbike B, as it is drawn this frame, instead of update() (src/modes/pillion.js).
+  carry(B, dt) {
+    const h0 = this.carried ? this.heading : B.heading;
+    if (!this.carried) { this.carried = true; this.eye.set(this.x - B.x, this.y - B.y, 0); }
+    this.moveTo(B.x, B.y, B.h, B.heading, Math.abs(B.v));
+    this.char.root.position.copy(B.group.position); this.char.root.rotation.copy(B.group.rotation); this.char.pillion(dt, B);
+    this.turnWith(h0, B.v, dt); this.updateCamera(dt);
+  }
+  // And off it, on foot at a place.
+  setDown(x, y, h) {
+    this.carried = false; this.eye.set(this.x - x, this.y - y, 0); this.press = 0;
+    this.moveTo(x, y, h, this.sim.heading, 0);
+    this.char.standUp(); this.show(0);
+  }
+  moveTo(x, y, h, heading, speed) {
+    Object.assign(this.sim, { x, y, h, vx: 0, vy: 0, vz: 0, heading, speed }); this.prev = copyState(this.sim); this.acc = 0;
+    this.x = x; this.y = y; this.h = h; this.heading = heading; this.speed = speed;
   }
   happened(e) {
     if (!e) return;
@@ -114,7 +134,7 @@ export class Player {
     const hx = this.x + this.eye.x, hy = this.y + this.eye.y, hh = this.h + 1.55;
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const dx = Math.sin(this.yaw) * cp, dz = Math.cos(this.yaw) * cp; // offset in three.js space
-    this.zoom = lerp(this.zoom, this.dist + (this.riding ? 0.9 : 0), 1 - Math.exp(-dt * 8)); // a little further back to fit the bike
+    this.zoom = lerp(this.zoom, this.dist + (this.riding || this.carried ? 0.9 : 0), 1 - Math.exp(-dt * 8)); // a little further back to fit the bike
     const want = this.zoom;
     const cx = hx + dx * want, cy = hy - dz * want, ch = hh + sp * want;
     const clear = this.col.cameraClear(hx, hy, hh, cx, cy, ch);

@@ -3,6 +3,8 @@
 // BUBBLE_RANGE metres). In a mini-game, contestants have their number by their name, greyed once out (badge: set by
 // src/games/plaza-games.js). Some are left out while they play a game alone, or while you do, or
 // shown in their game by it instead (hide, staged: set by src/games/sports.js).
+// A passenger is drawn on the motorbike their driver is drawn on, mine included (driverOf, myBike: set by
+// src/modes/pillion.js).
 import * as THREE from 'three';
 import { Motorbike } from './motorbike.js';
 import { clamp } from './util.js';
@@ -65,7 +67,13 @@ export class Others {
     const cam = this.camera.position, list = [], hide = this.hide?.(peers);
     for (const p of peers.values()) if (p.play && !hide?.has(p.id)) list.push([Math.hypot(p.s.x - cam.x, p.s.y + cam.z) - (this.shown.has(p.id) ? STICK : 0), p]);
     list.sort((a, b) => a[0] - b[0]); list.length = Math.min(list.length, this.limit);
-    const keep = new Set(list.map(([, p]) => p.id));
+    // passengers after their drivers, whose motorbikes must have been moved; not without them, if there are too many to draw
+    const keep = new Set(list.map(([, p]) => p.id)), behind = [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const d = this.driverOf?.(list[i][1].id); if (!d) continue;
+      const [it] = list.splice(i, 1); if (keep.has(d) || this.myBike(d)) behind.push(it); else keep.delete(it[1].id);
+    }
+    list.push(...behind);
     for (const id of [...this.shown.keys()]) if (!keep.has(id)) this.remove(id);
     this.frame++;
     for (const [, p] of list) this.move(this.shown.get(p.id) || this.add(p), dt, tags);
@@ -90,7 +98,12 @@ export class Others {
     const every = d < NEAR ? 1 : d < MID ? 2 : 4, limbs = drawn && (o.fresh || (this.frame + o.slot) % every === 0), step = o.acc;
     if (limbs) { o.acc = 0; o.fresh = false; } // a student new here (or passed on from someone who left) is posed at once
 
-    if (s.ride) {
+    const driver = this.driverOf?.(p.id), on = driver ? this.myBike(driver) || this.shown.get(driver)?.bike : null; // null too while the driver is still drawn on foot
+    if (on) {
+      this.dropBike(o); o.x = on.x; o.y = on.y; o.h = on.h; o.a = on.heading; o.up = 0; o.riding = true;
+      root.position.copy(on.group.position); root.rotation.copy(on.group.rotation);
+      if (limbs) o.c.pillion(step, on);
+    } else if (s.ride) {
       if (!o.bike) { o.bike = this.bikes.pop() || new Motorbike(this.bikeMats); o.bike.group.visible = drawn; o.bike.group.traverse(m => { if (m.isMesh) m.castShadow = o.shadow; }); this.group.add(o.bike.group); }
       const b = o.bike; b.ridden = true; b.x = o.x; b.y = o.y; b.heading = o.a; b.v = o.v;
       const [gh, pitch] = bikeGround(this.col, o.x, o.y, o.a, s.h); b.h = o.h = gh; b.pitch = pitch; // on the ground under its tyres, as their own computer has it

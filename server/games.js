@@ -152,7 +152,7 @@ export class PlazaGames {
     if (this.queue.includes(p.id)) return no('already');
     if (this.cur?.who.get(p.id)?.st === 'in') return no('playing');
     if (!p.s) return no('far');
-    if (p.s.ride) return no('ride');
+    if (p.s.ride || p.on) return no('ride');
     if (p.s.h > 1.5 || !inCircle(REACH, p.s.x, p.s.y)) return no('far');
     this.queue.push(p.id); this.changed();
     // the first to wait, in the public copies: tell the chat, so others know they are wanted (not too often)
@@ -221,7 +221,7 @@ export class PlazaGames {
   tell(p, m) { p.conn.send(JSON.stringify({ t: 'game', ...m })); }
   /** Move a player at once (onto a deck, back down): their game is told to put them there, and the room lets them.
    * @param {Player} p @param {Spot} at @param {number} now */
-  warp(p, at, now) { p.warp = { x: at.x, y: at.y, h: at.h, until: now + 20000, again: now + 3000 }; this.tell(p, { g: 'glass', ev: 'warp', ...at }); }
+  warp(p, at, now) { this.room.alight(p, 'called'); p.warp = { x: at.x, y: at.y, h: at.h, until: now + 20000, again: now + 3000 }; this.tell(p, { g: 'glass', ev: 'warp', ...at }); }
 }
 
 // ---------------------------------------------------------------- one match
