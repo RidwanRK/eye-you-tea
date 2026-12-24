@@ -182,7 +182,7 @@ export class Room {
   carry(d, now) {
     const p = d.pillion ? this.players.get(d.pillion) : undefined; if (!p || !p.s || !d.s) return;
     if (!d.s.ride) { this.alight(p, 'stopped'); return; }
-    p.s = { ...p.s, x: d.s.x, y: d.s.y, h: d.s.h, a: d.s.a, v: 0, ride: false, solo: false };
+    p.s = { ...p.s, x: d.s.x, y: d.s.y, h: d.s.h, a: d.s.a, v: 0, ride: false, solo: false, sit: false, emote: 0 };
     p.at = now; p.t = Math.max(p.t + 1, d.t); p.bytes = encodeState(p.s);
   }
   /** To a newcomer (if anyone rides with anyone), or to everyone. @param {Player} [to] */
@@ -226,7 +226,7 @@ export class Room {
     if (game !== null) return game;
     const floor = this.col.floor(s.x, s.y, s.h);
     if (s.h > floor + 1.5) return false; // a jump is half a metre
-    if (this.col.blocked(s.x, s.y, 0.12, s.h)) return false; // inside a wall, a trunk or a post
+    if (this.col.blocked(s.x, s.y, 0.12, s.h) && !(s.sit && !s.ride && this.col.seatAt(s.x, s.y, s.h))) return false; // inside a wall, a trunk or a post, and not on a seat
     if (!p.s) return true;
     const moved = Math.hypot(s.x - p.s.x, s.y - p.s.y), allowed = MAX_SPEED * Math.min(10, (now - p.at) / 1000) + SLACK;
     return moved <= allowed || Math.hypot(s.x - this.spawn.x, s.y - this.spawn.y) < 4; // respawning puts you back at the main gate

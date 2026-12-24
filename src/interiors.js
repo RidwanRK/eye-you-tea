@@ -2,6 +2,7 @@
 // the cafeteria with its staircase, and the mechanical laboratory in the middle workshop. Each room is its own group and
 // is only drawn when you are near. Local metres as in plaza.js: u from the west wall, v from the south wall, y up.
 import * as THREE from 'three';
+import { seat } from './props.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Batch, box, cylinder, archRing, glassGeometry, edgeMatrix } from './kit.js';
 import { frame, DOOR } from './plaza.js';
@@ -129,7 +130,7 @@ function library(poly, col, M) {
       if (pc) { batch.add('paintIn', paint(box(0.52, 0.34, 0.04).translate(0, 1.08, 0.72), 0x17181a), m()); batch.add('screenIn', new THREE.PlaneGeometry(0.46, 0.28).translate(0, 1.09, 0.745), m()); batch.add('paintIn', paint(box(0.12, 0.16, 0.1).translate(0, 0.83, 0.72), 0x17181a), m()); batch.add('paintIn', paint(box(0.42, 0.025, 0.15).translate(0, 0.79, 0.98), 0x202225), m()); } }
     if (pc) batch.add('woodIn', cylinder(1.18, 0.05, 28, false), k.M(u, v, F + 0.72));
   });
-  const chair = (u, v, ry, hex = BLUE) => { const p = (w, h, d, x, y, z, q = hex) => batch.add('paintIn', paint(box(w, h, d).translate(x, y, z), q), k.M(u, v, F, ry)); p(0.44, 0.07, 0.44, 0, 0.46, 0); p(0.42, 0.45, 0.06, 0, 0.78, 0.22); for (const x of [-0.19, 0.19]) for (const z of [-0.19, 0.19]) p(0.025, 0.46, 0.025, x, 0.23, z, 0x1d1f22); };
+  const chair = (u, v, ry, hex = BLUE) => { const p = (w, h, d, x, y, z, q = hex) => batch.add('paintIn', paint(box(w, h, d).translate(x, y, z), q), k.M(u, v, F, ry)); p(0.44, 0.07, 0.44, 0, 0.46, 0); p(0.42, 0.45, 0.06, 0, 0.78, 0.22); for (const x of [-0.19, 0.19]) for (const z of [-0.19, 0.19]) p(0.025, 0.46, 0.025, x, 0.23, z, 0x1d1f22); seat(c, k.M(u, v, F, ry), 0, 0.495, 0, [0, -1]); };
   // long beige tables, four chairs each; two round tables
   for (const [u, v] of [[16.5, 9.8], [23.5, 9.8], [30.3, 12.4], [16.5, 16.2], [23.5, 16.2], [30.3, 17.5], [16.5, 23.4], [23.5, 23.8], [30.6, 23.2], [13.2, 27.6], [36, 31.4]]) {
     pb(BEIGE, u, v, F + 0.7, 2.4, 0.05, 1.3); for (const s of [-1, 1]) pb(BEIGE, u + s * 1.15, v, F, 0.05, 0.7, 1.2); pb(BEIGE, u, v, F + 0.15, 2.3, 0.55, 0.04); stop(u - 0.75, v, u + 0.75, v, 0.62);
@@ -139,7 +140,7 @@ function library(poly, col, M) {
   // easy chairs round a low table, and the magazine stand
   for (const [u, v, ry] of [[24.2, 28.6, 0], [23.1, 30.4, -Math.PI / 2], [25.3, 30.4, Math.PI / 2]]) {
     const p = (hex, w, h, d, x, y, z) => batch.add('paintIn', paint(box(w, h, d).translate(x, y, z), hex), k.M(u, v, F, ry));
-    p(0x8d7a5e, 0.62, 0.16, 0.6, 0, 0.42, 0); p(0x8d7a5e, 0.62, 0.5, 0.14, 0, 0.72, 0.3); for (const s of [-1, 1]) { p(OAK, 0.08, 0.06, 0.75, s * 0.38, 0.64, 0); for (const z of [-0.32, 0.32]) p(OAK, 0.07, 0.62, 0.07, s * 0.38, 0.31, z); } stop(u, v, u + 0.01, v, 0.42);
+    p(0x8d7a5e, 0.62, 0.16, 0.6, 0, 0.42, 0); p(0x8d7a5e, 0.62, 0.5, 0.14, 0, 0.72, 0.3); for (const s of [-1, 1]) { p(OAK, 0.08, 0.06, 0.75, s * 0.38, 0.64, 0); for (const z of [-0.32, 0.32]) p(OAK, 0.07, 0.62, 0.07, s * 0.38, 0.31, z); } stop(u, v, u + 0.01, v, 0.42); seat(c, k.M(u, v, F, ry), 0, 0.5, -0.03, [0, -1]);
   }
   bx('woodIn', 24.2, 30.4, F, 0.8, 0.42, 0.6); { const m = k.M(30, 28.4, F, 0.5); batch.add('paintIn', paint(box(1.3, 1.35, 0.5).translate(0, 0.68, 0), BEIGE), m); batch.add('magazines', new THREE.PlaneGeometry(1.2, 1.2).rotateX(-0.25).translate(0, 0.85, 0.42), k.M(30, 28.4, F, 0.5)); stop(30, 28.4, 30.01, 28.4, 0.7); }
   // book stacks: along the north side and by the south windows

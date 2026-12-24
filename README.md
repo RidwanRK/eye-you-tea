@@ -41,6 +41,10 @@ WASD move · Shift run · Space jump · E get on/off the motorbike · Mouse look
 On the motorbike: W throttle · S brake · A/D steer · Shift boost (cruise 9 m/s, boost 18 m/s). It waits by the main
 entrance, stays where you leave it (marked on the minimap), and comes back when you respawn.
 E next to someone who has stopped theirs gets you on the back; E again gets off once it slows down.
+E next to a bench or a chair sits you down; E again, or moving, gets you up.
+
+Emotes: 1 wave · 2 salam · 3 clap · 4 cheer · 5 dance · 6 sit on the ground, or hold G, move the mouse towards one and let
+go. Moving ends them. The first four work from a chair too.
 
 Mini-games: E (or a click) in the glass bridge's pink circle to register, X twice to leave the line · Q / E on the glass bridge to jump to the left or right panel
 (A / D too once on the glass) · E at the central field's penalty spot or in the cricket net to play, Q to stop. Penalties:

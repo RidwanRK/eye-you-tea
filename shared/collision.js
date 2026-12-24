@@ -13,8 +13,10 @@ import { clamp, pointInPoly } from './math.js';
 /** @typedef {{ poly: Point[], h: number, from?: number, group?: unknown }} Occluder */
 /** @typedef {{ room: Point[], top: number }} Ceiling */
 /** @typedef {Occluder & { minx: number, miny: number, maxx: number, maxy: number }} Box */
+/** Somewhere to sit: the middle of it, how high its top is above the map, and which way it faces (three.js yaw)
+ * @typedef {{ x: number, y: number, top: number, a: number }} Seat */
 /** What stops people, as a file (data/collision.json): no camera occluders. Heights of ±Infinity are written as null.
- * @typedef {{ cell: number, walls: (number | null)[][], circles: (number | null)[][], floors: number[][], flats: { ring: Point[], h: number }[] }} CollisionData */
+ * @typedef {{ cell: number, walls: (number | null)[][], circles: (number | null)[][], floors: number[][], flats: { ring: Point[], h: number }[], seats?: number[][] }} CollisionData */
 
 const STEP = 0.95;
 /** @type {[number, number]} */
@@ -37,6 +39,8 @@ export class Collision {
     this.flats = [];
     /** @type {Ceiling[]} */
     this.rooms = [];
+    /** @type {Seat[]} */
+    this.seats = [];
   }
   // What is added next only stops people whose feet are between these heights (rooms above one another); no arguments: everybody.
   storey(lo = -Infinity, hi = Infinity) { this.lo = lo; this.hi = hi; }
@@ -64,6 +68,11 @@ export class Collision {
   // Level floor with exactly this outline (upper storeys, where a gap at a wall would let you fall through).
   /** @param {Point[]} ring @param {number} h */
   addFlat(ring, h) { const xs = ring.map(p => p[0]), ys = ring.map(p => p[1]); this.flats.push({ ring, h, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }); }
+  /** @param {number} x @param {number} y @param {number} top @param {number} a */
+  addSeat(x, y, top, a) { const r = (/** @type {number} */ v) => Math.round(v * 1000) / 1000; this.seats.push({ x: r(x), y: r(y), top: r(top), a: r(a) }); }
+  // The seat someone sitting at x, y with their feet at height h is on, or null.
+  /** @param {number} x @param {number} y @param {number} h @returns {Seat | null} */
+  seatAt(x, y, h) { return this.seats.find(s => Math.abs(s.x - x) < 0.15 && Math.abs(s.y - y) < 0.15 && s.top - h > 0.2 && s.top - h < 0.8) || null; }
   // Take away a floor added with addFlat (a glass panel that broke): the same ring, not just the same points.
   /** @param {Point[]} ring */
   removeFlat(ring) { const i = this.flats.findIndex(f => f.ring === ring); if (i >= 0) this.flats.splice(i, 1); }
@@ -167,7 +176,7 @@ export class Collision {
       if (it.w) walls.push([it.ax, it.ay, it.bx, it.by, it.r, it.bike, it.lo, it.hi].map(out));
       else circles.push([it.x, it.y, it.r, it.lo, it.hi].map(out));
     }
-    return { cell: this.cell, walls, circles, floors: this.floors.map(f => [...f]), flats: this.flats.map(({ ring, h }) => ({ ring, h })) };
+    return { cell: this.cell, walls, circles, floors: this.floors.map(f => [...f]), flats: this.flats.map(({ ring, h }) => ({ ring, h })), seats: this.seats.map(s => [s.x, s.y, s.top, s.a]) };
   }
   /** @param {CollisionData} d @returns {Collision} */
   static fromJSON(d) {
@@ -177,6 +186,7 @@ export class Collision {
     c.storey();
     for (const f of d.floors) c.floors.push([...f]);
     for (const { ring, h } of d.flats) c.addFlat(ring, h);
+    for (const [x, y, top, a] of d.seats || []) c.addSeat(x, y, top, a);
     return c;
   }
 }

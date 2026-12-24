@@ -95,6 +95,7 @@ class Animator {
     // which arm is on which side (character's left = +x or -x?)
     const la = this.bones.lupperarm, ra = this.bones.rupperarm;
     this.leftSign = la && ra ? Math.sign(la.wp.x - ra.wp.x) || 1 : 1;
+    this.act = null; // what they are doing besides walking (src/emotes.js perform)
     this.phase = 0; this.walkW = 0; this.runW = 0; this.air = 0; this.t = 0;
     this.push = this.bank = this.dip = this.dipV = this.sink = this.lastSpeed = this.lastYaw = 0; this.wasAir = false;
     const ankle = this.bones.lfoot.wp, ball = this.bones.ltoe0.wp.z - ankle.z;
@@ -310,9 +311,9 @@ class Animator {
     }
   }
   // seated: what walking had built up is forgotten
-  still(dt) { this.t += dt; this.walkW = this.runW = this.air = this.push = this.bank = this.dip = this.dipV = this.sink = this.lastSpeed = 0; this.wasAir = false; this.lastYaw = this.root.rotation.y; }
+  still(dt) { this.act = null; this.t += dt; this.walkW = this.runW = this.air = this.push = this.bank = this.dip = this.dipV = this.sink = this.lastSpeed = 0; this.wasAir = false; this.lastYaw = this.root.rotation.y; }
   dispose() { this.model.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
-  standUp() { this.model.position.set(0, this.baseY, 0); }
+  standUp() { this.act = null; this.model.position.set(0, this.baseY, 0); }
 }
 const _foot = new THREE.Vector3(), _ball = new THREE.Vector3(), _pole = new THREE.Vector3();
 

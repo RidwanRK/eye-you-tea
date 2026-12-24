@@ -4,9 +4,12 @@
 import * as THREE from 'three';
 import { clamp, lerp, angleTo } from '../shared/math.js';
 import { settings } from './settings.js';
+import { perform } from './emotes.js';
 import { TICK, KEY, step, newPlayer, copyState, nearBike, RAD, REAR, NOSE, BODY } from '../shared/sim.js';
 
 const HELD = [[KEY.FWD, 'KeyW', 'ArrowUp'], [KEY.BACK, 'KeyS', 'ArrowDown'], [KEY.LEFT, 'KeyA', 'ArrowLeft'], [KEY.RIGHT, 'KeyD', 'ArrowRight'], [KEY.RUN, 'ShiftLeft', 'ShiftRight'], [KEY.JUMP, 'Space', 'Space']];
+
+const EYE = 1.55, SEAT_EYE = 1.2, LOW_EYE = 0.95; // m: what the camera turns round, standing, on a seat and on the ground
 
 export class Player {
   constructor(camera, world, character, dom, bike) {
@@ -16,7 +19,9 @@ export class Player {
     this.press = 0; this.onEvent = null;
     this.crowd = null; // () -> the other explorers near by, to bump into (main.js)
     this.mask = 0; // keys a mini-game takes away (shared/sim.js KEY bits): on the glass bridge, only jumps
-    this.riding = false; this.carried = false; this.lookIdle = 9; this.eye = new THREE.Vector3();
+    this.riding = false; this.carried = false; this.grab = null; // grab: takes the mouse instead of the camera (src/emote-wheel.js)
+    this.emote = 0; this.low = false; this.eyeH = EYE; // the emote being done, whether it is on the ground; the height the camera looks at
+    this.lookIdle = 9; this.eye = new THREE.Vector3();
     this.yaw = 0; this.pitch = 0.2; this.dist = this.zoom = this.camDist = 3.3; // dist: what the wheel asks for, zoom: eased towards it, camDist: after walls
     this.keys = new Set(); this.enabled = false; this.dragLook = false; this.dragging = false; this.typing = false; // typing: the chat box is open
     addEventListener('keydown', e => { if (this.typing) return; if (this.enabled && ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); this.keys.add(e.code); });
@@ -24,6 +29,7 @@ export class Player {
     addEventListener('blur', () => this.keys.clear());
     addEventListener('mousemove', e => {
       if (!this.enabled) return;
+      if (this.grab) { this.grab(e.movementX, e.movementY); return; }
       if (document.pointerLockElement === dom || (this.dragLook && this.dragging)) this.look(e.movementX, e.movementY);
     });
     dom.addEventListener('mousedown', () => { this.dragging = true; });
@@ -72,9 +78,17 @@ export class Player {
     this.char.root.position.copy(B.group.position); this.char.root.rotation.copy(B.group.rotation); this.char.pillion(dt, B);
     this.turnWith(h0, B.v, dt); this.updateCamera(dt);
   }
-  // And off it, on foot at a place.
+  // On a seat (Collision.seats) with my feet at height h, instead of update() (src/modes/sitting.js).
+  sitOn(seat, h, dt) {
+    if (this.x !== seat.x || this.y !== seat.y) this.eye.set(this.x - seat.x, this.y - seat.y, 0);
+    this.moveTo(seat.x, seat.y, h, seat.a, 0); this.seated = true;
+    this.char.root.position.set(seat.x, h, -seat.y); this.char.root.rotation.set(0, seat.a, 0);
+    this.char.update(dt, 0, false); perform(this.char, dt, this.emote, seat.top - h);
+    this.updateCamera(dt);
+  }
+  // And off either, on foot at a place.
   setDown(x, y, h) {
-    this.carried = false; this.eye.set(this.x - x, this.y - y, 0); this.press = 0;
+    this.carried = this.seated = false; this.eye.set(this.x - x, this.y - y, 0); this.press = 0;
     this.moveTo(x, y, h, this.sim.heading, 0);
     this.char.standUp(); this.show(0);
   }
@@ -125,13 +139,13 @@ export class Player {
     } else {
       B.x = s.bike.x; B.y = s.bike.y; B.h = s.bike.h; B.heading = s.bike.heading; B.sync();
       if (this.riding) this.char.standUp();
-      root.position.set(this.x, this.h, -this.y); root.rotation.set(0, this.heading, 0); this.char.update(dt, this.speed, this.h > this.col.floor(this.x, this.y, this.h) + 0.05);
+      root.position.set(this.x, this.h, -this.y); root.rotation.set(0, this.heading, 0); this.char.update(dt, this.speed, this.h > this.col.floor(this.x, this.y, this.h) + 0.05); perform(this.char, dt, this.emote);
     }
     this.riding = s.ride;
   }
   updateCamera(dt) {
     this.eye.multiplyScalar(Math.exp(-dt * 7)); // glide, not jump, when getting on or off
-    const hx = this.x + this.eye.x, hy = this.y + this.eye.y, hh = this.h + 1.55;
+    const hx = this.x + this.eye.x, hy = this.y + this.eye.y, hh = this.h + (this.eyeH = lerp(this.eyeH, this.seated ? SEAT_EYE : this.low ? LOW_EYE : EYE, 1 - Math.exp(-dt * 6)));
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const dx = Math.sin(this.yaw) * cp, dz = Math.cos(this.yaw) * cp; // offset in three.js space
     this.zoom = lerp(this.zoom, this.dist + (this.riding || this.carried ? 0.9 : 0), 1 - Math.exp(-dt * 8)); // a little further back to fit the bike

@@ -41,7 +41,7 @@ function stripedPost(b, x, z, h, t = 0.09) { const n = Math.round(h / 0.27); for
 function floodlight(batch, col, x, y, dir) { // tall pole with one lamp turned to the court
   const b = brush(batch, col, place(x, y, facing(...dir))); b.rod(STEEL, 0.06, 6.6, 0, 0, 0); b.tone(0xd9dcda, 0.5, 0.36, 0.12, 0, 6.55, 0.12); b.geo('lamp', new THREE.PlaneGeometry(0.42, 0.28).translate(0, 6.55, 0.185)); b.post(0, 0, 0.12);
 }
-function bench(batch, col, x, y, dir, L = 1.7) { const b = brush(batch, col, place(x, y, facing(...dir))); b.tone(CEMENT, L, 0.1, 0.45, 0, 0.43, 0); for (const s of [-1, 1]) b.tone(CEMENT, 0.16, 0.38, 0.38, s * L * 0.35, 0.19, 0); b.stop(-L / 2 + 0.2, 0, L / 2 - 0.2, 0, 0.23); }
+function bench(batch, col, x, y, dir, L = 1.7) { const b = brush(batch, col, place(x, y, facing(...dir))); b.tone(CEMENT, L, 0.1, 0.45, 0, 0.43, 0); for (const s of [-1, 1]) b.tone(CEMENT, 0.16, 0.38, 0.38, s * L * 0.35, 0.19, 0); b.stop(-L / 2 + 0.2, 0, L / 2 - 0.2, 0, 0.23); for (const s of [-1, 0, 1]) b.seat(s * L * 0.32, 0.48, 0, [0, 1]); }
 
 // Wire fence on steel posts; holes are [from, to] along it in metres.
 function fence(batch, col, a, z, H, holes = [], mat = 'chain') {

@@ -83,6 +83,11 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #prompt{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);background:rgba(20,16,14,.82);border-radius:10px;padding:8px 16px;font-size:15px;opacity:0;transition:opacity .2s}
 #prompt.show{opacity:1}
 #prompt kbd{background:var(--accent);color:#1b1410;border-radius:6px;padding:2px 9px;margin-right:8px;font:700 14px/1.5 ui-monospace,monospace}
+#wheel{position:absolute;left:50%;top:50%;width:330px;height:330px;transform:translate(-50%,-50%) scale(.92);border-radius:50%;background:radial-gradient(circle,rgba(20,16,14,0) 24%,rgba(20,16,14,.62) 25%,rgba(20,16,14,.62) 69%,rgba(20,16,14,0) 70%);opacity:0;visibility:hidden;transition:opacity .12s,transform .12s,visibility .12s}
+#wheel.show{opacity:1;visibility:visible;transform:translate(-50%,-50%)}
+#wheel button{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer;background:rgba(20,16,14,.88);color:var(--ink);border:1px solid rgba(255,255,255,.25);border-radius:10px;padding:8px 12px;font:inherit;font-size:14px;font-weight:600;white-space:nowrap}
+#wheel button.on,#wheel button:hover{background:var(--accent);color:#1b1410;border-color:var(--accent)}
+#wheel kbd{opacity:.65;margin-right:7px;font:700 12px/1 ui-monospace,monospace}
 #gamePrompt{position:absolute;left:50%;bottom:112px;transform:translateX(-50%);background:rgba(20,16,14,.82);border-radius:10px;padding:8px 16px;font-size:15px;opacity:0;transition:opacity .2s}
 #gamePrompt.show{opacity:1}
 #gamePrompt button{pointer-events:auto;background:none;border:0;padding:0;margin:0 4px 0 0;color:inherit;font:inherit;cursor:pointer}
@@ -118,10 +123,11 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
   <div id="who"></div>
   <canvas id="mm" width="460" height="460" aria-label="Minimap"></canvas>
   <div id="card" role="status" aria-live="polite"><h3 id="cardName"></h3><div class="fl" id="cardFloors"></div><p id="cardText"></p></div>
-  <div id="hint">WASD move · Shift run · Space jump · E motorbike · Mouse look · Enter chat · L labels · N mute · Esc menu</div>
+  <div id="hint">WASD move · Shift run · Space jump · E motorbike, sit · G emotes · Mouse look · Enter chat · L labels · N mute · Esc menu</div>
   <div id="prompt"><kbd>E</kbd><span id="promptTxt">Ride the motorbike</span></div>
   <div id="gamePrompt" aria-live="polite"></div>
   <div id="gameBox" class="hidden" role="status" aria-live="polite"><div id="gameLine"></div><div id="gameFeed"></div></div>
+  <div id="wheel" role="group" aria-label="Emotes"></div>
   <div id="caption" role="alert"></div>
   <div id="flash"></div>
   <div id="toast" role="status" aria-live="polite"></div>
@@ -187,6 +193,8 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
       <kbd>Space</kbd><span>Jump</span>
       <kbd>E</kbd><span>Get on or off the motorbike (it is marked on the minimap)</span>
       <kbd>E</kbd><span>Next to someone who has stopped their motorbike: ride on the back, and get off again once it slows down</span>
+      <kbd>E</kbd><span>Next to a bench or a chair: sit down. E again, or moving, gets you up</span>
+      <kbd>G</kbd><span>Emotes: hold it, move the mouse towards one and let go. 1 to 6 do them straight away: wave, salam, clap, cheer, dance, sit on the ground</span>
       <kbd>On the motorbike</kbd><span>W throttle, S brake, A D steer, Shift boost</span>
       <kbd>Mouse</kbd><span>Look around (click the view first)</span>
       <kbd>Scroll</kbd><span>Camera distance</span>

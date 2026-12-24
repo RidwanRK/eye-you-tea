@@ -45,5 +45,5 @@ export async function buildCollision() {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const t0 = Date.now(), d = await buildCollision(), text = JSON.stringify(d);
   await writeFile(OUT, text + '\n');
-  console.log(`data/collision.json: ${d.walls.length} walls, ${d.circles.length} circles, ${d.floors.length} floors, ${d.flats.length} flats, ${(text.length / 1024).toFixed(0)} KB (${Date.now() - t0} ms)`);
+  console.log(`data/collision.json: ${d.walls.length} walls, ${d.circles.length} circles, ${d.floors.length} floors, ${d.flats.length} flats, ${d.seats.length} seats, ${(text.length / 1024).toFixed(0)} KB (${Date.now() - t0} ms)`);
 }

@@ -219,7 +219,7 @@ export class Games {
   key(e) {
     const mode = this.g.getMode();
     if (mode === this.glassMode) return this.glassMode.key(e);
-    if (mode === this.g.pillion) return e.code === 'KeyX' && !e.repeat && this.leaveKey();
+    if (mode === this.g.pillion || mode === this.g.sitting) return e.code === 'KeyX' && !e.repeat && this.leaveKey();
     if (mode !== this.g.freeRoam) return false; // a sports game has the keys
     if (e.code === 'KeyX' && !e.repeat && this.leaveKey()) return true;
     if (e.code === 'KeyE' && !e.repeat && this.inCircle()) return this.act();

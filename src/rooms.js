@@ -2,6 +2,7 @@
 // the Students' Centre, the dining hall under the library with its serving section, and the auditorium. Same rules as in
 // interiors.js: local metres, u from the west wall, v from the south wall, y up; drawn only when you are near.
 import * as THREE from 'three';
+import { seat } from './props.js';
 import { box, cylinder, wallGeometry } from './kit.js';
 import { room, finish } from './interiors.js';
 import { SHELL, TT_OPEN, AUD_DOOR, AUD_GATE } from './buildings.js';
@@ -47,7 +48,7 @@ export function tableTennis(col, M) {
   pb(0x5a2f1c, 11.6, D - 0.09, FL, 1.0, 2.15, 0.06); pb(0x3a1c10, 11.6, D - 0.08, FL + 2.15, 1.14, 0.08, 0.08);
   // rolled blue mat and a bench along the north wall
   batch.add('paintIn', paint(cylinder(0.24, 3.0, 14, false).rotateZ(UP).translate(1.5, 0.24, 0), 0x2d5f93), k.M(6.6, D - 0.5, FL)); stop(5.3, D - 0.5, 7.9, D - 0.5, 0.25);
-  pb(0x7a4a26, 2.4, D - 0.45, FL + 0.42, 2.4, 0.05, 0.36); for (const s of [-1, 1]) pb(0x2a2c2f, 2.4 + s, D - 0.45, FL, 0.05, 0.42, 0.32); stop(1.4, D - 0.45, 3.4, D - 0.45, 0.2);
+  pb(0x7a4a26, 2.4, D - 0.45, FL + 0.42, 2.4, 0.05, 0.36); for (const s of [-1, 1]) pb(0x2a2c2f, 2.4 + s, D - 0.45, FL, 0.05, 0.42, 0.32); stop(1.4, D - 0.45, 3.4, D - 0.45, 0.2); for (const s of [-0.85, -0.28, 0.28, 0.85]) seat(col, k.M(2.4 + s, D - 0.45, FL), 0, 0.47, 0, [0, 1]);
   for (const [u, v, a, s] of [[2.7, 4.3, 0.04, 1], [7.35, 5.7, -0.03, 2], [12.0, 4.2, 0.02, 3]]) ttTable(k, u, v, FL, a, s);
   for (const u of [1.6, 7.35, 12.9]) for (const v of [2.8, 7.4]) { bx('tube', u, v, C - 0.07, 0.08, 0.05, 1.25); k.fans.push(k.M(u + 0.9, v, C - 0.6)); }
   pic(k, 'notice', 0.42, 0.53, 9.4, D - 0.075, FL + 1.75, 0);
@@ -85,10 +86,10 @@ export function diningHall(poly, col, M) {
   for (const u of [13, 20, 27]) for (const v of [12.5, 20]) { pb(CREAM, u, v, FL, 0.85, C - FL, 0.85); pb(0xa79f8c, u, v, FL, 0.9, 0.14, 0.9); stop(u, v, u + 0.01, v, 0.55); }
   pic(k, 'exit', 0.4, 0.17, 13, 12.06, FL + 2.3, Math.PI); pb(0x1f7a58, 20, 12.05, FL + 2.1, 0.42, 0.2, 0.03);
   // tables with four seats each
-  const GREEN = 0x6f9e1f, SEAT = 0x5c8a1c, seat = (x, z, s) => { const o = [[0.42, 0.035, 0.36, x, 0.45, z, SEAT], [0.42, 0.05, 0.05, x, 0.47, z - s * 0.17, SEAT]]; for (const [y, dz, h] of [[0.53, 0.19, 0.13], [0.65, 0.22, 0.13], [0.77, 0.235, 0.12]]) o.push([0.44 - (y > 0.7 ? 0.04 : 0), h, 0.03, x, y, z + s * dz, SEAT]); for (const q of [-1, 1]) o.push([0.03, 0.09, 0.32, x + q * 0.205, 0.49, z, SEAT]); return o; };
+  const GREEN = 0x6f9e1f, SEAT = 0x5c8a1c, shell = (x, z, s) => { const o = [[0.42, 0.035, 0.36, x, 0.45, z, SEAT], [0.42, 0.05, 0.05, x, 0.47, z - s * 0.17, SEAT]]; for (const [y, dz, h] of [[0.53, 0.19, 0.13], [0.65, 0.22, 0.13], [0.77, 0.235, 0.12]]) o.push([0.44 - (y > 0.7 ? 0.04 : 0), h, 0.03, x, y, z + s * dz, SEAT]); for (const q of [-1, 1]) o.push([0.03, 0.09, 0.32, x + q * 0.205, 0.49, z, SEAT]); return o; };
   for (let r = 0; r < 4; r++) for (let i = 0; i < 7; i++) {
     const u = 10.9 + i * 3.3, v = [7.45, 10.3, 14.85, 17.6][r], B = (i * 3 + r) % 5 === 1 ? 0xd06a24 : 0x2f6fb0, l = [[1.55, 0.04, 0.76, 0, 0.75, 0, GREEN], [1.5, 0.05, 0.05, 0, 0.7, 0, B]];
-    for (const s of [-1, 1]) { l.push([1.5, 0.06, 0.07, 0, 0.4, s * 0.76, B], [0.06, 0.05, 1.5, s * 0.52, 0.36, 0, B], [0.06, 0.38, 0.06, s * 0.52, 0.56, 0, B]); for (const t of [-1, 1]) { l.push([0.07, 0.4, 0.07, s * 0.6, 0.2, t * 0.76, B]); l.push(...seat(s * 0.38, t * 0.76, t)); } }
+    for (const s of [-1, 1]) { l.push([1.5, 0.06, 0.07, 0, 0.4, s * 0.76, B], [0.06, 0.05, 1.5, s * 0.52, 0.36, 0, B], [0.06, 0.38, 0.06, s * 0.52, 0.56, 0, B]); for (const t of [-1, 1]) { l.push([0.07, 0.4, 0.07, s * 0.6, 0.2, t * 0.76, B]); l.push(...shell(s * 0.38, t * 0.76, t)); seat(col, k.M(u, v, F), s * 0.38, 0.468, t * 0.76, [0, -t]); } }
     set(k, u, v, F, 0, l); stop(u - 0.4, v, u + 0.4, v, 0.36); for (const s of [-1, 1]) stop(u - 0.52, v + s * 0.8, u + 0.52, v + s * 0.8, 0.2);
     if ((i * 5 + r * 3) % 4 === 0) { rod(k, 0xc9cdcf, 0.12, 0.02, u - 0.35, v + 0.16, F + 0.77, 0.14, 16); rod(k, 0xe3b83c, 0.06, 0.02, u - 0.35, v + 0.16, F + 0.785, 0.07, 10); rod(k, 0xd9e2e4, 0.03, 0.11, u - 0.1, v + 0.2, F + 0.77, 0.036, 10); }
   }
@@ -227,11 +228,11 @@ function lobby(k, q, FL, col) {
   }
   sign('exit', 0.6, 0.25, X + 0.06, FL + AUD_GATE.h + 0.3, (g0 + g1) / 2, UP); sign('notice', 0.5, 0.63, X1 - 0.07, FL + 1.7, mid - 0.7, -UP); sign('crest', 0.5, 0.78, X1 - 0.07, FL + 2.1, mid + 0.5, -UP);
   for (const x of [X + 1.4, X + 3.2]) b(0, x - 0.6, x + 0.6, H - 0.07, H - 0.02, mid - 0.04, mid + 0.04, 'tube');
-  b(0x7a4a26, X + 2.2, X1 - 0.4, FL + 0.42, FL + 0.47, Z1 - 0.5, Z1 - 0.1); for (const x of [X + 2.35, X1 - 0.6]) b(0x2a2c2f, x, x + 0.05, FL, FL + 0.42, Z1 - 0.46, Z1 - 0.14); stop(X + 2.4, Z1 - 0.3, X1 - 0.6, Z1 - 0.3, 0.2); // bench
+  b(0x7a4a26, X + 2.2, X1 - 0.4, FL + 0.42, FL + 0.47, Z1 - 0.5, Z1 - 0.1); for (const x of [X + 2.35, X1 - 0.6]) b(0x2a2c2f, x, x + 0.05, FL, FL + 0.42, Z1 - 0.46, Z1 - 0.14); stop(X + 2.4, Z1 - 0.3, X1 - 0.6, Z1 - 0.3, 0.2); for (const s of [-0.55, 0, 0.55]) seat(col, m, (X + 1.8 + X1) / 2 + s, FL + 0.47, Z1 - 0.3, [0, -1]); // bench
   col.addOccluders([{ poly: [p(X - 0.15, -0.8), p(X - 0.15, g0)], h: 12 }, { poly: [p(X - 0.15, g1), p(X - 0.15, -depth)], h: 12 }, { poly: [p(X1, Z0), p(X1, Z1)], h: 12 }, { poly: [p(X, Z1), p(X1, Z1)], h: 12 }, { room: [p(X, Z0), p(X1, Z0), p(X1, Z1), p(X, Z1)], top: H - 0.1 }]);
 }
 function armchair(k, u, v, y, ry, row = 0) { // blue, or cream wood in the second row, with a white cloth over the back; faces north
-  const C = row ? 0xc8b27a : 0x223f86, B = 0x1f3a7c, W = 0xe9ebec; set(k, u, v, y, ry, [[0.52, 0.16, 0.5, 0, 0.38, 0, B], [0.52, 0.5, 0.12, 0, 0.72, 0.27, B], [0.5, 0.3, 0.15, 0, 0.84, 0.27, W], ...[-0.31, 0.31].flatMap(x => [[0.08, 0.5, 0.58, x, 0.36, 0.02, C]])]);
+  const C = row ? 0xc8b27a : 0x223f86, B = 0x1f3a7c, W = 0xe9ebec; set(k, u, v, y, ry, [[0.52, 0.16, 0.5, 0, 0.38, 0, B], [0.52, 0.5, 0.12, 0, 0.72, 0.27, B], [0.5, 0.3, 0.15, 0, 0.84, 0.27, W], ...[-0.31, 0.31].flatMap(x => [[0.08, 0.5, 0.58, x, 0.36, 0.02, C]])]); seat(k.col, k.M(u, v, y, ry), 0, 0.46, 0, [0, -1]);
 }
-function woodChair(k, u, v, y) { set(k, u, v, y, 0, [[0.44, 0.04, 0.42, 0, 0.45, 0, 0x8a5631], [0.42, 0.36, 0.035, 0, 0.75, 0.2, 0x7a4728], ...[-0.2, 0.2].map(x => [0.035, 0.45, 0.4, x, 0.22, 0, 0x5a351f])]); } // faces north
-function stackChair(k, u, v, y, cover) { set(k, u, v, y, 0, [[0.42, 0.05, 0.4, 0, 0.45, 0, 0x1c1e22], [0.4, 0.36, 0.04, 0, 0.74, 0.2, 0x1c1e22], ...(cover ? [[0.42, 0.22, 0.06, 0, 0.84, 0.2, 0xe6e8e8]] : []), ...[-0.18, 0.18].map(x => [0.025, 0.45, 0.4, x, 0.22, 0, 0x3a3d41])]); }
+function woodChair(k, u, v, y) { set(k, u, v, y, 0, [[0.44, 0.04, 0.42, 0, 0.45, 0, 0x8a5631], [0.42, 0.36, 0.035, 0, 0.75, 0.2, 0x7a4728], ...[-0.2, 0.2].map(x => [0.035, 0.45, 0.4, x, 0.22, 0, 0x5a351f])]); seat(k.col, k.M(u, v, y), 0, 0.47, 0, [0, -1]); } // faces north
+function stackChair(k, u, v, y, cover) { set(k, u, v, y, 0, [[0.42, 0.05, 0.4, 0, 0.45, 0, 0x1c1e22], [0.4, 0.36, 0.04, 0, 0.74, 0.2, 0x1c1e22], ...(cover ? [[0.42, 0.22, 0.06, 0, 0.84, 0.2, 0xe6e8e8]] : []), ...[-0.18, 0.18].map(x => [0.025, 0.45, 0.4, x, 0.22, 0, 0x3a3d41])]); seat(k.col, k.M(u, v, y), 0, 0.475, 0, [0, -1]); }

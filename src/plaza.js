@@ -3,6 +3,7 @@
 // Each is laid out on its footprint in metres: u from the west wall eastwards, v from the south wall northwards,
 // y up. Walls run with their outside on the right-hand side.
 import * as THREE from 'three';
+import { seat } from './props.js';
 import { wallGeometry, archRing, cylinder, openingPoints, metricUV } from './kit.js';
 import { wall, coping, edge, put } from './buildings.js';
 import { shapeFromRing, flatGeometry } from './util.js';
@@ -238,7 +239,7 @@ function mosqueDoor(m, c, D, stem, { batch, col }) {
     for (const y of [0.4, 1.0, 1.6]) for (const z of [-0.01, 0.07]) put(batch, 'woodDark', leaf, lw * 0.62, 0.36, 0.03, -s * lw / 2, y, z);
     // stools on the plaza
     put(batch, 'cream', m, 0.75, 0.06, 0.4, c + s * 2.6, 0.48, 0.6); for (const a of [-0.3, 0.3]) for (const b of [-0.14, 0.14]) put(batch, 'woodDark', m, 0.05, 0.45, 0.05, c + s * 2.6 + a, 0.225, 0.6 + b);
-    const q = new THREE.Vector3(c + s * 2.6, 0, 0.6).applyMatrix4(m); col.addCircle(q.x, -q.z, 0.35);
+    const q = new THREE.Vector3(c + s * 2.6, 0, 0.6).applyMatrix4(m); col.addCircle(q.x, -q.z, 0.35); seat(col, m, c + s * 2.6, 0.51, 0.6, [0, 1]);
   }
   put(batch, 'metal', m, 1.62, 0.84, 0.03, c + 3.2, 2.5, 0.015); batch.add('mosqueSign', new THREE.PlaneGeometry(1.56, 0.78), move(m, c + 3.2, 2.5, 0.036));
 }

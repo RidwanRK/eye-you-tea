@@ -5,6 +5,7 @@
 // back gate (facing South Hall) to a second door at the north end of the front walkway.
 // Everything is placed in local metres: u from the west wall eastwards, v from the south wall northwards, y up.
 import * as THREE from 'three';
+import { seat } from './props.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { wallGeometry, archRing, box, cylinder, edgeMatrix } from './kit.js';
 import { wall, coping, edge, put } from './buildings.js';
@@ -226,7 +227,7 @@ function aisle(k) {
   // steel chairs with dark pads and a folded table, moved aside so the door can be used
   for (const [u, v, ry] of [[12.75, 10.35, 0.2], [13.2, 10.9, 2.9], [12.7, 11.15, -1.3]]) {
     const place = new THREE.Matrix4().makeRotationY(ry).setPosition(u, FL, -v).premultiply(k.m), part = (mat, w, h, d, x, y, z) => batch.add(mat, mat === 'steel' ? box(w, h, d).translate(x, y, z) : tint(box(w, h, d).translate(x, y, z), 0x2e1a17), place);
-    part('paintIn', 0.4, 0.05, 0.4, 0, 0.46, 0); part('paintIn', 0.24, 0.42, 0.03, 0, 0.76, 0.2); for (const x of [-0.19, 0.19]) { part('steel', 0.025, 0.46, 0.025, x, 0.23, -0.18); part('steel', 0.025, 1.05, 0.025, x, 0.525, 0.2); part('steel', 0.02, 0.02, 0.38, x, 0.2, 0); } part('steel', 0.4, 0.025, 0.025, 0, 1.04, 0.2); part('steel', 0.4, 0.02, 0.02, 0, 0.2, -0.18);
+    part('paintIn', 0.4, 0.05, 0.4, 0, 0.46, 0); part('paintIn', 0.24, 0.42, 0.03, 0, 0.76, 0.2); for (const x of [-0.19, 0.19]) { part('steel', 0.025, 0.46, 0.025, x, 0.23, -0.18); part('steel', 0.025, 1.05, 0.025, x, 0.525, 0.2); part('steel', 0.02, 0.02, 0.38, x, 0.2, 0); } part('steel', 0.4, 0.025, 0.025, 0, 1.04, 0.2); part('steel', 0.4, 0.02, 0.02, 0, 0.2, -0.18); seat(k.col, place, 0, 0.485, 0, [0, -1]);
   }
   stop(12.75, 10.4, 12.95, 11, 0.36);
   bx('dark', 1.05, 0.72, 0.06, 12.95, FL + 0.72, 9.5); for (const x of [-0.35, 0.35]) { bx('metal', 0.04, 0.72, 0.04, 12.95 + x, FL + 0.36, 9.58); bx('metal', 0.04, 0.04, 0.4, 12.95 + x, FL + 0.02, 9.58); } stop(12.5, 9.5, 13.35, 9.5, 0.12);
@@ -262,7 +263,7 @@ function furniture(k) {
   const chair = (u, v, ry) => { // ry = 0 faces north
     const place = new THREE.Matrix4().makeRotationY(ry).setPosition(u, FL, -v).premultiply(m), part = (w, h, d, x, y, z) => batch.add('paintIn', tint(box(w, h, d).translate(x, y, z), LIME), place);
     part(0.43, 0.035, 0.42, 0, 0.45, 0); for (const x of [-0.19, 0.19]) { part(0.035, 0.45, 0.04, x, 0.225, -0.18); part(0.035, 0.5, 0.04, x, 0.25, 0.2); }
-    batch.add('art', picture('chair', 0.44, 0.44).rotateX(0.16).translate(0, 0.67, 0.24), place);
+    batch.add('art', picture('chair', 0.44, 0.44).rotateX(0.16).translate(0, 0.67, 0.24), place); seat(col, place, 0, 0.468, 0, [0, -1]);
   };
   // one solid shape per table with its chairs, so nobody gets caught between chair legs
   const table = (u, v, L, hex, sides, dishes) => {
@@ -280,7 +281,7 @@ function furniture(k) {
   table(9.2, 18.3, 1.7, WHITE, 'ns', 5); table(8.7, 14.2, 1.7, WHITE, 'ns', 2); chair(K + 0.45, 21.15, NORTH); stop(K + 0.4, 21.15, K + 0.5, 21.15, 0.24); table(5.6, 1.35, 1.6, WHITE, 'ns', 1);
   for (const [u, v] of [[6.9, 8.85], [8.65, 18.5]]) add('paintIn', tint(cylinder(0.075, 0.24, 12, false, 0.09), 0xe77f95), u, FL + 0.764, v); for (const u of [6.05, 6.3]) pbx(0xc8242e, 0.2, 0.05, 0.13, u, FL + 0.79, 5.95, 0.4); // jugs, two packets
   for (const u of [1.5, 3.25]) { // orange benches against the shop's side wall
-    pbx(ORANGE, 1.65, 0.42, 0.55, u, FL + 0.24, 10.58); pbx(ORANGE, 1.65, 1.15, 0.14, u, FL + 0.6, 10.9); for (const s of [-0.41, 0.41]) pbx(0xd4531f, 0.78, 0.08, 0.5, u + s, FL + 0.48, 10.56);
+    pbx(ORANGE, 1.65, 0.42, 0.55, u, FL + 0.24, 10.58); pbx(ORANGE, 1.65, 1.15, 0.14, u, FL + 0.6, 10.9); for (const s of [-0.41, 0.41]) pbx(0xd4531f, 0.78, 0.08, 0.5, u + s, FL + 0.48, 10.56); for (const s of [-0.41, 0.41]) seat(col, m, u + s, FL + 0.52, -10.5, [0, 1]);
   }
   stop(0.85, 10.65, 3.95, 10.65, 0.33);
   // packs of water and soft drinks stacked along the north wall
@@ -295,12 +296,12 @@ function furniture(k) {
 }
 
 // Steel seats under the window, and the bins in front.
-function walkway({ add, bx, pbx, art, stop, col, at }) {
-  for (let i = 0; i < 3; i++) { const v = 4.75 + i * 0.58; pbx(0xb4b8ba, 0.45, 0.03, 0.54, SHOP + 0.42, FL + 0.43, v, 0, 'paint'); add('paint', tint(box(0.03, 0.46, 0.54), 0xb4b8ba).rotateZ(0.2), SHOP + 0.16, FL + 0.67, v); }
+function walkway({ add, bx, pbx, art, stop, col, at, m }) {
+  for (let i = 0; i < 3; i++) { const v = 4.75 + i * 0.58; pbx(0xb4b8ba, 0.45, 0.03, 0.54, SHOP + 0.42, FL + 0.43, v, 0, 'paint'); add('paint', tint(box(0.03, 0.46, 0.54), 0xb4b8ba).rotateZ(0.2), SHOP + 0.16, FL + 0.67, v); seat(col, m, SHOP + 0.42, FL + 0.445, -v, [1, 0]); }
   bx('steel', 0.06, 0.06, 1.8, SHOP + 0.4, FL + 0.38, 5.33); for (const v of [4.6, 6.05]) { bx('steel', 0.5, 0.05, 0.05, SHOP + 0.4, FL + 0.03, v); bx('steel', 0.05, 0.38, 0.05, SHOP + 0.4, FL + 0.2, v); }
   stop(SHOP + 0.35, 4.75, SHOP + 0.35, 5.9, 0.3);
   for (const u0 of [1.5, 4.6, 7.7]) { // black steel benches along the south walkway, backs to the field
-    for (let i = 0; i < 3; i++) { const u = u0 + i * 0.58; pbx(0x2b2e31, 0.54, 0.03, 0.46, u, FL + 0.43, 1.02, 0, 'paint'); add('paint', tint(box(0.54, 0.46, 0.03), 0x2b2e31).rotateX(0.2), u, FL + 0.67, 0.76); }
+    for (let i = 0; i < 3; i++) { const u = u0 + i * 0.58; pbx(0x2b2e31, 0.54, 0.03, 0.46, u, FL + 0.43, 1.02, 0, 'paint'); add('paint', tint(box(0.54, 0.46, 0.03), 0x2b2e31).rotateX(0.2), u, FL + 0.67, 0.76); seat(col, m, u, FL + 0.445, -1.02, [0, -1]); }
     bx('steel', 1.8, 0.05, 0.05, u0 + 0.58, FL + 0.38, 1); for (const e of [-0.35, 1.5]) { bx('steel', 0.05, 0.05, 0.5, u0 + e, FL + 0.03, 1); bx('steel', 0.05, 0.38, 0.05, u0 + e, FL + 0.2, 1); } stop(u0 - 0.1, 0.95, u0 + 1.25, 0.95, 0.28);
   }
   for (const [u, v, hex, hood] of [[W + 0.5, -0.45, 0x0f6f62], [W + 0.6, 1.55, 0x0f6f62], [W + 0.5, 5.95, 0x1c5fb8, 1], [W + 0.95, 8.62, 0x2c7431, 1]]) {

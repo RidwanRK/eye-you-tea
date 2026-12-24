@@ -36,6 +36,11 @@ the site (`wrangler.jsonc`): pushing to `main` publishes both.
   the passenger's glass bridge match is called; everyone is told `{ t: 'ride', id, on: 0, why }`. Newcomers get
   `{ t: 'rides', list }`. Every game draws the passenger on the motorbike it draws the driver on. Not kept through a
   restart of the server.
+- **Sitting and emotes** (`src/modes/sitting.js`, `src/emotes.js`) travel in spare bits of the state's flags byte
+  (`shared/protocol.js`), so they add no bytes and no messages: each game works out the movement itself. The campus's seats
+  are in `data/collision.json`, written by whatever builds them (`Collision.addSeat`); a player who says they are sitting
+  is let into one of those places, where nobody could stand. Two who take the same seat at once see it settled by their
+  own games: the one with the higher id gets up.
 - **Smooth movement.** Every state goes with the time it was true. The server turns a player's clock into its own
   from the quickest of their recent messages, which takes out what the network added on the way up (`when` in
   `server/room.js`). The game draws others a little in the past, between the two states either side of the time drawn

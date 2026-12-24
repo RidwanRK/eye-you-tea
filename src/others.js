@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { Motorbike } from './motorbike.js';
 import { clamp } from './util.js';
 import { bikeGround } from '../shared/sim.js';
+import { perform, EMOTES } from './emotes.js';
 
 const TAG_RANGE = 70, BUBBLE_RANGE = 40, BUBBLE_FOR = 6000;
 // Players further away cost less. Beyond NEAR they are left out of the shading (AO) pass and their limbs move at half
@@ -45,7 +46,7 @@ export class Others {
     c.standUp(); c.root.rotation.order = 'YXZ'; c.root.visible = true; this.group.add(c.root);
     const tag = document.createElement('div'); tag.className = 'tag'; tag.style.setProperty('--c', shirtColor(p.s.shirt)); this.layer.appendChild(tag);
     const bub = document.createElement('div'), no = document.createElement('span'), nm = document.createElement('span'); bub.className = 'bub'; no.className = 'no'; tag.append(bub, no, nm);
-    const o = { p, c, tag, bub, no, nm, bike: null, x: p.s.x, y: p.s.y, h: p.s.h, up: 0, a: p.s.a, v: 0, riding: false, shadow: true, slot: this.slot++, acc: 0, fresh: true };
+    const o = { p, c, tag, bub, no, nm, bike: null, x: p.s.x, y: p.s.y, h: p.s.h, up: 0, a: p.s.a, v: 0, tall: 2, riding: false, shadow: true, slot: this.slot++, acc: 0, fresh: true };
     this.castShadow(o, true); this.shown.set(p.id, o); return o;
   }
   remove(id) {
@@ -112,14 +113,17 @@ export class Others {
       if (limbs) o.c.ride(step, b);
     } else {
       if (o.riding) { o.riding = false; o.c.standUp(); this.dropBike(o); }
+      const seat = s.sit ? this.col.seatAt(s.x, s.y, s.h) : null;
+      if (seat) { o.x = seat.x; o.y = seat.y; o.a = seat.a; o.h = this.col.floor(seat.x, seat.y, seat.top); o.v = o.up = 0; }
+      o.tall += ((seat ? 1.6 : EMOTES[s.emote - 1]?.low ? 1.25 : 2) - o.tall) * ease(6);
       root.position.set(o.x, o.h, -o.y); root.rotation.set(0, o.a, 0);
-      if (limbs) o.c.update(step, o.v < 0.05 ? 0 : o.v, o.up > 0.02);
+      if (limbs) { o.c.update(step, o.v < 0.05 ? 0 : o.v, o.up > 0.02); perform(o.c, step, s.emote, seat ? seat.top - o.h : null); }
     }
     const at = this.staged?.(p.id); if (at) { root.visible = false; o.x = at.x; o.y = at.y; o.h = 0; } // their game draws them (src/games/watch.js); the name stays here
     this.label(o, tags && drawn);
   }
   label(o, on) {
-    const el = o.tag, cam = this.camera, v = this.v.set(o.x, o.h + (o.riding ? 2.05 : 2.0), -o.y), d = v.distanceTo(cam.position);
+    const el = o.tag, cam = this.camera, v = this.v.set(o.x, o.h + (o.riding ? 2.05 : o.tall), -o.y), d = v.distanceTo(cam.position);
     let show = on && d < TAG_RANGE;
     if (show) { v.project(cam); show = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && this.col.cameraClear(cam.position.x, -cam.position.z, cam.position.y, o.x, o.y, o.h + 2) > 0.97; }
     el.style.opacity = show ? clamp((TAG_RANGE - d) / 15, 0, 1).toFixed(2) : 0;

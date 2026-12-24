@@ -1,6 +1,7 @@
 // Everything that is not a building: boundary wall, gates, the Five Fundamentals Gate, minaret,
 // the arched screens and parapets round the ponds, courts, kiosk, kerbs, hedges and lamps.
 import * as THREE from 'three';
+import { seat } from './props.js';
 import { wallGeometry, glassGeometry, openingPoints, metricUV, edgeMatrix, box, cylinder } from './kit.js';
 import { ccw, flatGeometry, shapeFromRing, pointInPoly } from './util.js';
 import { buildWalks, spikes, latticeArches } from './walks.js';
@@ -296,7 +297,7 @@ function basketball(m, w, l, { hl, vl, ring, y, W }, batch, col) {
     wallLocal(col, o, 0, 0.7, 0, 0.71, 0.14);
     // low white bench on the highway side
     put(batch, 'cream', m, 0.45, 0.1, 1.7, 9.3, 0.42, s * 7.2); for (const z of [-0.6, 0.6]) put(batch, 'cream', m, 0.38, 0.38, 0.16, 9.3, 0.19, s * 7.2 + z);
-    wallLocal(col, m, 9.3, s * 7.2 - 0.7, 9.3, s * 7.2 + 0.7, 0.24);
+    wallLocal(col, m, 9.3, s * 7.2 - 0.7, 9.3, s * 7.2 + 0.7, 0.24); for (const z of [-0.55, 0, 0.55]) seat(col, m, 9.3, 0.47, s * 7.2 + z, [-1, 0]);
   }
 }
 

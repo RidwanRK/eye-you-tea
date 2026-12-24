@@ -12,6 +12,8 @@ import { buildWater } from './ground.js';
 import { buildWorld } from './world.js';
 import { FreeRoam } from './modes/free-roam.js';
 import { Pillion } from './modes/pillion.js';
+import { Sitting } from './modes/sitting.js';
+import { Emotes } from './emote-wheel.js';
 import { Collision } from '../shared/collision.js';
 import { loadCharacter } from './character.js';
 import { Motorbike } from './motorbike.js';
@@ -37,7 +39,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SHORT = { ab1: 'Acad 1', ab2: 'Acad 2', ab3: 'Acad 3', north_hall: 'North Hall', south_hall: 'South Hall', ub_hall: 'UB Hall', mosque: 'Mosque', cafeteria: 'Cafeteria', auditorium: 'Auditorium', admin: 'Admin', students_centre: 'Gym', cds: 'CDS', female_hall: 'Female Hall', east_field: 'Field', gate5: 'Five Gates', main_gate: 'Main Gate', courts: 'Courts', tree_park: 'Tree Park' };
 
 let grass = null, fans, rooms = [], cats, fish;
-let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, net, others, chat, freeRoam, games, pillion;
+let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, net, others, chat, freeRoam, games, pillion, sitting, emotes;
 let presetName, preset, state = 'loading', flyT = 0, trans = null, mode = null, perf, benching = false, frameNo = 0, compiling = 0;
 const audio = new Ambience();
 const clock = new THREE.Timer();
@@ -114,6 +116,9 @@ async function boot() {
   // riding on the back of someone else's motorbike
   pillion = new Pillion({ net, player, bike, others, hud, audio, audioEnv, toast, $, col, games, setMode, getMode: () => mode, freeRoam });
   freeRoam.g.pillion = games.g.pillion = pillion;
+  sitting = new Sitting({ net, player, hud, audio, audioEnv, toast, $, col, games, pillion, setMode, getMode: () => mode, freeRoam });
+  freeRoam.g.sitting = games.g.sitting = sitting;
+  emotes = new Emotes({ player, sitting, $, setMode, getMode: () => mode, freeRoam });
   // other explorers to bump into: those near, on the same level, and not in a game alone (it is theirs, and the next to
   // play it stands where they do)
   player.crowd = () => { if (games.packed()) return []; const out = []; for (const p of net.peers.values()) if (p.play && p.s && !p.s.solo && !pillion.isPassenger(p.id) && Math.abs(p.s.h - player.sim.h) < 1.2) out.push(p.s); return out; };
@@ -311,7 +316,7 @@ const onCampusNow = () => ['enter', 'play', 'pause'].includes(state);
 function myState() {
   if (!onCampusNow()) return null;
   const b = bike, still = state === 'pause';
-  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, solo: !!games?.sports.playing(), steer: b.steer, lean: b.lean, thr: still ? 0 : b.throttle, foot: b.footDown, shirt: settings.shirt, aboard: !!pillion?.aboard };
+  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, solo: !!games?.sports.playing(), steer: b.steer, lean: b.lean, thr: still ? 0 : b.throttle, foot: b.footDown, shirt: settings.shirt, aboard: !!pillion?.aboard, sit: !!sitting?.on, emote: player.emote };
 }
 function startNet() {
   net = new Net(myState); hud.peers = net.peers;
@@ -352,7 +357,7 @@ function showLookHint() { $('look').textContent = 'Drag with the mouse to look a
 
 function pause() {
   if (state !== 'play' && state !== 'enter') return;
-  chat.close(); state = 'pause'; player.enabled = false; player.keys.clear(); audio.suspend();
+  chat.close(); emotes.close(); state = 'pause'; player.enabled = false; player.keys.clear(); audio.suspend();
   show('pause'); $('btnResume').focus();
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -391,13 +396,13 @@ function wireUI() {
     if (!document.pointerLockElement && state === 'play' && !player.dragLook) { if (chat.typing || performance.now() - chat.closedAt < 400) chat.close(); else pause(); }
   });
   // a left click in a mini-game's pink circle registers for it (or leaves its line), while the mouse is captured
-  renderer.domElement.addEventListener('mousedown', e => { if (e.button === 0 && state === 'play' && document.pointerLockElement) games.click(); });
+  renderer.domElement.addEventListener('mousedown', e => { if (e.button === 0 && state === 'play' && document.pointerLockElement && !emotes.click()) games.click(); });
   renderer.domElement.addEventListener('click', () => { if (state === 'play' && !document.pointerLockElement && !player.dragLook) lockPointer(); });
   addEventListener('keydown', e => {
     if (e.code === 'Escape') { if (state === 'play' || state === 'enter') pause(); else if (state === 'pause' && !panelsOpen()) resume(); else closePanels(); }
     if (state !== 'play') return;
     if (['Enter', 'NumpadEnter', 'Slash'].includes(e.code) && !e.repeat) { e.preventDefault(); chat.open(); return; } // kept out of the box: it opens empty
-    if (pillion.key(e) || games.key(e)) return;
+    if (emotes.key(e) || pillion.key(e) || sitting.key(e) || games.key(e)) return;
     if (e.code === 'KeyE' && !e.repeat) player.use();
     if (e.code === 'KeyL') { settings.labels = !settings.labels; saveSettings(); hud.setLabels(settings.labels); toast(settings.labels ? 'Labels on' : 'Labels off', 1500); }
     if (e.code === 'KeyN') { settings.muted = !settings.muted; saveSettings(); audio.applyVolume(); toast(settings.muted ? 'Sound off' : 'Sound on', 1500); }
@@ -444,7 +449,7 @@ function frame() {
     hud.update(player, dt);
     if (k >= 1) { state = 'play'; player.enabled = true; }
   } else if (state === 'play') {
-    mode.update(dt, real);
+    emotes.update(real); mode.update(dt, real);
     watchFps(dt);
   }
   net.update();
@@ -497,7 +502,7 @@ window.EYT = {
     const j = col.toJSON(), glass = new Set(games?.glass.panels.map(it => it.ring)); j.flats = j.flats.filter(f => !glass.has(f.ring)); return j;
   },
   walk(code, on = true) { on ? player.keys.add(code) : player.keys.delete(code); player.enabled = true; },
-  get games() { return games; }, get pillion() { return pillion; },
+  get games() { return games; }, get pillion() { return pillion; }, get sitting() { return sitting; }, get emotes() { return emotes; }, get col() { return col; },
   get player() { return player; }, get bike() { return bike; }, get character() { return character; }, get net() { return net; }, get others() { return others; }, get state() { return state; },
 };
 

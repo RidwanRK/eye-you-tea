@@ -120,7 +120,7 @@ export class ServerLink {
     if (!this.welcomed || !force && (document.hidden || now - this.lastSent < SEND_MS - 8)) return; // 8: not a frame late at 60 fps
     if (!force && this.ws.bufferedAmount > 1000) return; // the network is holding back: where I was is no use by the time it goes
     const s = this.getState(); if (!s) return;
-    const key = [r2(s.x), r2(s.y), r2(s.h), r2(s.a), s.ride, s.solo, r2(s.steer)].join(), moved = !s.aboard && key !== this.lastKey; // on the back of a motorbike the server moves me (server/room.js)
+    const key = [r2(s.x), r2(s.y), r2(s.h), r2(s.a), s.ride, s.solo, s.sit, s.emote, r2(s.steer)].join(), moved = !s.aboard && key !== this.lastKey; // on the back of a motorbike the server moves me (server/room.js)
     if (!force && !moved && !this.moving && now - this.lastSent < STILL_EVERY) return;
     this.moving = moved; this.lastKey = key; this.lastSent = now;
     this.send(encodeStateMessage(s, now));

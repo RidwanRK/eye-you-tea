@@ -4,6 +4,7 @@
 // centre's plate and a basin on a stand, then the entrance under a curved green canopy, with a ramp beside its steps.
 // Bay widths and heights from a photograph taken from the brick road; the inside of the laundry from a 2025 student film.
 import * as THREE from 'three';
+import { seat } from './props.js';
 import { box, cylinder, metricUV, inward } from './kit.js';
 import { edge, put, wall, coping } from './buildings.js';
 import { ccw, flatGeometry, shapeFromRing } from './util.js';
@@ -93,7 +94,7 @@ export function medical(poly, ctx) {
   room(f, { x0: d0 - 0.2, x1: d1 + 0.2, z0: IN, z1: BACK - 0.3, floor: FL, ceil: 3.45, wallHex: 0xb9d3c0 });
   tone(0xe9ebe6, mid - 1.0, mid - 0.05, FL, FL + 2.1, IN, IN + 0.05, 'paintIn'); tone(0x8d9a92, mid - 0.2, mid - 0.13, FL + 1.0, FL + 1.12, IN, IN + 0.09, 'paintIn'); // inner door
   for (const [x, c] of [[mid + 0.35, 0xf4f2ea], [mid + 0.75, 0xf4f2ea], [mid + 1.15, 0xe8d9a0]]) tone(c, x - 0.13, x + 0.13, FL + 1.35, FL + 1.75, IN, IN + 0.015, 'paintIn');
-  tone(0x3f6f5a, d0 - 0.15, d0 + 0.27, FL + 0.4, FL + 0.46, IN + 0.6, IN + 2.6, 'paintIn'); for (const z of [IN + 0.7, IN + 2.45]) tone(0x4a4f50, d0 - 0.12, d0 + 0.22, FL, FL + 0.4, z, z + 0.05, 'paintIn'); stop(d0 + 0.05, IN + 0.7, d0 + 0.05, IN + 2.5, 0.2); // bench
+  tone(0x3f6f5a, d0 - 0.15, d0 + 0.27, FL + 0.4, FL + 0.46, IN + 0.6, IN + 2.6, 'paintIn'); for (const z of [IN + 0.7, IN + 2.45]) tone(0x4a4f50, d0 - 0.12, d0 + 0.22, FL, FL + 0.4, z, z + 0.05, 'paintIn'); stop(d0 + 0.05, IN + 0.7, d0 + 0.05, IN + 2.5, 0.2); for (const z of [1, 1.6, 2.2]) seat(col, e.m, d0 + 0.06, FL + 0.46, IN + z, [1, 0]); // bench
   slab('tube', mid - 0.6, mid + 0.6, 3.38, 3.43, -2.3, -2.25);
   col.addFloor(...at(mid, 1.3), ...at(mid, 0.35), (d1 - d0) / 2, 0, FL); col.addFloor(...at(mid, 0.36), ...at(mid, IN), (d1 - d0) / 2 + 0.2, FL);
   // the ramp: a landing beside the top step, then down along the front to the right, a steel rail along its edge
