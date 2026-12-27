@@ -40,7 +40,8 @@ the site (`wrangler.jsonc`): pushing to `main` publishes both.
   (`shared/protocol.js`), so they add no bytes and no messages: each game works out the movement itself. The campus's seats
   are in `data/collision.json`, written by whatever builds them (`Collision.addSeat`); a player who says they are sitting
   is let into one of those places, where nobody could stand. Two who take the same seat at once see it settled by their
-  own games: the one with the higher id gets up.
+  own games: the one with the higher id gets up. Petting a cat (`src/modes/petting.js`) is an emote too: cats are where the
+  clock says, so each game finds the cat in front of the player by itself.
 - **Smooth movement.** Every state goes with the time it was true. The server turns a player's clock into its own
   from the quickest of their recent messages, which takes out what the network added on the way up (`when` in
   `server/room.js`). The game draws others a little in the past, between the two states either side of the time drawn
@@ -86,6 +87,9 @@ send, and this one is judged from where players already say they are.
 - **In the game.** Registering is asked again every second until the server answers. E or a click never leaves the line:
   X twice does, from anywhere. The call takes a player out of the pause menu, and reaches a tab in the background too
   (its title says so). On new glass the game waits for the server's word, however slow the network.
+- **One message, one place.** The status box says how you stand, the prompt what you can press, the big captions only what
+  just happened to you. The chat is told only that someone is waiting for others to play (not sent to them:
+  `Room.announce(text, skip)`) and who won, the first across.
 - **Who is seen.** Contestants still in a match come first in the snapshots, so that a crowd watching from the plaza
   does not push them out of the 30 players each watcher is sent.
 - **The match** (`shared/games/glass.js`). When it is called the contestants are moved up to the cafeteria roof deck:
@@ -107,6 +111,22 @@ send, and this one is judged from where players already say they are.
   a second. The Room checks the form, adds the player's `id` and passes it on; it does not know the games. Those watching
   run the same game half a second behind and never decide a result. One player is shown at each game, and nobody else is
   shown to whoever is playing.
+
+## Coins and the shop
+
+- **Who keeps them.** Each wallet is a small Durable Object of its own (`Wallet` in `server/channel.js`), found by a random
+  key the browser makes on the first visit and keeps (`src/coins.js`), so it is the same in every copy of the campus. Only
+  the copies of the campus can reach it. A game says whose wallet is its own (`{ t: 'wallet', key }`), never how much is in
+  it; it is told (`{ t: 'coins', coins, change }`). The key is never passed on to other players. There are no accounts:
+  whoever has the key has the coins, and clearing the site's data loses them.
+- **Winning** (`server/purse.js`, `REWARDS` in `shared/coins.js`). Glass panels are judged by the server. Goals and runs are
+  worked out in the player's own game, so the server can only check that the result is possible: the player is at the spot
+  and in the game, a kick or a hit came before it, it is paid once, and results come no faster than one in 3.5 s (4 at once,
+  for a connection that was stuck). A modified game could still claim goals at the pace of someone who never misses. Closing
+  that would take running the ball and the keeper on the server.
+- **Buying.** `{ t: 'buy', item }`: the server checks that they are at the counter, takes the price from the wallet, and
+  answers with `item`, or `{ t: 'coins', no: why }`. The food in someone's hand travels in the state's flags byte, in place
+  of an emote; food they have not bought in the last 15 minutes is taken out before anyone sees it.
 
 ## Measured (December 2026, a laptop running the server locally)
 

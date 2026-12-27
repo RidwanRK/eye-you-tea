@@ -4,7 +4,7 @@
 //   enter()             play begins in this mode
 //   update(dt, real)    every frame while playing; dt is capped at 50 ms for smoothing, real is the time that passed
 //   exit()              play in this mode ends
-// g: what a mode may use, from main.js: { player, hud, audio, toast, $, audioEnv }, pillion (pillion.js) and sitting (sitting.js)
+// g: what a mode may use, from main.js: { player, hud, audio, toast, $, audioEnv }, pillion (pillion.js) , sitting (sitting.js), petting (petting.js) and shop (src/shop.js)
 export class FreeRoam {
   constructor(g) { this.g = g; this.prompt = ''; this.hint = 0; }
 
@@ -16,8 +16,8 @@ export class FreeRoam {
   update(dt, real) {
     const { player, hud, audio, $ } = this.g;
     player.update(real);
-    hud.update(player, dt);
-    const rider = this.g.pillion?.near(), text = rider ? `Ride with ${rider.name}` : this.g.sitting?.near() ? 'Sit down' : player.nearBike ? 'Ride the motorbike' : '';
+    hud.update(player);
+    const rider = this.g.pillion?.near(), cat = this.g.petting?.near(), text = this.g.shop?.near() ? 'Buy food and tea' : rider ? `Ride with ${rider.name}` : cat ? 'Pet the cat' : this.g.sitting?.near() ? 'Sit down' : player.nearBike ? 'Ride the motorbike' : '';
     if (text !== this.prompt) { this.prompt = text; if (text) $('promptTxt').textContent = text; $('prompt').classList.toggle('show', !!text); }
     audio.update(dt, { ...this.g.audioEnv(), roll: player.riding ? player.speed : 0, engine: player.riding ? { v: player.speed, thr: player.bike.throttle } : null });
     if (this.hint > 0 && (this.hint -= dt) <= 0) $('hint').style.opacity = 0;
@@ -32,6 +32,7 @@ export class FreeRoam {
     const { toast } = this.g;
     if (r === 'on') toast('W throttle · S brake · A D steer · Shift boost · E get off', 5000);
     else if (r === 'fast') toast('Slow down to get off', 1800);
+    else if (r === 'noroom') toast('No room for the motorbike here', 1800);
     else if (r === 'blocked') toast('No room to get off here', 1800);
   }
 }

@@ -42,7 +42,7 @@ export class Sitting {
     const other = this.sitter(q), first = other && other.id < net.link.id; // two at once: one of us has to give way
     if (keys && this.ready || first) { if (first) toast(`${other.name} is sitting here`, 2000); setMode(freeRoam); return; }
     player.sitOn(q, col.floor(q.x, q.y, q.top), dt);
-    hud.update(player, dt);
+    hud.update(player);
     audio.update(dt, { ...this.g.audioEnv(), roll: 0, engine: null });
   }
   // up again, where I stood before

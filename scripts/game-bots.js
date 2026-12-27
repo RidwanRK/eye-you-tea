@@ -31,7 +31,7 @@ const world = { col, spawn: { x: 35, y: 0, heading: 0 } };
 let seed = 11; const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
 const between = (a, b) => a + rand() * (b - a);
 const yawTo = (dx, dy) => Math.atan2(-dx, dy); // shared/sim.js walks towards (-sin yaw, cos yaw)
-const HOP = 0.55, RESULTS = G.TIMES.results;
+const RESULTS = G.TIMES.results;
 // the way to the circle from the plaza
 const ROUTE = [[46, 9], [G.BOOTH.x, G.BOOTH.y - 0.5]];
 const names = new Map(); // id -> name, for the news
@@ -197,9 +197,8 @@ class Bot {
   flyTick(dt) {
     const A = this.air, s = this.s; if (!A) return;
     if (A.st === 'hop') {
-      A.t = Math.min(1, A.t + dt / HOP); const k = A.t;
-      s.x = A.from.x + (A.to.x - A.from.x) * k; s.y = A.from.y + (A.to.y - A.from.y) * k; s.h = A.from.h + (A.to.h - A.from.h) * k + Math.sin(Math.PI * k) * 0.75; s.speed = 3;
-      if (k >= 1) this.land();
+      A.t = Math.min(A.leap.time, A.t + dt); Object.assign(s, G.along(A.leap, A.t)); s.speed = Math.hypot(A.leap.vx, A.leap.vy);
+      if (A.t >= A.leap.time) this.land();
     } else if (A.st === 'fall') {
       A.vz -= 9.8 * dt; s.h += A.vz * dt;
       const floor = col.floor(s.x, s.y, s.h);
@@ -219,8 +218,10 @@ class Bot {
     }
   }
   hop(row, side) {
-    const s = this.s, to = row < G.ROWS ? G.centre(G.panel(row, side)) : { x: G.FINISH.x1 - between(0.8, 2.5), y: side ? 0.9 : -0.9, h: G.FINISH.h };
-    this.air = { st: 'hop', from: { x: s.x, y: s.y, h: s.h }, to, t: 0, row, side }; s.heading = -Math.PI / 2;
+    const s = this.s, d = G.START;
+    if (this.row < 0) { s.x = Math.min(s.x, d.x0 + 0.5); if (!G.landing(s.x, s.y, row, side)) s.y = side ? 0.5 : -0.5; } // to the edge first, as a player walks there
+    const to = G.landing(s.x, s.y, row, side) || (row < G.ROWS ? G.centre(G.panel(row, side)) : { x: G.FINISH.x1 - 0.8, y: s.y, h: G.FINISH.h });
+    this.air = { st: 'hop', leap: G.leap({ x: s.x, y: s.y, h: s.h }, to), to, t: 0, row, side }; s.heading = Math.atan2(to.x - s.x, s.y - to.y);
   }
   land() {
     const { row, side, to } = this.air; Object.assign(this.s, { x: to.x, y: to.y, h: to.h, speed: 0 });

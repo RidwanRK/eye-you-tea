@@ -1,6 +1,6 @@
 // Your own player: turns keys and mouse into steps of the shared simulation (sim.js), draws the result
 // smoothly between steps, and moves the camera. WASD relative to the camera, Shift to run, Space to jump,
-// E for the motorbike, mouse orbit with pointer lock (drag-to-look fallback), scroll zoom, wall-aware camera.
+// E for the motorbike, H to have it come to you, mouse orbit with pointer lock (drag-to-look fallback), scroll zoom, wall-aware camera.
 import * as THREE from 'three';
 import { clamp, lerp, angleTo } from '../shared/math.js';
 import { settings } from './settings.js';
@@ -18,7 +18,8 @@ export class Player {
     this.sim = newPlayer(world); this.prev = copyState(this.sim); this.acc = 0;
     this.press = 0; this.onEvent = null;
     this.crowd = null; // () -> the other explorers near by, to bump into (main.js)
-    this.mask = 0; // keys a mini-game takes away (shared/sim.js KEY bits): on the glass bridge, only jumps
+    this.mask = 0; // keys a mini-game takes away (shared/sim.js KEY bits): on the glass bridge, all but walking
+    this.bound = null; // (sim) -> keeps me on a mini-game's floor, after every step
     this.riding = false; this.carried = false; this.grab = null; // grab: takes the mouse instead of the camera (src/emote-wheel.js)
     this.emote = 0; this.low = false; this.eyeH = EYE; // the emote being done, whether it is on the ground; the height the camera looks at
     this.lookIdle = 9; this.eye = new THREE.Vector3();
@@ -45,6 +46,7 @@ export class Player {
   }
   get nearBike() { return nearBike(this.sim); }
   use() { this.press |= KEY.USE; }
+  callBike() { this.press |= KEY.CALL; }
   respawn() { this.press |= KEY.RESPAWN; }
   faceSpawn() { this.yaw = this.sim.heading + Math.PI; this.eye.set(0, 0, 0); this.prev = copyState(this.sim); this.camDist = this.zoom; }
 
@@ -58,6 +60,7 @@ export class Player {
       this.prev = copyState(this.sim);
       this.happened(step(this.sim, keys, this.yaw, this.world));
       if (this.crowd) this.makeRoom(this.crowd());
+      this.bound?.(this.sim);
     }
     const h0 = this.heading;
     this.show(dt);
@@ -84,6 +87,13 @@ export class Player {
     this.moveTo(seat.x, seat.y, h, seat.a, 0); this.seated = true;
     this.char.root.position.set(seat.x, h, -seat.y); this.char.root.rotation.set(0, seat.a, 0);
     this.char.update(dt, 0, false); perform(this.char, dt, this.emote, seat.top - h);
+    this.updateCamera(dt);
+  }
+  // Walking up to a cat and petting it, instead of update() (src/modes/petting.js); line: the cat's back, for the hand.
+  pet(x, y, h, heading, speed, line, dt) {
+    this.moveTo(x, y, h, heading, speed);
+    this.char.root.position.set(x, h, -y); this.char.root.rotation.set(0, heading, 0);
+    this.char.update(dt, speed, false); perform(this.char, dt, this.emote, null, line);
     this.updateCamera(dt);
   }
   // And off either, on foot at a place.

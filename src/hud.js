@@ -1,19 +1,15 @@
-// Labels over buildings, the info card, and the minimap that turns with the camera.
+// Labels over buildings, and the minimap that turns with the camera.
 import * as THREE from 'three';
-import { distToPoly } from './util.js';
 import { shirtColor } from './others.js';
 import { asset } from './assets.js';
 
 const MM = { S: 2, X0: -330, Y1: 260, RANGE: 150 };
-const SHOW = 15, HIDE = 20, LABEL_RANGE = 120, MAX_LABELS = 6;
+const LABEL_RANGE = 120, MAX_LABELS = 6;
 
 export class HUD {
   constructor(landmarks, camera, col) {
     this.lm = landmarks; this.camera = camera; this.col = col; this.enabled = true;
     this.layer = document.getElementById('labels');
-    this.card = document.getElementById('card');
-    this.cardName = document.getElementById('cardName'); this.cardFloors = document.getElementById('cardFloors'); this.cardText = document.getElementById('cardText');
-    this.current = null; this.tick = 0;
     for (const l of landmarks) {
       const d = document.createElement('div'); d.className = 'lbl'; d.textContent = l.name; d.style.opacity = 0;
       this.layer.appendChild(d); l.el = d; l.anchor = new THREE.Vector3(l.x, l.labelH, -l.y);
@@ -23,9 +19,8 @@ export class HUD {
     this.v = new THREE.Vector3();
   }
   setLabels(on) { this.enabled = on; if (!on) for (const l of this.lm) l.el.style.opacity = 0; }
-  update(player, dt) {
+  update(player) {
     this.labels();
-    if ((this.tick += dt) > 0.1) { this.tick = 0; this.infoCard(player); }
     this.minimap(player);
   }
   labels() {
@@ -48,28 +43,6 @@ export class HUD {
       l.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%) scale(${(1 - Math.min(0.25, d / 480)).toFixed(3)})`;
     });
   }
-  infoCard(p) {
-    let best = null, bd = Infinity;
-    for (const l of this.lm) {
-      let d = Infinity;
-      for (const a of l.area) d = Math.min(d, distToPoly(p.x, p.y, a));
-      if (d < bd) { bd = d; best = l; }
-    }
-    if (this.current && this.current !== best) {
-      const cd = Math.min(...this.current.area.map(a => distToPoly(p.x, p.y, a)));
-      if (cd > HIDE || bd < SHOW) this.hide();
-    }
-    if (!this.current && best && bd < SHOW) this.show(best);
-    if (this.current && bd > HIDE && best === this.current) this.hide();
-  }
-  show(l) {
-    this.current = l;
-    this.cardName.textContent = l.name;
-    this.cardFloors.textContent = l.floors ? `${l.floors} floor${l.floors > 1 ? 's' : ''}${l.id.endsWith('hall') && l.id !== 'ub_hall' ? ' per wing' : ''}` : '';
-    this.cardText.textContent = l.text;
-    this.card.classList.add('show');
-  }
-  hide() { this.current = null; this.card.classList.remove('show'); }
   minimap(p) {
     const c = this.ctx, N = this.mm.width, R = N / 2;
     const k = (R / MM.RANGE) / MM.S; // canvas px per image px

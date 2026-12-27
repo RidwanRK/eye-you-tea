@@ -15,6 +15,7 @@ import { cleanName, cleanText } from '../shared/names.js';
 import { decodeStateMessage, encodeState, encodeSnapshot, encodeMinimap, PROTOCOL } from '../shared/protocol.js';
 import { PILLION } from '../shared/pillion.js';
 import { PlazaGames } from './games.js';
+import { Purse, memoryBank } from './purse.js';
 
 /** @typedef {import('../shared/protocol.js').WireState} WireState */
 /** @typedef {import('../shared/collision.js').Collision} Collision */
@@ -24,7 +25,8 @@ import { PlazaGames } from './games.js';
  * @typedef {{ t: number, at: number, tick: number }} Sent */
 /** s: the state believed, at: when it arrived, t: when it was true (server time), bytes: s as sent to others,
  * clock: for turning the sender's clock into ours (`when`), sent: what this player has been sent of each one near
- * @typedef {{ id: number, conn: Conn, name: string, shirt: number, s: WireState | null, at: number, t: number, bytes: Uint8Array | null, clock: { lo: number, prev: number, since: number } | null, sent: Map<number, Sent>, strikes: number[], count: number, window: number, said: number[], muted: boolean, texts: number, over: number, key: string, warp: { x: number, y: number, h: number, until: number, again: number } | null, on: number, pillion: number, boarded: number }} Player
+ * @typedef {{ id: number, conn: Conn, name: string, shirt: number, s: WireState | null, at: number, t: number, bytes: Uint8Array | null, clock: { lo: number, prev: number, since: number } | null, sent: Map<number, Sent>, strikes: number[], count: number, window: number, said: number[], muted: boolean, texts: number, over: number, key: string, warp: { x: number, y: number, h: number, until: number, again: number } | null, on: number, pillion: number, boarded: number, wallet: string }} Player
+ * wallet: the secret key of their coins (server/purse.js), '' until they have said it
  * on: whose motorbike they are on the back of, pillion: who is on the back of theirs (ids, 0 for nobody), boarded: when
  * they last got on one
  * key: a secret their game made up, to get their place in a mini-game back after losing the connection ('' if none)
@@ -47,16 +49,16 @@ const TEXT_MAX = 1024;
 export const HISTORY = 30, CHAT_GAP = 1500, CHAT_BURST = 5, CHAT_WINDOW = 10000; // a line per 1.5 s, at most 5 in 10 s
 
 export class Room {
-  /** @param {{ col: Collision, spawn: { x: number, y: number }, capacity?: number, now?: () => number, games?: { min?: number, random?: () => number } }} o
-   * games.min: how many contestants a mini-game needs (1 in a private room, for trying them alone) */
-  constructor({ col, spawn, capacity = CAPACITY, now = () => Date.now(), games = {} }) {
+  /** @param {{ col: Collision, spawn: { x: number, y: number }, capacity?: number, now?: () => number, games?: { min?: number, random?: () => number }, bank?: import('./purse.js').Bank }} o
+   * games.min: how many contestants a mini-game needs (1 in a private room, for trying them alone); bank: keeps the coins */
+  constructor({ col, spawn, capacity = CAPACITY, now = () => Date.now(), games = {}, bank = memoryBank() }) {
     this.col = col; this.spawn = spawn; this.capacity = capacity; this.now = now;
     /** @type {Map<number, Player>} */
     this.players = new Map();
     this.nextId = 1; this.lastMap = 0; this.ticks = 0;
     /** @type {Line[]} */
     this.chat = [];
-    this.games = new PlazaGames(this, games);
+    this.games = new PlazaGames(this, games); this.purse = new Purse(this, bank);
     this.adopted = false; // players from before a restart: their games are told that nobody rides with anybody now
   }
   get size() { return this.players.size; }
@@ -83,15 +85,15 @@ export class Room {
   }
 
   // A connection that was already here before the server restarted (server/channel.js): same id, same name.
-  /** @param {Conn} conn @param {{ id: number, name?: string, shirt?: number, muted?: boolean, key?: string }} was */
+  /** @param {Conn} conn @param {{ id: number, name?: string, shirt?: number, muted?: boolean, key?: string, wallet?: string }} was */
   adopt(conn, was) {
-    const p = this.player(was.id, conn, was.name || '', was.shirt || 0, this.now()); p.muted = !!was.muted; p.key = was.key || ''; this.adopted = true;
+    const p = this.player(was.id, conn, was.name || '', was.shirt || 0, this.now()); p.muted = !!was.muted; p.key = was.key || ''; p.wallet = was.wallet || ''; this.adopted = true;
     this.players.set(was.id, p);
     this.nextId = Math.max(this.nextId, was.id + 1);
   }
 
   /** @param {number} id @param {Conn} conn @param {string} name @param {number} shirt @param {number} now @returns {Player} */
-  player(id, conn, name, shirt, now) { return { id, conn, name, shirt, s: null, at: now, t: 0, bytes: null, clock: null, sent: new Map(), strikes: [], count: 0, window: now, said: [], muted: false, texts: 0, over: 0, key: '', warp: null, on: 0, pillion: 0, boarded: -Infinity }; }
+  player(id, conn, name, shirt, now) { return { id, conn, name, shirt, s: null, at: now, t: 0, bytes: null, clock: null, sent: new Map(), strikes: [], count: 0, window: now, said: [], muted: false, texts: 0, over: 0, key: '', warp: null, on: 0, pillion: 0, boarded: -Infinity, wallet: '' }; }
 
   /** @param {number} id */
   leave(id) {
@@ -114,7 +116,7 @@ export class Room {
     if (p.on) return; // on the back of a motorbike they are where it is, whatever their game still says
     const s = m.s, ok = this.plausible(p, s, now);
     if (ok === 'wait') return; // on its way back to the glass bridge
-    if (ok) { p.s = s; p.at = now; p.t = this.when(p, m.stamp, now); p.bytes = encodeState(s); this.games.moved(p, now); this.carry(p, now); }
+    if (ok) { this.purse.check(p, s); p.s = s; p.at = now; p.t = this.when(p, m.stamp, now); p.bytes = encodeState(s); this.games.moved(p, now); this.carry(p, now); }
     else {
       p.strikes = p.strikes.filter(t => now - t < STRIKE_WINDOW); p.strikes.push(now);
       if (p.strikes.length > STRIKES) this.kick(id, 'moved where no one can', true);
@@ -137,18 +139,21 @@ export class Room {
       if (!was) { p.conn.send(JSON.stringify({ t: 'players', players: [...this.players.values()].filter(q => q !== p && q.name).map(q => ({ id: q.id, name: q.name, shirt: q.shirt })), chat: this.chat })); this.games.welcome(p); this.tellRides(p); }
     } else if (m.t === 'chat') this.say(p, m.text);
     else if (m.t === 'ride') { if (m.off === 1) this.alight(p, 'self'); else this.board(p, m.on); }
+    else if (m.t === 'wallet') this.purse.open(p, m.key);
+    else if (m.t === 'buy') this.purse.buy(p, m.item);
     else if (m.t === 'game' && m.g === 'sport') this.sport(p, m);
     else if (m.t === 'game' && p.name) this.games.text(p, m);
     else if (m.t === 'ping' && typeof m.c === 'number') p.conn.send(JSON.stringify({ t: 'pong', c: m.c, s: this.now() }));
   }
 
   // What happens in a game someone plays alone (penalties, the nets), passed on to those near enough to see it. The server
-  // knows nothing of these games: it only sees to it that this is a short list of numbers. (src/games/watch.js reads it.)
+  // knows nothing of these games but what pays (server/purse.js): it sees to it that this is a short list of numbers. (src/games/watch.js reads it.)
   /** @param {Player} p @param {Record<string, unknown>} m */
   sport(p, m) {
     const { k, ev, T, d } = m, s = p.s;
     if (!p.name || !s || typeof k !== 'string' || typeof ev !== 'string' || !WORD.test(k) || !WORD.test(ev) || !Number.isFinite(T)) return;
     if (!Array.isArray(d) || d.length > 20 || !d.every(Number.isFinite)) return;
+    this.purse.sport(p, k, ev, d); // coins for a goal or runs
     const data = JSON.stringify({ t: 'game', g: 'sport', id: p.id, k, ev, T, d });
     for (const q of this.players.values()) if (q !== p && q.name && q.s && Math.hypot(q.s.x - s.x, q.s.y - s.y) <= RANGE) q.conn.send(data);
   }
@@ -182,7 +187,7 @@ export class Room {
   carry(d, now) {
     const p = d.pillion ? this.players.get(d.pillion) : undefined; if (!p || !p.s || !d.s) return;
     if (!d.s.ride) { this.alight(p, 'stopped'); return; }
-    p.s = { ...p.s, x: d.s.x, y: d.s.y, h: d.s.h, a: d.s.a, v: 0, ride: false, solo: false, sit: false, emote: 0 };
+    p.s = { ...p.s, x: d.s.x, y: d.s.y, h: d.s.h, a: d.s.a, v: 0, ride: false, solo: false, sit: false, emote: 0, food: 0 };
     p.at = now; p.t = Math.max(p.t + 1, d.t); p.bytes = encodeState(p.s);
   }
   /** To a newcomer (if anyone rides with anyone), or to everyone. @param {Player} [to] */
@@ -211,12 +216,14 @@ export class Room {
     this.line({ id: p.id, name: p.name, text, time: now });
   }
   // A line from the game itself, such as who won a mini-game.
-  /** @param {string} text */
-  announce(text) { const t = cleanText(text); if (t) this.line({ id: 0, name: '', text: t, time: this.now() }); }
-  /** @param {Line} l */
-  line(l) {
+  // skip: ids of those it is not shown to, as their screen tells them already
+  /** @param {string} text @param {number[]} [skip] */
+  announce(text, skip) { const t = cleanText(text); if (t) this.line({ id: 0, name: '', text: t, time: this.now() }, skip); }
+  /** @param {Line} l @param {number[]} [skip] */
+  line(l, skip = []) {
     this.chat.push(l); if (this.chat.length > HISTORY) this.chat.shift();
-    this.broadcast(JSON.stringify({ t: 'chat', ...l }));
+    const data = JSON.stringify({ t: 'chat', ...l });
+    for (const p of this.players.values()) if (p.name && !skip.includes(p.id)) p.conn.send(data);
   }
 
   // Could someone playing the game have got there? (Their own computer runs the same rules: these are only limits.)

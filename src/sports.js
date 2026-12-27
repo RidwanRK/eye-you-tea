@@ -86,7 +86,7 @@ function basketball({ c, l, rot }, batch, col) {
 function cricketNet(batch, col) {
   const b = brush(batch, col, place(232.6, 28.6, 0.054)), W = 3.9, L = 15.4, H = 3.1, n = 5; // x across, z along (southwards)
   for (let i = 0; i <= n; i++) { const z = -L / 2 + i * L / n; for (const s of [-1, 1]) { b.rod(0x5a5e61, 0.04, H, s * W / 2, 0, z, 6); b.tone(CEMENT, 0.28, 0.12, 0.28, s * W / 2, 0.06, z); } b.tone(0x5a5e61, W, 0.06, 0.06, 0, H, z); }
-  for (const s of [-1, 1]) { b.tone(0x5a5e61, 0.06, 0.06, L, s * W / 2, H, 0); sheet(b, 'chain', s * W / 2, -L / 2, s * W / 2, L / 2, 0.02, H); b.stop(s * W / 2, -L / 2, s * W / 2, L / 2, 0.08); }
+  for (const s of [-1, 1]) { b.tone(0x5a5e61, 0.06, 0.06, L, s * W / 2, H, 0); sheet(b, 'chainSide', s * W / 2, -L / 2, s * W / 2, L / 2, 0.02, H); b.stop(s * W / 2, -L / 2, s * W / 2, L / 2, 0.08); }
   sheet(b, 'chainEnd', -W / 2, L / 2, W / 2, L / 2, 0.02, H); b.stop(-W / 2, L / 2, W / 2, L / 2, 0.08); // the end net (faded while batting: src/games/nets.js)
   b.put('ramp', 1.9, 0.05, 13.4, 0, 0.025, -1.2); b.put('netTarget', 1.1, 0.7, 0.08, 1.2, 0.35, L / 2 - 0.4); // bat-width target against the end net
   const o = brush(batch, col, place(227.6, 42.6, 0.054)); o.put('ramp', 1.9, 0.05, 10, 0, 0.025, 0);

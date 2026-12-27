@@ -27,6 +27,7 @@ export class Solo {
     const c = this.g.camera; c.fov = 60; c.updateProjectionMatrix();
   }
   // Tell those near by what happened, with the numbers they need to show it (EVENTS in src/games/watch.js).
+  // The server pays out coins for goals and runs from these too (server/purse.js).
   emit(ev, ...d) { if (this.watching) return; this.beat = 0; this.s.emit(this.key, ev, this.T, d); }
   // the game's clock, which stops while it is paused; they hear from it every second at least
   tell(real) { this.T += real; this.beat += real; if (this.beat >= 1) this.emit('tick', ...this.score()); }
@@ -38,8 +39,8 @@ export class Solo {
     P.x = x; P.y = y; P.h = 0; P.heading = heading; P.speed = speed;
     const r = P.char.root; r.position.set(x, 0, -y); r.rotation.set(0, heading, 0);
   }
-  // the rest of the frame, as in free roam: the map, the info card, sounds
-  frame(dt) { this.g.hud.update(this.g.player, dt); this.g.audio.update(dt, { ...this.g.audioEnv(), roll: 0, engine: null }); }
+  // the rest of the frame, as in free roam: the map, sounds
+  frame(dt) { this.g.hud.update(this.g.player); this.g.audio.update(dt, { ...this.g.audioEnv(), roll: 0, engine: null }); }
   // ease the camera towards where the game wants it
   camera(dt, pos, look, fov = 60, k = 4) {
     const c = this.cam, cam = this.g.camera;

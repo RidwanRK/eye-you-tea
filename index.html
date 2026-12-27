@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>EYE YOU TEA</title>
-<meta name="description" content="EYE YOU TEA is a realistic 3D walk-through of the Islamic University of Technology campus in Gazipur, Bangladesh. You walk a student around red-brick halls, arches, ponds and palm-lined paths in third person, with building labels, info cards and a turning minimap. It looks like an open-world exploration game or an architectural walkthrough of a university campus.">
+<meta name="description" content="EYE YOU TEA is a realistic 3D walk-through of the Islamic University of Technology campus in Gazipur, Bangladesh. You walk a student around red-brick halls, arches, ponds and palm-lined paths in third person, with building labels and a turning minimap. It looks like an open-world exploration game or an architectural walkthrough of a university campus.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <style>
-:root{color-scheme:dark;--ink:#f4efe8;--ink2:#cfc6bb;--card:rgba(255,255,255,.94);--cardink:#22201d;--brick:#a5523b;--accent:#e0b25c}
+:root{color-scheme:dark;--ink:#f4efe8;--ink2:#cfc6bb;--brick:#a5523b;--accent:#e0b25c}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:#1b1714;color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -55,6 +55,17 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #chatInput{pointer-events:auto;width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.4);background:rgba(20,16,14,.88);color:#fff}
 #chatInput:disabled{color:#c9b9a5}
 #who{position:absolute;right:131px;top:256px;transform:translateX(50%);display:flex;align-items:center;gap:8px;padding:4px 12px;border-radius:99px;background:rgba(20,16,14,.75);font-size:13px;font-weight:600;white-space:nowrap}
+#coins{position:absolute;right:131px;top:291px;transform:translateX(50%);display:flex;align-items:center;padding:4px 14px;border-radius:99px;background:rgba(20,16,14,.75);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+#coins::before,.coin::after{content:"";display:inline-block;width:14px;height:14px;border-radius:50%;background:#ffd76a;box-shadow:inset 0 0 0 2px #c98f1d}
+#coins::before{margin-right:7px} .coin::after{margin-left:7px;vertical-align:-2px}
+#coinChange{position:absolute;left:calc(100% + 6px);opacity:0;text-shadow:0 1px 3px #000} #coinChange.won{color:#7df0a8} #coinChange.paid{color:#ffb09a}
+#coins.bump #coinChange{animation:coin 1.8s ease-out} @keyframes coin{0%{opacity:0;translate:0 10px}15%,70%{opacity:1;translate:0 0}100%{opacity:0;translate:0 -12px}}
+#shop{position:absolute;right:16px;top:330px;width:270px;max-height:calc(100vh - 356px);overflow:auto;background:rgba(20,16,14,.88);border:1px solid rgba(224,178,92,.5);border-radius:12px;padding:10px 12px;pointer-events:auto}
+@media (max-height:760px){#shop{right:262px;top:16px;max-height:calc(100vh - 32px)}} /* no room under the minimap: beside it */
+#shop h3{margin:0;font-size:15px} #shopSay{margin:2px 0 7px;font-size:13px;line-height:1.35;color:#f3d98b;min-height:2.7em} #shop small{display:block;margin-top:7px;font-size:12px;line-height:1.35;color:var(--ink2)}
+#shopList button{display:flex;align-items:center;width:100%;min-height:0;padding:4px 8px;border:1px solid transparent;border-radius:7px;background:none;font-size:14px;text-align:left}
+#shopList button.on{border-color:var(--accent);background:rgba(224,178,92,.16)} #shopList button.dear{color:#a89c90}
+#shopList span{flex:1} #shop kbd{background:var(--accent);color:#1b1410;border-radius:5px;padding:0 7px;margin-right:9px;font:700 12px/1.6 ui-monospace,monospace}
 #start .menu{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
 .panel{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(10,8,7,.62)}
 .panel .box{background:#201a17;border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:26px 28px;width:min(560px,92vw);max-height:88vh;overflow:auto;text-align:left}
@@ -72,9 +83,6 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #labels{position:absolute;inset:0;overflow:hidden}
 .lbl{position:absolute;left:0;top:0;transform:translate(-50%,-100%);background:rgba(255,255,255,.92);color:#2a201b;border-radius:7px;padding:3px 9px;font-size:14px;font-weight:600;white-space:nowrap;box-shadow:0 2px 10px rgba(0,0,0,.25);will-change:transform,opacity}
 .lbl::after{content:"";position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-bottom:0;border-top-color:rgba(255,255,255,.92)}
-#card{position:absolute;left:18px;bottom:18px;width:min(360px,40vw);background:var(--card);color:var(--cardink);border-radius:12px;padding:12px 16px;box-shadow:0 6px 24px rgba(0,0,0,.3);transform:translateY(16px);opacity:0;transition:transform .25s,opacity .25s}
-#card.show{transform:none;opacity:1}
-#card h3{margin:0;font-size:16px} #card .fl{font-size:12px;color:#6a5d53;margin:1px 0 4px} #card p{margin:0;font-size:14px;color:#3a322d}
 #mm{position:absolute;right:16px;top:16px;width:230px;height:230px;border-radius:50%;box-shadow:0 4px 18px rgba(0,0,0,.4);border:3px solid rgba(255,255,255,.85);background:#55705a}
 #hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(20,16,14,.7);border-radius:8px;padding:7px 14px;font-size:13px;color:var(--ink);transition:opacity .6s}
 #attr{position:absolute;right:12px;bottom:8px;font-size:11px;color:rgba(255,255,255,.85);text-shadow:0 1px 3px rgba(0,0,0,.8)}
@@ -94,12 +102,13 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #gamePrompt kbd,#gameBox kbd{background:#e8467c;color:#fff;border-radius:6px;padding:1px 8px;margin:0 6px 0 2px;font:700 13px/1.5 ui-monospace,monospace}
 #gameBox{position:absolute;left:50%;top:58px;transform:translateX(-50%);background:rgba(12,10,12,.86);border:1px solid rgba(232,70,124,.55);border-radius:10px;padding:6px 16px;font:600 14px/1.6 ui-monospace,Consolas,monospace;letter-spacing:.04em;text-align:center;max-width:94vw;text-transform:uppercase}
 #gameBox .t{display:inline-block;color:#ff3b3b;font-size:22px;font-weight:800;margin:0 12px;font-variant-numeric:tabular-nums;text-shadow:0 0 10px rgba(255,59,59,.55)}
-#gameBox .me{color:#f7c6d6}
+#gameBox .me{color:#7df0a8} #gameBox small{display:block;font:500 13px/1.6 system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--ink2)}
+#gameBox.bump{animation:boxBump .7s ease-out} @keyframes boxBump{0%{scale:.9}35%{scale:1.08;box-shadow:0 0 0 6px rgba(232,70,124,.4)}100%{scale:1}}
 .meter{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);width:240px;height:12px;border-radius:6px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.4);overflow:hidden}
 .meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3be38d,#ffd23f)} .meter.hot i{background:linear-gradient(90deg,#ffd23f,#ff3b3b)}
 #gameFeed{margin-top:2px;font-size:12px;color:rgba(255,255,255,.7);text-transform:none;letter-spacing:0}
 #caption{position:absolute;left:50%;top:27%;transform:translate(-50%,-50%);text-align:center;font:800 30px/1.25 ui-monospace,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.85);opacity:0;transition:opacity .35s;white-space:pre-line;max-width:92vw}
-#caption.show{opacity:1} #caption.red{color:#ff4040} #caption.green{color:#3be38d} #caption small{display:block;font-size:15px;letter-spacing:.08em;font-weight:600;opacity:.85;margin-top:6px}
+#caption.show{opacity:1} #caption.red{color:#ff4040} #caption.green{color:#3be38d} #caption small{display:block;color:#fff;text-shadow:0 1px 3px #000,0 0 12px rgba(0,0,0,.9);font-size:15px;letter-spacing:.08em;font-weight:600;opacity:.85;margin-top:6px}
 #flash{position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(255,0,40,0) 35%,rgba(255,0,40,.55));opacity:0;transition:opacity .9s}
 #flash.on{opacity:1;transition:none}
 .tag.num{border-left-color:#e8467c} .tag.out{filter:grayscale(1) brightness(.65);text-decoration:line-through} .tag .no{color:#ff8fb2;font-family:ui-monospace,monospace;margin-right:6px} .tag .no:empty{display:none}
@@ -121,9 +130,10 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
   <div id="tags"></div>
   <div id="chat"><div id="chatLog" role="log" aria-live="polite" aria-label="Chat"></div><form id="chatForm" class="hidden"><input id="chatInput" maxlength="140" autocomplete="off" enterkeyhint="send" aria-label="Chat message"></form></div>
   <div id="who"></div>
+  <div id="coins" aria-label="Coins"><span id="coinCount">0</span><span id="coinChange"></span></div>
+  <div id="shop" class="hidden" role="group" aria-label="West Shop menu"><h3>West Shop</h3><div id="shopSay" role="status" aria-live="polite"></div><div id="shopList"></div><small><kbd>1</kbd>to <kbd style="margin-left:7px">8</kbd>buy · <kbd>Q</kbd>or walk away to leave</small><small id="shopEarn"></small></div>
   <canvas id="mm" width="460" height="460" aria-label="Minimap"></canvas>
-  <div id="card" role="status" aria-live="polite"><h3 id="cardName"></h3><div class="fl" id="cardFloors"></div><p id="cardText"></p></div>
-  <div id="hint">WASD move · Shift run · Space jump · E motorbike, sit · G emotes · Mouse look · Enter chat · L labels · N mute · Esc menu</div>
+  <div id="hint">WASD move · Shift run · Space jump · E motorbike, sit · H call motorbike · G emotes · Mouse look · Enter chat · L labels · N mute · Esc menu</div>
   <div id="prompt"><kbd>E</kbd><span id="promptTxt">Ride the motorbike</span></div>
   <div id="gamePrompt" aria-live="polite"></div>
   <div id="gameBox" class="hidden" role="status" aria-live="polite"><div id="gameLine"></div><div id="gameFeed"></div></div>
@@ -192,8 +202,11 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
       <kbd>Shift</kbd><span>Run</span>
       <kbd>Space</kbd><span>Jump</span>
       <kbd>E</kbd><span>Get on or off the motorbike (it is marked on the minimap)</span>
+      <kbd>H</kbd><span>On foot: bring your motorbike to you, wherever it is</span>
       <kbd>E</kbd><span>Next to someone who has stopped their motorbike: ride on the back, and get off again once it slows down</span>
       <kbd>E</kbd><span>Next to a bench or a chair: sit down. E again, or moving, gets you up</span>
+      <kbd>E</kbd><span>Next to a cat: pet it, and it purrs. E again, or moving, stops</span>
+      <kbd>E</kbd><span>At the West Shop counter in the CDS: buy food and tea with coins. 1 to 8 buy, Q or walking away leaves. Coins come from the mini-games: 5 a goal, 1 a run, 5 a glass panel crossed</span>
       <kbd>G</kbd><span>Emotes: hold it, move the mouse towards one and let go. 1 to 6 do them straight away: wave, salam, clap, cheer, dance, sit on the ground</span>
       <kbd>On the motorbike</kbd><span>W throttle, S brake, A D steer, Shift boost</span>
       <kbd>Mouse</kbd><span>Look around (click the view first)</span>
@@ -202,8 +215,8 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
       <kbd>E</kbd><span>At the booth by the cafeteria: register for the glass bridge, then go anywhere: you are taken to it when your match starts. At a penalty spot or in the cricket net: play</span>
       <kbd>X</kbd><span>Twice: leave the line for the glass bridge</span>
       <kbd>Penalties</kbd><span>Mouse aims, hold Space for power and let go, Q stops</span>
-      <kbd>Cricket nets</kbd><span>Space or click to swing as the ball arrives, Shift held as well lofts it, Q stops</span>
-      <kbd>Q E</kbd><span>On the glass bridge: jump to the left or right panel of the next row (A D too, once on the glass)</span>
+      <kbd>Cricket nets</kbd><span>Space or click to swing as the ball arrives, Shift held as well lofts it, Q stops. Over the nets 6, past the bowler 4, side nets 2 or 1</span>
+      <kbd>Space</kbd><span>On the glass bridge: jump to the outlined panel, the one you are facing (or that W A S D point at)</span>
       <kbd>L</kbd><span>Building labels on/off</span>
       <kbd>N</kbd><span>Mute</span>
       <kbd>Esc</kbd><span>Pause menu</span>

@@ -9,11 +9,11 @@ import { clamp, lerp, angleTo } from './math.js';
  * @typedef {{ x: number, y: number, h: number, pitch: number, heading: number, v: number, steer: number, lean: number, throttle: number, footDown: number }} BikeState */
 /** @typedef {{ x: number, y: number, h: number, vx: number, vy: number, vz: number, heading: number, speed: number, ride: boolean, bike: BikeState }} PlayerState */
 /** @typedef {{ col: Collision, spawn: { x: number, y: number, heading: number } }} World spawn.heading is a map angle, as in campus.json */
-/** @typedef {'on' | 'off' | 'fast' | 'blocked' | 'respawn' | null} StepEvent */
+/** @typedef {'on' | 'off' | 'fast' | 'blocked' | 'respawn' | 'called' | 'noroom' | null} StepEvent */
 
 export const TICK = 1 / 60;
-// What a player can ask for in one step. USE and RESPAWN are set for a single step per key press.
-export const KEY = { FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, RUN: 16, JUMP: 32, USE: 64, RESPAWN: 128 };
+// What a player can ask for in one step. USE, RESPAWN and CALL are set for a single step per key press.
+export const KEY = { FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, RUN: 16, JUMP: 32, USE: 64, RESPAWN: 128, CALL: 256 };
 
 const WALK = 1.45, RUN = 5.0, GRAV = 9.8, JUMP_V = Math.sqrt(2 * GRAV * 0.5);
 export const RAD = 0.33; // a person on foot
@@ -79,6 +79,7 @@ export function step(s, keys, yaw, world) {
   let event = null;
   if (keys & KEY.RESPAWN) { toSpawn(s, world); return 'respawn'; }
   if (keys & KEY.USE) event = useBike(s, world.col);
+  if (keys & KEY.CALL) event = callBike(s, world.col) ?? event;
   const f = (keys & KEY.FWD ? 1 : 0) - (keys & KEY.BACK ? 1 : 0), r = (keys & KEY.RIGHT ? 1 : 0) - (keys & KEY.LEFT ? 1 : 0), fast = !!(keys & KEY.RUN);
   if (s.ride) ride(s, f, -r, fast, world.col); else walk(s, f, r, yaw, fast, !!(keys & KEY.JUMP), world.col);
   return event;
@@ -100,6 +101,30 @@ function useBike(s, col) {
   Object.assign(s, { ride: false, x: spot[0], y: spot[1], heading: b.heading, speed: 0, vx: 0, vy: 0 });
   park(b, b.x, b.y, b.heading);
   return 'off';
+}
+
+// H: the motorbike comes to whoever is standing, wherever it was, and is parked within reach: on their right and facing
+// their way if there is room, else the nearest way round that fits. It stays where it was if nothing does.
+/** @param {PlayerState} s @param {Collision} col @returns {StepEvent} */
+function callBike(s, col) {
+  if (s.ride || !onGround(s, col)) return null;
+  for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) for (const d of [0.95, 1.45]) for (const side of [2, -2, 1, -1, 3, -3, 0, 4]) {
+    const heading = s.heading + turn * Math.PI / 4, [ux, uy] = ahead(s.heading - side * Math.PI / 4), x = s.x + ux * d, y = s.y + uy * d;
+    if (!fits(s, x, y, heading, col)) continue;
+    park(s.bike, x, y, heading); s.bike.h = s.h; settle(s.bike, col);
+    return 'called';
+  }
+  return 'noroom';
+}
+// Whether a motorbike can be parked at x, y for someone standing at s: clear of them and of walls, none of those in
+// between, and with both tyres on even ground about as high as theirs.
+/** @param {PlayerState} s @param {number} x @param {number} y @param {number} heading @param {Collision} col */
+function fits(s, x, y, heading, col) {
+  const [dx, dy] = ahead(heading), [kx, ky] = keepOut({ ...s.bike, x, y, heading }, s.x, s.y), [cx, cy] = clear(x, y, dx, dy, s.h, col);
+  if (Math.hypot(kx - s.x, ky - s.y) > 1e-6 || Math.hypot(cx - x, cy - y) > 1e-6 || col.blocked(x - dx * REAR, y - dy * REAR, 0.24, s.h)) return false;
+  if ([0.25, 0.5, 0.75].some(k => col.blocked(s.x + (x - s.x) * k, s.y + (y - s.y) * k, 0.2, s.h))) return false;
+  const [h, pitch] = bikeGround(col, x, y, heading, s.h), rise = -Math.tan(pitch);
+  return Math.abs(h - s.h) < 0.35 && Math.abs(rise) <= RAMP && FEEL.every(k => Math.abs(col.floor(x + dx * k, y + dy * k, s.h) - h - rise * k) <= KERB);
 }
 
 // Where someone getting off a motorbike stands: to its left, else the right, else behind, wherever there is room (a

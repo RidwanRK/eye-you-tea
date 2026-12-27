@@ -234,6 +234,7 @@ export function buildMaterials(data) {
   // materials, so that while batting there the game can leave them out, as they stand between its camera and the wicket
   // (src/games/nets.js)
   M.chainEnd = M.chain.clone();
+  M.chainSide = M.chain.clone(); // its side nets: while someone bats, nets that give take their place
   M.netTarget = new THREE.MeshStandardMaterial({ color: 0xb4552c, roughness: 0.8 });
   M.plainWhite = new THREE.MeshStandardMaterial({ color: 0xe6e6e2, roughness: 0.85 });
   M.nuFacade = new THREE.MeshStandardMaterial({ map: nuFacade(), roughness: 0.8 });

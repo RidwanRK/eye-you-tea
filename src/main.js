@@ -13,7 +13,9 @@ import { buildWorld } from './world.js';
 import { FreeRoam } from './modes/free-roam.js';
 import { Pillion } from './modes/pillion.js';
 import { Sitting } from './modes/sitting.js';
+import { Petting } from './modes/petting.js';
 import { Emotes } from './emote-wheel.js';
+import { Shop } from './shop.js';
 import { Collision } from '../shared/collision.js';
 import { loadCharacter } from './character.js';
 import { Motorbike } from './motorbike.js';
@@ -39,7 +41,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SHORT = { ab1: 'Acad 1', ab2: 'Acad 2', ab3: 'Acad 3', north_hall: 'North Hall', south_hall: 'South Hall', ub_hall: 'UB Hall', mosque: 'Mosque', cafeteria: 'Cafeteria', auditorium: 'Auditorium', admin: 'Admin', students_centre: 'Gym', cds: 'CDS', female_hall: 'Female Hall', east_field: 'Field', gate5: 'Five Gates', main_gate: 'Main Gate', courts: 'Courts', tree_park: 'Tree Park' };
 
 let grass = null, fans, rooms = [], cats, fish;
-let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, net, others, chat, freeRoam, games, pillion, sitting, emotes;
+let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, net, others, chat, freeRoam, games, pillion, sitting, emotes, shop, petting;
 let presetName, preset, state = 'loading', flyT = 0, trans = null, mode = null, perf, benching = false, frameNo = 0, compiling = 0;
 const audio = new Ambience();
 const clock = new THREE.Timer();
@@ -118,6 +120,12 @@ async function boot() {
   freeRoam.g.pillion = games.g.pillion = pillion;
   sitting = new Sitting({ net, player, hud, audio, audioEnv, toast, $, col, games, pillion, setMode, getMode: () => mode, freeRoam });
   freeRoam.g.sitting = games.g.sitting = sitting;
+  // petting the campus cats
+  petting = new Petting({ cats, player, hud, audio, audioEnv, toast, col, games, pillion, sitting, setMode, getMode: () => mode, freeRoam });
+  freeRoam.g.petting = games.g.petting = petting; others.cats = cats;
+  // the shopkeeper in the CDS, and the coins won in the mini-games to pay them with
+  shop = new Shop({ net, scene, camera, player, others, character, hud, audio, audioEnv, toast, $, games, data, useSun, setMode, getMode: () => mode, freeRoam });
+  shop.g.sitting = sitting; freeRoam.g.shop = games.g.shop = shop;
   emotes = new Emotes({ player, sitting, $, setMode, getMode: () => mode, freeRoam });
   // other explorers to bump into: those near, on the same level, and not in a game alone (it is theirs, and the next to
   // play it stands where they do)
@@ -154,7 +162,7 @@ function setupQuality() {
   if (csm) { csm.remove(); for (const l of csm.lights) l.dispose(); csm.dispose(); }
   csm = createSun(scene, camera, preset);
   for (const m of Object.values(M)) useSun(m);
-  for (const r of [character.root, bike.group, others.group, games?.glass.group, games?.sports.group].filter(Boolean)) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) useSun(m); });
+  for (const r of [character.root, bike.group, others.group, games?.glass.group, games?.sports.group, shop?.group].filter(Boolean)) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) useSun(m); });
   for (const m of others.shirts.values()) useSun(m); // dyed shirts not being worn just now
   if (water) { scene.remove(water); water.material.uniforms?.mirrorSampler?.value.renderTarget?.dispose(); water.geometry.dispose(); water.material.dispose(); }
   water = buildWater(data, preset, M); water.userData.noAO = true; scene.add(water);
@@ -316,13 +324,13 @@ const onCampusNow = () => ['enter', 'play', 'pause'].includes(state);
 function myState() {
   if (!onCampusNow()) return null;
   const b = bike, still = state === 'pause';
-  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, solo: !!games?.sports.playing(), steer: b.steer, lean: b.lean, thr: still ? 0 : b.throttle, foot: b.footDown, shirt: settings.shirt, aboard: !!pillion?.aboard, sit: !!sitting?.on, emote: player.emote };
+  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, solo: !!games?.sports.playing(), steer: b.steer, lean: b.lean, thr: still ? 0 : b.throttle, foot: b.footDown, shirt: settings.shirt, aboard: !!pillion?.aboard, sit: !!sitting?.on, emote: player.emote, food: shop?.holding || 0 };
 }
 function startNet() {
   net = new Net(myState); hud.peers = net.peers;
   const quietUntil = () => performance.now() < (startNet.t || Infinity) + 4000;
-  net.onJoin = p => { if (onCampusNow() && !quietUntil()) toast(`${p.name} joined the campus`, 2500); };
-  net.onLeave = p => { if (onCampusNow() && !quietUntil()) toast(`${p.name} left`, 2000); };
+  net.onJoin = p => { if (onCampusNow() && !quietUntil() && !games?.playing()) toast(`${p.name} joined the campus`, 2500); };
+  net.onLeave = p => { if (onCampusNow() && !quietUntil() && !games?.playing()) toast(`${p.name} left`, 2000); };
   net.onNotice = text => toast(text, 8000);
   setInterval(showOnline, 500); showOnline();
 }
@@ -402,8 +410,9 @@ function wireUI() {
     if (e.code === 'Escape') { if (state === 'play' || state === 'enter') pause(); else if (state === 'pause' && !panelsOpen()) resume(); else closePanels(); }
     if (state !== 'play') return;
     if (['Enter', 'NumpadEnter', 'Slash'].includes(e.code) && !e.repeat) { e.preventDefault(); chat.open(); return; } // kept out of the box: it opens empty
-    if (emotes.key(e) || pillion.key(e) || sitting.key(e) || games.key(e)) return;
+    if (shop.key(e) || emotes.key(e) || pillion.key(e) || petting.key(e) || sitting.key(e) || games.key(e)) return;
     if (e.code === 'KeyE' && !e.repeat) player.use();
+    if (e.code === 'KeyH' && !e.repeat && mode === freeRoam) player.callBike();
     if (e.code === 'KeyL') { settings.labels = !settings.labels; saveSettings(); hud.setLabels(settings.labels); toast(settings.labels ? 'Labels on' : 'Labels off', 1500); }
     if (e.code === 'KeyN') { settings.muted = !settings.muted; saveSettings(); audio.applyVolume(); toast(settings.muted ? 'Sound off' : 'Sound on', 1500); }
   });
@@ -446,7 +455,7 @@ function frame() {
     trans.t += real / (reduceMotion ? 0.01 : 2.4);
     const k = clamp(trans.t, 0, 1), e = k * k * (3 - 2 * k);
     camera.position.lerpVectors(trans.from, to, e); camera.quaternion.slerpQuaternions(trans.fromQ, toQ, e);
-    hud.update(player, dt);
+    hud.update(player);
     if (k >= 1) { state = 'play'; player.enabled = true; }
   } else if (state === 'play') {
     emotes.update(real); mode.update(dt, real);
@@ -456,6 +465,7 @@ function frame() {
   others.update(dt, net.peers, onCampusNow());
   pillion?.follow(dt); // on the back of a motorbike that has just been moved
   games?.update(dt, real);
+  shop?.tick(dt, state === 'play');
   chat?.update();
   if (grass && player) grass.update(player.x, player.y);
   fans.userData.turn(dt, camera.position.x, -camera.position.z);
@@ -463,7 +473,7 @@ function frame() {
     r.group.visible = Math.hypot(camera.position.x - r.x, -camera.position.z - r.y) < r.reach && camera.position.y < 25;
     if (r.group.visible && r.spin && !reduceMotion) r.spin(dt);
   }
-  cats.update(dt, camera.position, player); fish.update(dt, camera.position, player, state === 'play');
+  cats.update(dt, camera.position, player); audio.purrs(cats.purring); fish.update(dt, camera.position, player, state === 'play');
   scene.userData.sky.position.copy(camera.position);
   csm.update(); scheduleCascades(csm, frameNo++);
   composer.render(dt);
@@ -502,7 +512,7 @@ window.EYT = {
     const j = col.toJSON(), glass = new Set(games?.glass.panels.map(it => it.ring)); j.flats = j.flats.filter(f => !glass.has(f.ring)); return j;
   },
   walk(code, on = true) { on ? player.keys.add(code) : player.keys.delete(code); player.enabled = true; },
-  get games() { return games; }, get pillion() { return pillion; }, get sitting() { return sitting; }, get emotes() { return emotes; }, get col() { return col; },
+  get games() { return games; }, get pillion() { return pillion; }, get sitting() { return sitting; }, get emotes() { return emotes; }, get shop() { return shop; }, get petting() { return petting; }, get cats() { return cats; }, get audio() { return audio; }, get col() { return col; },
   get player() { return player; }, get bike() { return bike; }, get character() { return character; }, get net() { return net; }, get others() { return others; }, get state() { return state; },
 };
 

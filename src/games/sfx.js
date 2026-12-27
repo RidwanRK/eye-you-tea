@@ -45,7 +45,10 @@ export class Sfx {
   }
   kick() { this.note('sine', [160, 50], 0, 0.15, 0.25); this.noise(0, 0.06, 0.12, 400, 1600); }
   // willow on leather: a short hollow knock with a crack on top
-  bat() { this.note('triangle', [1250, 900], 0, 0.07, 0.16); this.note('sine', [620, 480], 0, 0.12, 0.12); this.noise(0, 0.05, 0.3, 1800, 5200); }
+  // v: how well it was hit, 0 (a thin edge, or the toe) .. 1 (the middle)
+  bat(v = 1) { const f = 1.35 - 0.35 * v; this.note('triangle', [1250 * f, 900 * f], 0, 0.07, 0.06 + 0.12 * v); this.note('sine', [620 * f, 480 * f], 0, 0.06 + 0.08 * v, 0.03 + 0.11 * v); this.noise(0, 0.05, 0.1 + 0.22 * v, 1800, 5200); }
+  coin() { this.note('square', 988, 0, 0.09, 0.025); this.note('square', 1319, 0.08, 0.35, 0.025); this.note('sine', 2637, 0.08, 0.3, 0.02); }
+  till() { this.noise(0, 0.08, 0.12, 900, 3200); this.note('triangle', 2093, 0.09, 0.5, 0.06); this.note('sine', 3136, 0.09, 0.6, 0.03); for (let i = 0; i < 3; i++) this.note('triangle', 3400 + i * 420, 0.2 + i * 0.07, 0.1, 0.02); }
   whistle() { const c = this.ctx; if (!c) return; for (const [at, len] of [[0, 0.16], [0.22, 0.38]]) { this.note('sine', 3150, at, len, 0.05); this.note('square', 3170, at, len, 0.012); } }
   clang() { for (const [f, v] of [[523, 0.09], [1047, 0.05], [1568, 0.035], [2350, 0.02]]) this.note('sine', f, 0, 1.4, v); this.noise(0, 0.05, 0.15, 2000, 6000); }
   swish() { this.noise(0, 0.5, 0.12, 900, 2800); }

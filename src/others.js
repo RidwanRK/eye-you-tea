@@ -9,7 +9,11 @@ import * as THREE from 'three';
 import { Motorbike } from './motorbike.js';
 import { clamp } from './util.js';
 import { bikeGround } from '../shared/sim.js';
-import { perform, EMOTES } from './emotes.js';
+import { perform, EMOTES, PET } from './emotes.js';
+import { MENU } from '../shared/coins.js';
+import { food } from './food.js';
+import { holdFood } from './carry.js';
+import { M } from './materials.js';
 
 const TAG_RANGE = 70, BUBBLE_RANGE = 40, BUBBLE_FOR = 6000;
 // Players further away cost less. Beyond NEAR they are left out of the shading (AO) pass and their limbs move at half
@@ -31,6 +35,7 @@ export class Others {
     this.limit = 24; // how many are drawn at most: set from the quality preset
     this.people = []; this.bikes = []; // students and bikes no longer needed, kept for the next to come along
     this.frame = 0; this.slot = 0;
+    this.cats = null; // the campus cats, for those who pet one (main.js)
     this.said = new Map(); this.bubbles = true; // id -> { text, until }: chat lines shown over heads
   }
   say(id, text) { this.said.set(id, { text, until: performance.now() + BUBBLE_FOR }); }
@@ -46,13 +51,21 @@ export class Others {
     c.standUp(); c.root.rotation.order = 'YXZ'; c.root.visible = true; this.group.add(c.root);
     const tag = document.createElement('div'); tag.className = 'tag'; tag.style.setProperty('--c', shirtColor(p.s.shirt)); this.layer.appendChild(tag);
     const bub = document.createElement('div'), no = document.createElement('span'), nm = document.createElement('span'); bub.className = 'bub'; no.className = 'no'; tag.append(bub, no, nm);
-    const o = { p, c, tag, bub, no, nm, bike: null, x: p.s.x, y: p.s.y, h: p.s.h, up: 0, a: p.s.a, v: 0, tall: 2, riding: false, shadow: true, slot: this.slot++, acc: 0, fresh: true };
+    const o = { p, c, tag, bub, no, nm, bike: null, x: p.s.x, y: p.s.y, h: p.s.h, up: 0, a: p.s.a, v: 0, tall: 2, riding: false, shadow: true, slot: this.slot++, acc: 0, fresh: true, food: 0, meal: null, ate: 0 };
     this.castShadow(o, true); this.shown.set(p.id, o); return o;
   }
   remove(id) {
     const o = this.shown.get(id); if (!o) return;
-    this.group.remove(o.c.root); this.dropBike(o); o.tag.remove(); this.shown.delete(id);
+    this.carry(o, 0); this.group.remove(o.c.root); this.dropBike(o); o.tag.remove(); this.shown.delete(id);
     if (this.people.length < this.limit) this.people.push(o.c); else o.c.dispose();
+  }
+  // the food in their hand (its number in MENU, 0 for none), in step with their limbs
+  carry(o, n, step = 0, limbs = false) {
+    if (n !== o.food) {
+      o.meal?.removeFromParent(); o.meal = null; o.food = n; o.ate = 0;
+      if (MENU[n - 1]) { o.meal = food(MENU[n - 1].look, M.paint); o.meal.visible = false; o.meal.castShadow = o.shadow; o.c.root.add(o.meal); }
+    }
+    if (o.meal && limbs) { o.ate += step; holdFood(o.c, o.meal, MENU[n - 1], o.ate); o.meal.visible = true; }
   }
   dropBike(o) {
     if (!o.bike) return;
@@ -101,10 +114,11 @@ export class Others {
 
     const driver = this.driverOf?.(p.id), on = driver ? this.myBike(driver) || this.shown.get(driver)?.bike : null; // null too while the driver is still drawn on foot
     if (on) {
-      this.dropBike(o); o.x = on.x; o.y = on.y; o.h = on.h; o.a = on.heading; o.up = 0; o.riding = true;
+      this.dropBike(o); this.carry(o, 0); o.x = on.x; o.y = on.y; o.h = on.h; o.a = on.heading; o.up = 0; o.riding = true;
       root.position.copy(on.group.position); root.rotation.copy(on.group.rotation);
       if (limbs) o.c.pillion(step, on);
     } else if (s.ride) {
+      this.carry(o, 0);
       if (!o.bike) { o.bike = this.bikes.pop() || new Motorbike(this.bikeMats); o.bike.group.visible = drawn; o.bike.group.traverse(m => { if (m.isMesh) m.castShadow = o.shadow; }); this.group.add(o.bike.group); }
       const b = o.bike; b.ridden = true; b.x = o.x; b.y = o.y; b.heading = o.a; b.v = o.v;
       const [gh, pitch] = bikeGround(this.col, o.x, o.y, o.a, s.h); b.h = o.h = gh; b.pitch = pitch; // on the ground under its tyres, as their own computer has it
@@ -117,7 +131,8 @@ export class Others {
       if (seat) { o.x = seat.x; o.y = seat.y; o.a = seat.a; o.h = this.col.floor(seat.x, seat.y, seat.top); o.v = o.up = 0; }
       o.tall += ((seat ? 1.6 : EMOTES[s.emote - 1]?.low ? 1.25 : 2) - o.tall) * ease(6);
       root.position.set(o.x, o.h, -o.y); root.rotation.set(0, o.a, 0);
-      if (limbs) { o.c.update(step, o.v < 0.05 ? 0 : o.v, o.up > 0.02); perform(o.c, step, s.emote, seat ? seat.top - o.h : null); }
+      if (limbs) { o.c.update(step, o.v < 0.05 ? 0 : o.v, o.up > 0.02); perform(o.c, step, s.emote, seat ? seat.top - o.h : null, s.emote === PET ? this.cats?.stroked(o.x, o.y, o.h, o.a) : null); }
+      this.carry(o, s.food || 0, step, limbs);
     }
     const at = this.staged?.(p.id); if (at) { root.visible = false; o.x = at.x; o.y = at.y; o.h = 0; } // their game draws them (src/games/watch.js); the name stays here
     this.label(o, tags && drawn);

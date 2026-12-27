@@ -46,6 +46,13 @@ function plaza() {
 const crowd = (p, n, prefix = 'P') => Array.from({ length: n }, (_, i) => { const w = p.inCircle(`${prefix}${i}`); p.register(w); return w; });
 
 describe('lining up', () => {
+  it('tells the chat that someone is waiting, but not the one who is', () => {
+    const p = plaza(), a = p.inCircle('A'), b = p.arrive('B', 0, 0);
+    const chat = w => w.c.sent.filter(d => typeof d === 'string').map(d => JSON.parse(d)).filter(m => m.t === 'chat');
+    p.register(a);
+    expect(chat(a)).toEqual([]);
+    expect(chat(b).map(l => l.text)).toEqual(['A wants to play the glass bridge: join at the pink circle.']);
+  });
   it('takes a registration only from inside the pink circle, on foot', () => {
     const p = plaza();
     const a = p.inCircle('Anika'), far = p.arrive('Bilal', 30, 0), rider = p.arrive('Chandni', C.x, C.y - 1);
@@ -244,6 +251,33 @@ describe('private rooms', () => {
   });
 });
 
+describe('jumping on the glass', () => {
+  const west = [-1, 0], mid = (row, side) => G.centre(G.panel(row, side));
+  it('is ballistic: constant speed over the ground, gravity alone in the air, down exactly where it was aimed', () => {
+    const from = mid(3, 0), to = G.landing(from.x, from.y, 4, 1), l = G.leap(from, to), dt = 0.01;
+    const [a, b, c] = [0.2, 0.2 + dt, 0.2 + 2 * dt].map(t => G.along(l, t));
+    expect((c.h - 2 * b.h + a.h) / dt ** 2).toBeCloseTo(-9.8, 3);
+    expect(c.x - b.x).toBeCloseTo(b.x - a.x, 9);
+    const end = G.along(l, l.time); for (const k of ['x', 'y', 'h']) expect(end[k]).toBeCloseTo(to[k], 9);
+  });
+  it('can reach either panel of the next row from the middle of any, at a speed a person can manage', () => {
+    for (let row = 0; row < G.ROWS; row++) for (const side of [0, 1]) for (const next of [0, 1]) {
+      const from = mid(row, side), to = G.landing(from.x, from.y, row + 1, next); expect(to).toBeTruthy();
+      const l = G.leap(from, to); expect(Math.hypot(l.vx, l.vy, l.vz)).toBeLessThan(6); expect(l.time).toBeGreaterThan(0.5); expect(l.time).toBeLessThan(0.8);
+      if (row + 1 < G.ROWS) expect(G.panelAt(to.x, to.y, to.h)).toBe(G.panel(row + 1, next)); else expect(G.onFinish(to.x, to.y, to.h)).toBe(true);
+    }
+  });
+  it('goes to the panel being faced: straight on, across, and nowhere when facing away from them all', () => {
+    const { x, y } = mid(5, 0); // the left one, looking west
+    expect(G.target(x, y, 5, 0, ...west)).toMatchObject({ row: 6, side: 0 });
+    expect(G.target(x, y, 5, 0, -1, 1)).toMatchObject({ row: 6, side: 1 }); // forward and right together
+    expect(G.target(x, y, 5, 0, 0, 1)).toMatchObject({ row: 5, side: 1 });
+    expect(G.target(x, y, 5, 0, 0, -1)).toBeNull();
+    expect(G.target(G.START.x0 + 0.5, 0.6, -1, -1, ...west)).toMatchObject({ row: 0, side: 1 });
+    expect(G.target(G.START.x1 - 0.5, 0, -1, -1, ...west)).toBeNull(); // too far back on the deck
+  });
+});
+
 describe('the glass bridge', () => {
   const ready = () => {
     const p = plaza(), [a, b] = crowd(p, 2);
@@ -327,6 +361,22 @@ describe('the glass bridge', () => {
     for (let row = 0; row < G.ROWS; row++) { const c = G.centre(G.panel(row, games.cur.tempered[row])); later(600); a.go(c.x, c.y, { h: c.h }); }
     later(600); a.go(G.FINISH.x1 - 1, 0, { h: G.FINISH.h }); later(100);
     expect(b.last('done')).toMatchObject({ id: a.id, place: 1 });
+  });
+
+  it('believes a whole crossing by real jumps, told ten times a second', () => {
+    const { later, run, a, games } = ready();
+    run(G.TIMES.ready);
+    let at = { x: G.START.x0 + 0.4, y: 0.4, h: G.START.h };
+    for (let row = 0; row <= G.ROWS; row++) {
+      const to = G.landing(at.x, at.y, row, games.cur.tempered[row] ?? 0), l = G.leap(at, to);
+      for (let t = 0; t < l.time; t += 0.1) { a.go(...Object.values(G.along(l, t)).slice(0, 2), { h: G.along(l, t).h }); expect(a.at().h).toBeCloseTo(G.along(l, t).h, 1); later(100); }
+      a.go(to.x, to.y, { h: to.h }); later(300); at = to;
+    }
+    expect(a.last('done')).toMatchObject({ id: a.id, place: 1 });
+    // the chat hears who won, and nothing else about the match
+    run(G.TIMES.play);
+    const chat = a.c.sent.filter(d => typeof d === 'string').map(d => JSON.parse(d)).filter(m => m.t === 'chat').map(m => m.text);
+    expect(chat.filter(t => !t.includes('wants to play'))).toEqual([`${a.name} won the glass bridge.`]);
   });
 
   it('never tells anyone which side holds before it is stood on', () => {

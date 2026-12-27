@@ -12,7 +12,8 @@
   },
   "durable_objects": {
     "bindings": [
-      { "name": "CHANNELS", "class_name": "Channel" }
+      { "name": "CHANNELS", "class_name": "Channel" },
+      { "name": "WALLETS", "class_name": "Wallet" }
     ]
   },
   // the free plan allows only Durable Objects that keep their data in SQLite
@@ -20,6 +21,8 @@
     { "tag": "v1", "new_sqlite_classes": ["Channel"] },
     { "tag": "v2", "new_sqlite_classes": ["Race", "Board"] },
     // the motorbike races were taken out: their objects, and the leaderboards they kept, are deleted
-    { "tag": "v3", "deleted_classes": ["Race", "Board"] }
+    { "tag": "v3", "deleted_classes": ["Race", "Board"] },
+    // everyone's coins, one small object each (server/purse.js)
+    { "tag": "v4", "new_sqlite_classes": ["Wallet"] }
   ]
 }

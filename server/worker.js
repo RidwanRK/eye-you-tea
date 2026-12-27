@@ -3,7 +3,7 @@
 //                       full), or to a private room (?room=name)
 //   /admin/…            for moderators, with the ADMIN_TOKEN secret (docs/SERVER.md); off when the secret is not set
 //   anything else       the game's files
-export { Channel } from './channel.js';
+export { Channel, Wallet } from './channel.js';
 
 const ROOM = /^[a-z0-9-]{1,24}$/, CHANNELS = 50;
 

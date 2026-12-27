@@ -1,7 +1,7 @@
 // What the glass bridge puts on campus: the glass, the booth where people register, and the countdown boards with red
 // digits.
 import * as THREE from 'three';
-import { PANELS, BOOTH, FINISH } from '../../shared/games/glass.js';
+import { LEN, WIDE, PANELS, BOOTH, FINISH } from '../../shared/games/glass.js';
 
 const facing = (dx, dy) => Math.atan2(dx, -dy);
 const PINK = 0xe8467c;
@@ -37,8 +37,8 @@ export const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return
 export class GlassView {
   constructor(col, useSun) {
     this.col = col; this.group = new THREE.Group();
-    this.glass = new THREE.MeshStandardMaterial({ color: 0xbfeee0, transparent: true, opacity: 0.3, roughness: 0.05, metalness: 0.3, depthWrite: false });
-    this.known = new THREE.MeshStandardMaterial({ color: 0xc8ffe0, emissive: 0x2fd47a, emissiveIntensity: 0.18, transparent: true, opacity: 0.38, roughness: 0.05, metalness: 0.3, depthWrite: false });
+    this.glass = new THREE.MeshStandardMaterial({ color: 0xcfe2f2, transparent: true, opacity: 0.3, roughness: 0.05, metalness: 0.3, depthWrite: false });
+    this.known = new THREE.MeshStandardMaterial({ color: 0x6df0a4, emissive: 0x2fd47a, emissiveIntensity: 0.55, transparent: true, opacity: 0.6, roughness: 0.05, metalness: 0.3, depthWrite: false });
     useSun(this.glass); useSun(this.known);
     const geo = new THREE.BoxGeometry(1, 0.035, 1);
     this.panels = PANELS.map(p => {
@@ -48,6 +48,11 @@ export class GlassView {
       col.addFlat(ring, p.h); // only on this computer: the server judges the bridge by itself (server/games.js)
       return { p, m, ring, state: '' };
     });
+    // the outline of the panel a jump would land on
+    const L = LEN / 2, W = WIDE / 2, b = 0.07, edge = new THREE.Shape([[-L, -W], [L, -W], [L, W], [-L, W]].map(p => new THREE.Vector2(...p)));
+    edge.holes.push(new THREE.Path([[-L + b, -W + b], [-L + b, W - b], [L - b, W - b], [L - b, -W + b]].map(p => new THREE.Vector2(...p))));
+    this.aim = new THREE.Mesh(new THREE.ShapeGeometry(edge).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23f, side: THREE.DoubleSide, toneMapped: false }));
+    this.aim.visible = false; this.aim.userData.noAO = true; this.group.add(this.aim);
     // the booth on the plaza, and a board at the far end of the bridge, facing the contestants and the plaza
     this.booth = new Board(2.4, 1.5, 384).at(BOOTH.x, BOOTH.y, 2.3, -0.55, -0.85);
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.6, 8), new THREE.MeshStandardMaterial({ color: PINK, roughness: 0.5 }));
@@ -57,6 +62,8 @@ export class GlassView {
     this.shards = []; this.shardGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.14, 0, 0.03, 0.05, 0, 0.12], 3));
     this.shardMat = new THREE.MeshBasicMaterial({ color: 0xd8fff0, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
   }
+  // outline a panel ({ row, side }), or none
+  mark(at) { this.aim.visible = !!at; if (at) { const p = this.item(at.row, at.side).p; this.aim.position.set((p.x0 + p.x1) / 2, p.h + 0.012, -(p.y0 + p.y1) / 2); } }
   item(row, side) { return this.panels[row * 2 + side]; }
   // all the glass back for a new round
   reset() { for (const it of this.panels) { if (it.state === 'broken') this.col.addFlat(it.ring, it.p.h); it.state = ''; it.m.visible = true; it.m.material = this.glass; } }

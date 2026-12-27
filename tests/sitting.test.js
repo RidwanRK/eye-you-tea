@@ -5,11 +5,19 @@ import { Room } from '../server/room.js';
 import { Collision } from '../shared/collision.js';
 import { Smoother } from '../shared/smooth.js';
 import { encodeState, decodeState, encodeStateMessage, PROTOCOL } from '../shared/protocol.js';
-import { EMOTES } from '../src/emotes.js';
+import { EMOTES, PET } from '../src/emotes.js';
 
 const campus = () => Collision.fromJSON(JSON.parse(readFileSync(new URL('../data/collision.json', import.meta.url), 'utf8')));
 
 describe('seats and emotes on the wire', () => {
+  it('has petting a cat as an emote that is not on the wheel, with the hand on the cat however high it lies', () => {
+    const e = EMOTES[PET - 1]; expect(e).toMatchObject({ name: 'Pet a cat', hidden: true }); expect(EMOTES.filter(x => x.hidden)).toHaveLength(1);
+    for (const y of [0.15, 0.5, 0.95]) for (let t = 0.6; t < 5; t += 0.1) {
+      const p = e.pose(t, 0.95, [[-0.1, y + 0.05, 0.5], [0, y, 0.55], [0.1, y, 0.6]]);
+      expect(p.rhand[1]).toBeGreaterThan(y); expect(p.rhand[1]).toBeLessThan(y + 0.2); expect(Object.values(p).flat().every(Number.isFinite)).toBe(true);
+    }
+  });
+
   it('carries every emote with every other flag, in the same 15 bytes', () => {
     expect(EMOTES.length).toBeLessThanOrEqual(15);
     for (let emote = 0; emote < 16; emote++) for (let f = 0; f < 8; f++) {

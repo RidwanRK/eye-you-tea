@@ -36,6 +36,11 @@ export class Ambience {
       const o = ctx.createOscillator(), gain = ctx.createGain(); o.type = type; o.frequency.value = 40 * k; gain.gain.value = g;
       o.connect(gain); gain.connect(this.engineTone); o.start(); return { o, k };
     });
+    // a cat's purr: low noise in about 26 beats a second
+    this.purr = ctx.createGain(); this.purr.gain.value = 0; this.purr.connect(this.master);
+    const beat = ctx.createGain(), osc = ctx.createOscillator(), depth = ctx.createGain(); beat.gain.value = 0.5; beat.connect(this.purr);
+    osc.type = 'triangle'; osc.frequency.value = this.purrHz = 26; depth.gain.value = 0.5; osc.connect(depth); depth.connect(beat.gain); osc.start(); this.purrOsc = osc;
+    for (const [buf, f, g] of [[brown, 130, 1], [white, 330, 0.16]]) { const s = ctx.createBufferSource(), b = bq('bandpass', f, 0.8), v = ctx.createGain(); s.buffer = buf; s.loop = true; v.gain.value = g; s.connect(b); b.connect(v); v.connect(beat); s.start(); }
     this.started = true; this.t = 0;
   }
   applyVolume() { if (this.master) this.master.gain.value = settings.muted ? 0 : settings.volume; }
@@ -60,6 +65,13 @@ export class Ambience {
       this.bird(clamp(env.trees / 30, 0.2, 1));
       this.nextBird = this.t + (1.2 + Math.random() * 4.5) / (0.4 + clamp(env.trees / 25, 0, 1));
     }
+  }
+  // near: how close a purring cat is, 0 (none) to 1. It purrs breathing out and, higher and softer, breathing in.
+  purrs(near) {
+    if (!this.started) return;
+    const now = this.ctx.currentTime, k = (now % 2.1) / 2.1, out = k < 0.55, u = out ? k / 0.55 : (k - 0.55) / 0.45;
+    this.purr.gain.setTargetAtTime(0.55 * near * near * (out ? 1 : 0.6) * Math.min(1, 6 * u, 6 * (1 - u)), now, 0.04);
+    this.purrOsc.frequency.setTargetAtTime(out ? this.purrHz : this.purrHz + 2.5, now, 0.05);
   }
   // Four gears: the note climbs through each and drops at the change, higher with the throttle open.
   motor(e, now) {

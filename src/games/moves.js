@@ -11,6 +11,8 @@
 //   lfoot, rfoot [x, y, z, pitch, yaw]  ankle (pitch > 0: toes down, heel up; yaw > 0: toes turned to the left)
 //   lknee, rknee [x, y, z]   which way the knee points
 //   lhand, rhand [x, y, z]   wrist
+//   larm, rarm [angle, out]  instead of the wrist: a straight arm swung round from the shoulder; 0 hangs down, and on
+//                            through back (pi / 2), up (pi) and forward (3 pi / 2); out: away from the body
 //   lelbow, relbow [x, y, z] which way the elbow points
 //   lpalm, rpalm, lalong, ralong [x, y, z]  the palm's facing and the fingers' direction (else: palm in, fingers on)
 //   lcurl, rcurl             fingers: 0 open, 1 a fist
@@ -48,10 +50,11 @@ export function applyPose(A, p) {
     A.pose(side + 'toe0', [[AX, p[side + 'toe'] || 0]]);
   }
   for (const side of ['l', 'r']) {
-    const hand = p[side + 'hand']; if (!hand) continue;
-    const out = side === 'l' ? 1 : -1, T = new THREE.Vector3(x(hand), hand[1], hand[2]);
+    const hand = p[side + 'hand'], arm = p[side + 'arm']; if (!hand && !arm) continue;
+    const out = side === 'l' ? 1 : -1;
     const e = p[side + 'elbow'] || STAND[side + 'elbow'], palm = p[side + 'palm'] || [-out, 0, 0.15];
-    const limb = A.limbs[side + 'arm'], S = A.root.worldToLocal(limb.up.b.getWorldPosition(_v));
+    const limb = A.limbs[side + 'arm'], S = A.root.worldToLocal(limb.up.b.getWorldPosition(_v)).clone();
+    const T = arm ? new THREE.Vector3(out * L * Math.sin(arm[1]), -Math.cos(arm[0]) * Math.cos(arm[1]), -Math.sin(arm[0]) * Math.cos(arm[1])).multiplyScalar((limb.lu + limb.lf) * 0.985).add(S) : new THREE.Vector3(x(hand), hand[1], hand[2]);
     const along = p[side + 'along'] ? new THREE.Vector3(x(p[side + 'along']), p[side + 'along'][1], p[side + 'along'][2]).normalize() : T.clone().sub(S).normalize();
     const pv = new THREE.Vector3(x(palm), palm[1], palm[2]);
     if (Math.abs(pv.clone().normalize().dot(along)) > 0.97) pv.add(new THREE.Vector3(0, 0, 0.5)); // never along the fingers
@@ -128,6 +131,16 @@ export class Worn {
     this.mesh.quaternion.copy(mq).multiply(qc.multiply(B.restW.clone().invert()));
     B.b.getWorldPosition(this.mesh.position);
   }
+}
+// Turn the head of someone in pose p towards a place in the world: as far as a neck goes. w: how much of it.
+export function watch(A, p, target, w = 1) {
+  const e = A.root.worldToLocal(target.clone()), h = p.hip || STAND.hip, lean = (p.lean || 0) + (p.bend || 0);
+  const dx = e.x * A.leftSign - h[0], dy = e.y - (1.62 + h[1] - lean * 0.12), dz = e.z - h[2] - lean * 0.4, flat = Math.hypot(dx, dz);
+  if (flat < 0.3) return p;
+  let yaw = Math.atan2(dx, dz) - (p.turn || 0) - (p.twist || 0); yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+  if (Math.abs(yaw) > 2.2) return p; // behind them
+  const to = [Math.max(-0.7, Math.min(0.8, Math.atan2(-dy, flat) - lean * Math.cos(yaw) * 0.8)), Math.max(-1.3, Math.min(1.3, yaw)), 0], was = p.head || STAND.head;
+  return { ...p, head: to.map((v, i) => was[i] + (v - was[i]) * w) };
 }
 // World position of a bone (a fresh vector).
 export const at = (A, bone) => A.bones[bone].b.getWorldPosition(new THREE.Vector3());

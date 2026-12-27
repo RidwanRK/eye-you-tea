@@ -10,6 +10,7 @@ const SWITCH = 0.28; // s from one pose to the next
 
 // secs: how long it lasts by itself; 0: until you move or do something else. standing: not from a chair.
 // right: only the right arm is in it (on a chair the left hand stays on the knee).
+// hidden: not on the wheel, done some other way (src/modes/petting.js).
 // The order is what travels (1 = the first): add new ones at the end, at most 15.
 export const EMOTES = [
   { name: 'Wave', secs: 2.6, right: true, pose(t) {
@@ -41,8 +42,24 @@ export const EMOTES = [
     return { ...BASE, hip: [0, 0.13 - hip, -0.12], lean: -0.06, bend: 0.16 + b, head: [-0.06, 0, 0], lfoot: [-0.13, 0.085, 0.2, 0.5, -0.7], rfoot: [0.13, 0.085, 0.34, 0.5, 0.7], lknee: [1, 0.35, 0.45], rknee: [-1, 0.35, 0.45],
       lhand: [0.27, 0.34, 0.2], rhand: [-0.27, 0.34, 0.2], lpalm: [0, -1, 0], rpalm: [0, -1, 0], lalong: [0.25, -0.15, 1], ralong: [-0.25, -0.15, 1], lelbow: [0.8, 0, -0.7], relbow: [-0.8, 0, -0.7] };
   } },
+  { name: 'Pet a cat', secs: 0, standing: true, low: true, hidden: true, pose: petting },
 ];
-export const DANCE = 5, SIT = 6; // their numbers
+export const DANCE = 5, SIT = 6, PET = 7; // their numbers
+
+// Stroking a cat with the right hand, from its head along its back, on one knee; the higher it is, the more upright.
+// line: three points of its fur, from its head to its hips, in my own space (Cats.stroked in src/cats.js).
+const FLOOR_CAT = [[-0.05, 0.27, 0.5], [0, 0.2, 0.6], [0.05, 0.18, 0.72]], STROKE = 1.9;
+function petting(t, hip, line) {
+  const [a, b, c] = line || FLOOR_CAT, up = ease((b[1] - 0.35) / 0.5), k = ease(t / 0.55), far = Math.hypot(b[0], b[2]);
+  const u = (Math.max(0, t - 0.55) % STROKE) / STROKE, down = u < 0.66, v = down ? ease(u / 0.66) : 1 - ease((u - 0.66) / 0.34), lift = down ? 0 : 0.07 * Math.sin((u - 0.66) / 0.34 * Math.PI);
+  const p = [0, 1, 2].map(i => { const m = 2 * b[i] - (a[i] + c[i]) / 2; return (1 - v) * (1 - v) * a[i] + 2 * v * (1 - v) * m + v * v * c[i]; }), L = Math.hypot(p[0] + 0.2, p[2]) || 1, fx = (p[0] + 0.2) / L, fz = p[2] / L; // away from my right shoulder
+  const kneel = { hip: [0, 0.4 - hip, -0.02], lean: 0.25, bend: 0.66 + 0.4 * (far - 0.6) + 1.7 * Math.max(0, 0.3 - b[1]), twist: 0.22, lfoot: [0.15, 0.1, 0.3, 0, 0.15], rfoot: [-0.13, 0.15, -0.3, 0.75, 0], lknee: [0.3, 0.7, 1], rknee: [-0.25, -0.1, 1], rtoe: -0.6,
+    lhand: [0.17, 0.56, 0.3], lpalm: [0, -1, 0.1], lalong: [-0.3, -0.25, 1], lelbow: [0.8, 0.1, -0.6], head: [0.28, 0, 0] };
+  const bent = { hip: [0, -0.04, -0.1], lean: 0.14, bend: 0.45 + 1.2 * Math.max(0, far - 0.5) + 0.5 * Math.max(0, 0.9 - b[1]), twist: 0.2, lfoot: [0.13, 0.1, 0.08, 0, 0.1], rfoot: [-0.13, 0.1, -0.1, 0, -0.1], lknee: [0.08, 0.15, 1], rknee: [-0.08, 0.15, 1], rtoe: 0,
+    lhand: [0.24, 0.83, 0.12], lpalm: [-1, 0, 0.15], lalong: [0.1, -1, 0.2], lelbow: [0.5, -0.3, -0.8], head: [0.3, 0, 0] };
+  const low = { ...BASE, ...mix(kneel, bent, up), rhand: [p[0] - fx * 0.12, p[1] + 0.055 + lift, p[2] - fz * 0.12], rpalm: [0, -1, 0], ralong: [fx, -0.22, fz], relbow: [-0.9, 0.2, -0.4], rcurl: 0.16 };
+  return k < 1 ? mix(BASE, low, k) : low;
+}
 
 // On a seat `top` metres above the feet: hands on the knees.
 function seated(t, hip, top) {
@@ -53,16 +70,16 @@ function seated(t, hip, top) {
 const ARM = ['hand', 'elbow', 'palm', 'along', 'curl'];
 
 // Every time character A is posed, after their walk (A.update): what they are doing on top of it. emote: 0 for none;
-// seat: how high the seat they are on is above their feet, or null. Poses run into each other, and back into the walk.
+// seat: how high the seat they are on is above their feet, or null; line: the cat being petted (petting above). Poses run into each other, and back into the walk.
 let walk = null;
-export function perform(A, dt, emote = 0, seat = null) {
+export function perform(A, dt, emote = 0, seat = null, line = null) {
   const e = EMOTES[emote - 1], on = !!e || seat !== null, key = on ? `${e ? emote : 0}|${seat}` : '';
   let a = A.act; if (!on && !a) return;
   a ??= A.act = { key: '', t: 0, k: 1, w: 0, from: null, pose: null };
   if (on) {
     if (a.key !== key) { a.from = a.w > 0 ? a.pose : null; a.k = 0; a.t = 0; a.key = key; }
     a.t += dt; a.k = Math.min(1, a.k + dt / SWITCH); a.w = Math.min(1, a.w + dt / SWITCH);
-    const hip = A.bones.pelvis.wp.y; let p = e?.pose(a.t, hip);
+    const hip = A.bones.pelvis.wp.y; let p = e?.pose(a.t, hip, line);
     if (seat !== null) { // from a chair: the arms and the head only, as far down as the seat is
       const s = seated(a.t, hip, seat);
       if (e) {

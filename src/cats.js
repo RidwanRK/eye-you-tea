@@ -17,10 +17,10 @@ const GREEN = 0x8fa03a, AMBER = 0xb98a2a, BLUE = 0x7fa6d6;
 function cast(data) {
   const by = id => ccw(data.buildings.find(b => b.id === id).poly), kind = k => ccw(data.buildings.find(b => b.kind === k).poly), none = { batch: null, col: null };
   const shop = cdsFrame(kind('student')).at, caf = frame(by('caf'), 39, 39.5, none).at, adm = frame(by('adm'), 48, 18, none).at, S = 0.6, C = 0.912, [cu, cv] = CAT_SCRAPS;
-  // stops: [place, height, pose, seconds, way it faces as a map vector]; one stop is a cat that stays where it is
+  // stops: [place, height, pose, seconds, way it faces as a map vector]; one stop is a cat that stays where it is; arch: lies in an opening of a wall, within reach from both sides
   return [
     { size: 0.8, coat: [TAN, BROWN, 0, 0.55, 1], eyes: [AMBER, AMBER], stops: [[[134, 15.25], 0.02, 'sit', 14, [0, -1]], [[147, 15.95], 0.02, 'stand', 4], [[158.6, 16.5], 0.02, 'sit', 18, [0.3, -1]], [[149, 16.05], 0.02, 'loaf', 25, [0.2, -1]]] }, // along the edge of the field
-    { size: 0.75, coat: [0xb9ac94, 0x8a7a62, 0.25, 0.2, 1], eyes: [AMBER, AMBER], stops: [[shop(7.55, 0.24), 0.745, 'loaf', 1, [0.9, -0.35]]] },                // in the low arch of the CDS
+    { arch: true, size: 0.75, coat: [0xb9ac94, 0x8a7a62, 0.25, 0.2, 1], eyes: [AMBER, AMBER], stops: [[shop(7.55, 0.24), 0.745, 'loaf', 1, [0.9, -0.35]]] },                // in the low arch of the CDS
     { size: 0.8, coat: [TAN, BROWN, 0, 0.5, 1], eyes: [GREEN, GREEN], stops: [[[203, -9], 0.03, 'sit', 1, [0.8, -0.6]]] },                                       // watching the match
     { size: 0.95, coat: [WHITE, BROWN, 0.32, 0, 0], eyes: [GREEN, GREEN], stops: [[shop(16.5, 21.0), S + 0.02, 'sleep', 1, [1, 0.1]]] },                         // on the red mat
     { size: 0.8, coat: [BLACK, WHITE, 0.3, 0, 1], eyes: [GREEN, GREEN], stops: [[shop(17.7, 21.02), S + 0.02, 'sleep', 1, [0.8, -0.5]]] },
@@ -103,6 +103,8 @@ const flat = p => [p.R, p.C, p.H, [p.tilt, p.turn || 0, 0], ...p.F, ...p.B, ...p
 const mixed = (a, b, t) => FLAT[a].map((p, i) => p.map((x, j) => x + (FLAT[b][i][j] - x) * t));
 const NAMES = ['iA', 'iB', 'iL', 'iR', 'iP'], ease = (v, d) => { const q = clamp(v / d, 0, 1); return q * q * (3 - 2 * q); };
 
+const turn0 = (p, was) => Math.atan2(Math.sin(p.a - was.a), Math.cos(p.a - was.a));
+
 export class Cats {
   constructor(data, M, still) {
     this.still = still; this.group = new THREE.Group(); this.list = cast(data).map((c, i) => this.plan(c, i)); const n = this.list.length;
@@ -122,18 +124,38 @@ export class Cats {
       if (n > 1) parts.push({ pose: 'walk', from: p, to: q, h0: h, h1, dur: L / (SPEED * (0.55 + 0.45 * c.size)), a: way });
     });
     parts.forEach((p, k) => { if (p.a === null) p.a = parts[(k + parts.length - 1) % parts.length].a ?? p.way; p.t0 = total; total += p.dur; });
-    return { ...c, parts, total, seed: i * 7.31 + 1.7, A: col(c.coat[0]), B: col(c.coat[1]), L: col(c.eyes[0]), R: col(c.eyes[1]), look: 0, nod: 0 };
+    return { ...c, parts, total, seed: i * 7.31 + 1.7, A: col(c.coat[0]), B: col(c.coat[1]), L: col(c.eyes[0]), R: col(c.eyes[1]), look: 0, nod: 0, at: null, purr: 0, calm: 0 }; // at: where it is now, or null far away; purr: seconds left (stroked), calm: that eased, 0..1
   }
   update(dt, cam, player) {
     const now = this.still ? 0 : Date.now() / 1000, k = { torso: 0, head: 0, limb: 0, blob: 0 };
+    this.purring = 0; // how loud the purring is where I stand, 0..1
     for (const c of this.list) {
+      c.purr = Math.max(0, c.purr - dt); c.calm += ((c.purr > 0 ? 1 : 0) - c.calm) * (1 - Math.exp(-dt * 3)); c.at = null;
       const t = (now + c.seed * 11) % c.total, n = c.parts.length; let i = 0; while (i < n - 1 && t >= c.parts[i + 1].t0) i++;
       const p = c.parts[i], was = c.parts[(i + n - 1) % n], s = t - p.t0, f = p.dur ? s / p.dur : 0, x = p.from[0] + (p.to[0] - p.from[0]) * f, y = p.from[1] + (p.to[1] - p.from[1]) * f;
       if (Math.hypot(x - cam.x, y + cam.z) > RANGE || cam.y > 30) continue;
-      const turn = Math.atan2(Math.sin(p.a - was.a), Math.cos(p.a - was.a)), walk = p.pose === 'walk' ? ease(s, 0.4) * ease(p.dur - s, 0.4) : 0;
-      this.draw(c, k, { x, y, h: p.h0 + (p.h1 - p.h0) * f, a: was.a + turn * ease(s, 0.7), pose: mixed(was.pose, p.pose, n > 1 ? ease(s, 0.8) : 1), walk, kind: p.pose, now, dt }, player);
+      const h = p.h0 + (p.h1 - p.h0) * f; const a = was.a + turn0(p, was) * ease(s, 0.7), pose = mixed(was.pose, p.pose, n > 1 ? ease(s, 0.8) : 1); c.at = { x, y, h, a, pose, kind: p.pose };
+      this.purring = Math.max(this.purring, c.calm * clamp(1 - (Math.hypot(x - player.x, y - player.y, h - player.h) - 1.2) / 5, 0, 1));
+      const walk = p.pose === 'walk' ? ease(s, 0.4) * ease(p.dur - s, 0.4) : 0;
+      this.draw(c, k, { x, y, h, a, pose, walk, kind: p.pose, now, dt }, player);
     }
     for (const name of Object.keys(k)) { const o = this[name]; o.count = k[name]; o.visible = k[name] > 0; if (!k[name]) continue; o.instanceMatrix.needsUpdate = true; for (const a of NAMES) o.geometry.attributes[a].needsUpdate = true; }
+  }
+  // Someone standing at x, y, h and facing `heading` pets the cat in front of them, which purrs: where their hand goes, as
+  // three points of its fur (top of the head, shoulders, hips) in their own space (x left, y up, z ahead), or null.
+  stroked(x, y, h, heading) {
+    const sin = Math.sin(heading), cos = Math.cos(heading); let best = null, d = 1.5;
+    for (const c of this.list) {
+      const q = c.at; if (!q || q.kind === 'walk' || Math.abs(q.h - h) > 1.3) continue;
+      const k = Math.hypot(q.x - x, q.y - y); if (k < d && (q.x - x) * sin - (q.y - y) * cos > 0) { d = k; best = c; }
+    }
+    if (!best) return null;
+    best.purr = 2.5;
+    const q = best.at, [R, C, H] = q.pose, s = Math.sin(q.a), c = Math.cos(q.a), ty = R[1] - C[1], tz = R[2] - C[2], L = Math.hypot(ty, tz), ny = -tz / L * 0.08, nz = ty / L * 0.08; // n: out of its back
+    return [[H[0], H[1] + 0.05, H[2] - 0.01], [C[0], C[1] + ny, C[2] + nz], [C[0] + (R[0] - C[0]) * 0.8, C[1] + ty * 0.8 + ny, C[2] + tz * 0.8 + nz]].map(([px, py, pz]) => {
+      const dx = q.x + best.size * (px * c + pz * s) - x, dy = q.y + best.size * (px * s - pz * c) - y;
+      return [dx * cos + dy * sin, q.h + best.size * py - h, dx * sin - dy * cos];
+    });
   }
   put(name, k, c, belly = c.coat[4], stripes = c.coat[3], shut = false) { // one more copy of a shape, with this cat's colours
     const o = this[name], i = k[name]++, g = o.geometry.attributes; o.setMatrixAt(i, this.m);
@@ -145,14 +167,16 @@ export class Cats {
       const Z = b.clone().sub(a), X = V(0, 0, 0).crossVectors(up, Z).normalize(), Y = V(0, 0, 0).crossVectors(Z, X).normalize(); this.m.makeBasis(X.multiplyScalar(r), Y.multiplyScalar(r), Z).setPosition(a).premultiply(W); this.put(name, k, c, belly, stripes);
     };
     const [R, C, H, [tilt, turn], fh, ff, bh, bf, ...rest] = q.pose, T = rest.slice(0, 5).map(v), [hc, hs] = rest.slice(5), pace = q.walk, stride = 0.24, beat = pace ? q.now * SPEED * (0.55 + 0.45 * c.size) / (stride * c.size) : 0, bob = pace * Math.sin(beat * 12.566) * 0.004;
-    const rump = v(R).add(V(0, bob, 0)), chest = v(C).add(V(0, -bob, 0)), head = v(H).add(V(0, bob, 0)); span('torso', rump, chest, 1 + breath * 0.012, undefined, C[1] - R[1] > 0.1 ? V(0, 0.6, -0.8) : V(0, 1, 0));
+    const rump = v(R).add(V(0, bob, 0)), chest = v(C).add(V(0, -bob, 0)), head = v(H).add(V(0, bob, 0)); span('torso', rump, chest, 1 + breath * (0.012 + 0.014 * c.calm), undefined, C[1] - R[1] > 0.1 ? V(0, 0.6, -0.8) : V(0, 1, 0));
     // the head: turns to you when you come close
     let look = Math.sin(q.now * 0.31 + c.seed) * Math.sin(q.now * 0.13 + c.seed * 2) * 0.7 * (1 - pace), nod = 0; const dx = player.x - q.x, dy = player.y - q.y, d = Math.hypot(dx, dy);
     if (d < 5 && !pace) { const a = Math.atan2(dx, -dy) - q.a, w = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(w) < 2) { look = clamp(w, -1.25, 1.25); nod = -clamp(Math.atan2(1.3 + player.h - q.h, Math.max(0.5, d)), 0, 0.75); } }
+    nod -= 0.12 * c.calm; // chin up
     if (asleep || q.kind === 'eat') { look = 0; nod = asleep ? 0 : Math.sin(q.now * 5 + c.seed) * 0.09; }
+    look *= 1 - 0.75 * c.calm; // still under the hand
     const e = 1 - Math.exp(-q.dt * 5); c.look += (look - c.look) * e; c.nod += (nod - c.nod) * e;
     span('limb', chest.clone().add(V(0, 0.012, -0.035)), head.clone().add(V(0, -0.012, -0.012)), 0.046, 0);
-    this.m.makeRotationFromEuler(new THREE.Euler(tilt + c.nod, c.look + turn, turn * 0.35, 'YXZ')).setPosition(head).premultiply(W); this.put('head', k, c, c.coat[4], c.coat[3], asleep);
+    this.m.makeRotationFromEuler(new THREE.Euler(tilt + c.nod, c.look + turn, turn * 0.35, 'YXZ')).setPosition(head).premultiply(W); this.put('head', k, c, c.coat[4], c.coat[3], asleep || c.calm > 0.5);
     // legs: two bones each, the foot follows the step
     const leg = (hip, foot, s, back, phase) => {
       const h = v(hip), f = v(foot); h.x *= s; f.x *= s;

@@ -29,13 +29,13 @@ import * as G from '../shared/games/glass.js';
 /** @typedef {import('../shared/protocol.js').WireState} WireState */
 /** Someone playing: their contestant number, and in, out or done (over the bridge).
  * up: seen on the bridge since the call; hold: gone, and their place kept until then (0: here); spot: where to put them
- * back; nudged: when they were last told to go there; at: when they went out
- * @typedef {{ id: number, n: number, name: string, st: 'in' | 'out' | 'done', place?: number, why?: string, up: boolean, hold: number, spot: Spot, nudged: number, at: number }} Entrant */
+ * back; nudged: when they were last told to go there; at: when they went out;
+ * row: the furthest they have stood on glass that held, which has been paid for (server/purse.js), -1 for none
+ * @typedef {{ id: number, n: number, name: string, st: 'in' | 'out' | 'done', place?: number, why?: string, up: boolean, hold: number, spot: Spot, nudged: number, at: number, row: number }} Entrant */
 /** row, side: the panel it is on, if any @typedef {{ x: number, y: number, h: number, a: number, row?: number, side?: number }} Spot */
 /** What is kept of the line across a restart of the server.
  * @typedef {{ at: number, round: number, pace: number, min: number, call: number, line: { id: number, key: string }[] }} Saved */
 
-const num = (/** @type {number} */ n) => String(n).padStart(3, '0');
 const NUDGE = 1500;    // ms between tellings to go up to the bridge, to a contestant not there yet
 const FALL = 4000;     // ms after which someone out of the match should have reached the ground
 const SAVE_EVERY = 1000, SAVE_AGAIN = 60000; // ms: the line is saved at most, and (while anyone is in it) at least, this often
@@ -158,7 +158,7 @@ export class PlazaGames {
     // the first to wait, in the public copies: tell the chat, so others know they are wanted (not too often)
     if (this.queue.length === 1 && this.min > 1 && !this.cur && now - this.heralded > HERALD) {
       this.heralded = now;
-      this.room.announce(`${p.name} is waiting to play the glass bridge: register in the pink circle at its booth by the cafeteria to play with them.`);
+      this.room.announce(`${p.name} wants to play the glass bridge: join at the pink circle.`, [p.id]);
     }
   }
   /** Out of the line, if in it. @param {number} id @returns {boolean} */
@@ -245,8 +245,6 @@ export class Glass {
     this.panels = new Map();
     for (const p of picked) games.warp(p, /** @type {Entrant} */ (this.who.get(p.id)).spot, now);
     games.send({ g: 'glass', ev: 'start', round: games.round, go: this.go, ends: this.ends, list: this.list() });
-    const waiting = games.queue.length;
-    this.room.announce(`The glass bridge, match ${games.round}: ${this.who.size} contestant${this.who.size > 1 ? 's' : ''}.${waiting ? ` ${waiting} waiting for the next.` : ''}`);
   }
   /** a contestant number, 001 to 456, not taken in this match */
   number() {
@@ -256,7 +254,7 @@ export class Glass {
     return n;
   }
   /** @param {Player} p @param {Spot} spot @param {number} now */
-  add(p, spot, now) { this.who.set(p.id, { id: p.id, n: this.number(), name: p.name, st: 'in', up: false, hold: 0, spot, nudged: now, at: 0 }); }
+  add(p, spot, now) { this.who.set(p.id, { id: p.id, n: this.number(), name: p.name, st: 'in', up: false, hold: 0, spot, nudged: now, at: 0, row: -1 }); }
   /** @param {Entrant} e @param {string} why */
   out(e, why) { if (e.st !== 'in') return; e.st = 'out'; e.why = why; e.at = this.room.now(); this.games.unsaved = true; this.games.send({ g: 'glass', ev: 'out', id: e.id, n: e.n, why, left: this.alive() }); }
   /** @param {Entrant} e */
@@ -297,6 +295,7 @@ export class Glass {
       this.games.send({ g: 'glass', ev: holds ? 'safe' : 'break', row: pan.row, side: pan.side, id: e.id });
     }
     if (!holds) return this.out(e, 'fell'); // nobody stands on broken glass
+    if (pan.row > e.row) { e.row = pan.row; this.room.purse.earn(this.room.players.get(e.id), 'glass'); }
     if (e.spot.row !== pan.row || e.spot.side !== pan.side) e.spot = { ...G.centre(pan), a: -Math.PI / 2, row: pan.row, side: pan.side };
   }
   /** @param {number} now */
@@ -338,8 +337,7 @@ export class Glass {
     this.games.pace += 0.3 * (this.until - this.called - this.games.pace);
     const won = [...this.who.values()].filter(e => e.st === 'done').sort((a, b) => (a.place ?? 0) - (b.place ?? 0));
     this.games.send({ g: 'glass', ev: 'end', until: this.until, list: this.list() });
-    const first = won[0];
-    this.room.announce(`The glass bridge, match ${this.games.round}: ${won.length} of ${this.who.size} made it.${first ? ` First: contestant ${num(first.n)} (${first.name}).` : ''}`);
+    if (won.length) this.room.announce(`${won[0].name} won the glass bridge.`); // the first across; nobody across is no news
   }
   // Everyone still up on a deck back down to the plaza.
   /** @param {number} now */

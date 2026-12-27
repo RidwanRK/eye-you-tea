@@ -44,7 +44,7 @@ export class Pillion {
   key(e) {
     if (e.code !== 'KeyE' || e.repeat) return false;
     if (this.aboard) { this.getOff(); return true; }
-    if (performance.now() - this.asked < ANSWER) return true; // the answer is on its way
+    if (this.asked && performance.now() - this.asked < ANSWER) return true; // the answer is on its way
     const p = this.near(); if (!p) return false;
     this.asked = performance.now();
     this.g.net.sayWhere(); // so that the server judges me where I stand
@@ -94,7 +94,7 @@ export class Pillion {
   enter() { this.g.player.mask = 0; }
   update(dt) {
     const { player, hud, audio, others } = this.g, B = others.shown.get(this.driver)?.bike;
-    hud.update(player, dt);
+    hud.update(player);
     audio.update(dt, { ...this.g.audioEnv(), roll: player.speed, engine: B ? { v: Math.abs(B.v), thr: B.throttle } : null });
   }
   // Every frame, paused or not, once the others have been moved: me and the camera, along with the motorbike.

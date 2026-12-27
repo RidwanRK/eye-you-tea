@@ -15,7 +15,7 @@ export const SEEN = 120, HEARD = 70; // metres from which a game is seen, and he
 // The numbers that go with each event: how many (also what the server is sent, so never trusted: they come from strangers).
 export const EVENTS = {
   penalties: { in: 0, out: 0, tick: 2, set: 2, hold: 0, run: 16, go: 0, ball: 9, res: 3 },
-  nets: { in: 0, out: 0, tick: 3, next: 4, bowl: 13, swing: 8, hit: 7, bails: 3, res: 2 },
+  nets: { in: 0, out: 0, tick: 3, next: 4, bowl: 13, swing: 9, hit: 10, field: 5, bails: 3, res: 2 },
 };
 /** An event from the server, checked, or null. */
 export function readEvent(m) {

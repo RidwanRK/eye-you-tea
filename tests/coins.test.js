@@ -1,0 +1,116 @@
+// Coins and the shop: kept, paid out and spent by the server alone (server/purse.js, shared/coins.js).
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { Room } from '../server/room.js';
+import { memoryBank } from '../server/purse.js';
+import { Collision } from '../shared/collision.js';
+import { MENU, PLACES, REWARDS } from '../shared/coins.js';
+import { encodeState, decodeState, encodeStateMessage, PROTOCOL } from '../shared/protocol.js';
+import * as G from '../shared/games/glass.js';
+import { SPOT } from '../src/games/penalties.js';
+import { NET_SPOT } from '../src/games/nets.js';
+import { FRONT } from '../src/shop.js';
+import { frame } from '../src/cds.js';
+import { ccw } from '../src/util.js';
+
+const K1 = 'a'.repeat(32), K2 = 'b'.repeat(32), settle = () => new Promise(r => setTimeout(r, 0));
+function campus(bank = memoryBank()) {
+  let t = 1_000_000; const room = new Room({ col: new Collision(), spawn: { x: 0, y: 0 }, now: () => t, bank, games: { min: 1 } });
+  const arrive = async (key = K1, name = 'A') => {
+    const sent = [], id = room.join({ send: d => sent.push(d), close() {} }), say = m => room.message(id, typeof m === 'object' && !(m instanceof Uint8Array) ? JSON.stringify(m) : m);
+    say({ t: 'hello', v: PROTOCOL, name, shirt: 0 }); if (key) say({ t: 'wallet', key }); await settle();
+    const w = { id, say, p: room.players.get(id), heard: () => sent.filter(d => typeof d === 'string').map(d => JSON.parse(d)), coins: () => w.heard().filter(m => m.t === 'coins'),
+      go: (at, o = {}) => { t += 20000; say(encodeStateMessage({ x: at.x, y: at.y, h: 0, a: 0, v: 0, ...o })); },
+      ev: (k, ev, d = []) => say({ t: 'game', g: 'sport', k, ev, T: 1, d }),
+      kick: (res = 0) => { for (const e of ['set', 'run', 'go']) w.ev('penalties', e); w.ev('penalties', 'res', [res, 0, 0]); },
+      ball: (runs, out = 0) => { for (const e of ['next', 'bowl', 'swing', 'hit']) w.ev('nets', e); w.ev('nets', 'res', [runs, out]); } };
+    return w;
+  };
+  return { room, bank, arrive, later: ms => { t += ms; } };
+}
+
+describe('winning coins', () => {
+  it('pays for goals and runs, and tells the player', async () => {
+    const { bank, arrive } = campus(), a = await arrive(); expect(a.coins()).toEqual([{ t: 'coins', coins: 0, change: 0 }]);
+    a.go(PLACES.penalties, { solo: true }); a.kick(0); a.kick(1); await settle(); expect(await bank.coins(K1)).toBe(REWARDS.goal);
+    a.go(PLACES.nets, { solo: true }); a.ball(6); a.ball(4, 1); a.ball(0); await settle();
+    expect(a.coins().at(-1)).toEqual({ t: 'coins', coins: REWARDS.goal + 6 * REWARDS.run, change: 6 * REWARDS.run });
+  });
+  it('does not pay for what the game could not have given', async () => {
+    const { bank, arrive } = campus(), a = await arrive();
+    a.go({ x: 0, y: 0 }, { solo: true }); a.kick();                             // somewhere else
+    a.go(PLACES.penalties); a.kick();                                           // not in a game
+    a.go(PLACES.penalties, { solo: true }); a.ev('penalties', 'res', [0, 0, 0]); // no kick
+    a.ev('penalties', 'set'); a.ev('penalties', 'res', [0, 0, 0]);
+    a.go(PLACES.nets, { solo: true }); for (const r of [1000, 5, 3, -6, 0.5]) a.ball(r);
+    a.say({ t: 'coins', coins: 999, change: 999 }); a.say({ t: 'wallet', key: K1, coins: 999 });
+    await settle(); expect(await bank.coins(K1)).toBe(0);
+  });
+  it('pays once a kick, and no faster than it can be played', async () => {
+    const { bank, arrive, later } = campus(), a = await arrive(); a.go(PLACES.penalties, { solo: true });
+    a.kick(); a.ev('penalties', 'res', [0, 0, 0]); await settle(); expect(await bank.coins(K1)).toBe(5);
+    for (let i = 0; i < 9; i++) a.kick(); await settle(); expect(await bank.coins(K1)).toBe(20); // what a stuck connection may bring at once
+    later(3500); a.kick(); a.kick(); await settle(); expect(await bank.coins(K1)).toBe(25);
+  });
+  it('pays each glass panel that holds, once', async () => {
+    const { room, bank, arrive, later } = campus(), a = await arrive(); a.go(G.BOOTH); a.say({ t: 'game', g: 'glass', join: 1 });
+    for (let i = 0; i < 400 && !room.games.cur; i++) { later(100); room.tick(); }
+    const c = room.games.cur, on = q => { later(1000); a.say(encodeStateMessage({ ...q, a: 0, v: 0 })); };
+    on(G.startSpot(0)); later(G.TIMES.ready); room.tick(); expect(c.phase).toBe('play');
+    for (const row of [0, 0, 1]) on(G.centre(G.panel(row, c.tempered[row]))); room.tick(); await settle(); expect(await bank.coins(K1)).toBe(2 * REWARDS.glass);
+    on(G.centre(G.panel(2, 1 - c.tempered[2]))); await settle(); expect(await bank.coins(K1)).toBe(2 * REWARDS.glass);
+  });
+});
+
+describe('the shop', () => {
+  const rich = async n => { const c = campus(); await c.bank.add(K1, n); const a = await c.arrive(); return { ...c, a }; };
+  it('takes its own price, and hands over what was bought', async () => {
+    const { a, bank } = await rich(100); a.go(PLACES.shop, { h: 0.6 }); a.p.s ??= null;
+    a.p.s = { ...decodeState(encodeState({})), x: PLACES.shop.x, y: PLACES.shop.y, h: 0.6 }; a.say({ t: 'buy', item: 6, price: 0 }); await settle();
+    expect(a.coins().at(-1)).toEqual({ t: 'coins', coins: 10, change: -90, item: 6 }); expect(await bank.coins(K1)).toBe(10);
+    a.say({ t: 'buy', item: 2 }); await settle(); expect(a.coins().at(-1)).toEqual({ t: 'coins', no: 'poor' }); expect(await bank.coins(K1)).toBe(10);
+  });
+  it('sells nothing from afar, nothing that is not on the menu, and one thing at a time', async () => {
+    const { a, bank } = await rich(20); a.go({ x: 0, y: 0 }); a.say({ t: 'buy', item: 0 }); await settle(); expect(a.coins().at(-1).no).toBe('far');
+    a.p.s = { ...a.p.s, x: PLACES.shop.x, y: PLACES.shop.y, h: 0.6 };
+    for (const item of [-1, 8, 0.5, '0', null, 'price']) a.say({ t: 'buy', item }); await settle(); expect(await bank.coins(K1)).toBe(20);
+    a.say({ t: 'buy', item: 0 }); a.say({ t: 'buy', item: 0 }); await settle(); expect(await bank.coins(K1)).toBe(10); expect(a.coins().some(m => m.no === 'busy')).toBe(true);
+  });
+  it('shows food to others only in the hand that bought it, and for a while', async () => {
+    const { a, room, arrive, later } = await rich(20), b = await arrive(K2, 'B'), at = { x: PLACES.shop.x, y: PLACES.shop.y, h: 0.6 };
+    a.p.s = { ...decodeState(encodeState({})), ...at }; a.say({ t: 'buy', item: 0 }); await settle();
+    a.go(PLACES.shop, { food: 1 }); b.go(PLACES.shop, { food: 1 }); expect(a.p.s.food).toBe(1); expect(b.p.s.food).toBe(0);
+    a.go(PLACES.shop, { food: 7 }); expect(a.p.s.food).toBe(0); later(16 * 60e3); a.go(PLACES.shop, { food: 1 }); expect(a.p.s.food).toBe(0); expect(room.size).toBe(2);
+  });
+});
+
+describe('whose coins they are', () => {
+  it('are the same after leaving, are in every tab, and stay with their key', async () => {
+    const { room, arrive } = campus(), a = await arrive(K1), b = await arrive(K1), c = await arrive(K2, 'C');
+    a.go(PLACES.penalties, { solo: true }); a.kick(); await settle(); expect(b.coins().at(-1).coins).toBe(5); expect(c.coins().at(-1).coins).toBe(0);
+    a.say({ t: 'wallet', key: K2 }); expect(a.p.wallet).toBe(K1); room.leave(a.id); room.leave(b.id);
+    expect((await arrive(K1)).coins()).toEqual([{ t: 'coins', coins: 5, change: 0 }]);
+    expect(JSON.stringify(c.heard())).not.toContain(K1); // nobody is told anyone's key
+  });
+  it('are not lost to a bad key or a bank that fails', async () => {
+    const down = async () => { throw new Error('down'); }, { arrive } = campus({ coins: down, add: down, spend: down }), warn = console.warn; console.warn = () => {};
+    const a = await arrive(); a.p.s = { ...decodeState(encodeState({})), x: PLACES.shop.x, y: PLACES.shop.y, h: 0.6 }; a.say({ t: 'buy', item: 1 }); await settle(); console.warn = warn;
+    expect(a.coins()).toEqual([{ t: 'coins', no: 'bank' }]);
+    for (const key of ['', 'x', 5, null, 'A'.repeat(32)]) expect((await campus().arrive(key || 'no')).p.wallet).toBe('');
+  });
+});
+
+describe('the menu and the places', () => {
+  it('sells the eight things asked for', () => {
+    expect(MENU.map(m => m.name)).toEqual(['Dudh cha', 'Rong cha', 'Chaap rice', 'DPS', 'Khichuri chaap', 'Chicken fry', 'Meat box', 'Pasta']);
+    for (const m of MENU) expect(Number.isInteger(m.price) && m.price > 0).toBe(true);
+  });
+  it('are where the games and the counter are', () => {
+    const near = (p, x, y) => expect(Math.hypot(p.x - x, p.y - y)).toBeLessThan(0.05), data = JSON.parse(readFileSync(new URL('../data/campus.json', import.meta.url), 'utf8'));
+    near(PLACES.penalties, SPOT.x, SPOT.y); near(PLACES.nets, NET_SPOT.x, NET_SPOT.y); near(PLACES.shop, ...frame(ccw(data.buildings.find(b => b.kind === 'student').poly)).at(...FRONT));
+  });
+  it('carries every food in the same 15 bytes, but not along with an emote', () => {
+    for (let food = 0; food < 16; food++) { const b = encodeState({ food, sit: true }); expect(b.length).toBe(15); expect(decodeState(b)).toMatchObject({ food, emote: 0, sit: true, ride: false }); }
+    expect(decodeState(encodeState({ food: 3, emote: 2 }))).toMatchObject({ food: 0, emote: 2 });
+  });
+});

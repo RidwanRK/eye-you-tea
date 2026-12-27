@@ -9,12 +9,24 @@ import { Collision } from '../shared/collision.js';
 import collisionData from '../data/collision.json';
 import campus from '../data/campus.json';
 
+// One player's coins (server/purse.js), whichever copy of the campus they are in: named by the secret key their browser
+// keeps. Nothing but the copies of the campus can reach it, and it never goes below nothing.
+export class Wallet extends DurableObject {
+  constructor(ctx, env) { super(ctx, env); this.n = 0; ctx.blockConcurrencyWhile(async () => { this.n = (await ctx.storage.get('coins')) || 0; }); }
+  coins() { return this.n; }
+  async add(n) { return Number.isInteger(n) && n > 0 ? this.keep(this.n + n) : this.n; }
+  async spend(n) { if (!Number.isInteger(n) || n < 0 || n > this.n) return null; return this.keep(this.n - n); }
+  // this.n changes at once, so that two orders arriving together cannot both spend it
+  async keep(n) { this.n = n; await this.ctx.storage.put('coins', n); return n; }
+}
+
 const col = Collision.fromJSON(collisionData); // what stops people, the same for every copy of the campus
 
 export class Channel extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.room = new Room({ col, spawn: campus.spawn });
+    const wallet = key => env.WALLETS.get(env.WALLETS.idFromName(key), { locationHint: 'apac' });
+    this.room = new Room({ col, spawn: campus.spawn, bank: { coins: k => wallet(k).coins(), add: (k, n) => wallet(k).add(n), spend: (k, n) => wallet(k).spend(n) } });
     this.timer = null;
     this.ids = new WeakMap(); // socket -> player id, so that a position (most messages) does not read the attachment
     ctx.blockConcurrencyWhile(async () => {
@@ -56,9 +68,9 @@ export class Channel extends DurableObject {
     if (id === undefined) { id = ws.deserializeAttachment()?.id || 0; this.ids.set(ws, id); } // after a restart
     if (!id) return;
     this.room.message(id, message);
-    if (typeof message !== 'string') return; // only text (hello, name) changes who someone is
+    if (typeof message !== 'string') return; // only text (hello, name, wallet) changes who someone is
     const a = ws.deserializeAttachment(), p = this.room.players.get(id);
-    if (a && p && (p.name !== a.name || p.shirt !== a.shirt)) ws.serializeAttachment({ ...a, name: p.name, shirt: p.shirt }); // remembered for a restart
+    if (a && p && (p.name !== a.name || p.shirt !== a.shirt || p.wallet !== (a.wallet || ''))) ws.serializeAttachment({ ...a, name: p.name, shirt: p.shirt, wallet: p.wallet }); // remembered for a restart
   }
   webSocketClose(ws, code) { this.gone(ws); try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch (e) { /* closed already */ } }
   webSocketError(ws) { this.gone(ws); }

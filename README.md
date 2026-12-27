@@ -40,14 +40,18 @@ WASD move · Shift run · Space jump · E get on/off the motorbike · Mouse look
 
 On the motorbike: W throttle · S brake · A/D steer · Shift boost (cruise 9 m/s, boost 18 m/s). It waits by the main
 entrance, stays where you leave it (marked on the minimap), and comes back when you respawn.
+H, on foot, brings it to you from wherever it is.
 E next to someone who has stopped theirs gets you on the back; E again gets off once it slows down.
 E next to a bench or a chair sits you down; E again, or moving, gets you up.
+E next to one of the campus cats pets it, and it purrs; E again, or moving, stops.
+
+E at the counter of the West Shop in the CDS opens its menu: 1 to 8 buy (or the arrow keys and E), Q or walking away leaves.
 
 Emotes: 1 wave · 2 salam · 3 clap · 4 cheer · 5 dance · 6 sit on the ground, or hold G, move the mouse towards one and let
 go. Moving ends them. The first four work from a chair too.
 
-Mini-games: E (or a click) in the glass bridge's pink circle to register, X twice to leave the line · Q / E on the glass bridge to jump to the left or right panel
-(A / D too once on the glass) · E at the central field's penalty spot or in the cricket net to play, Q to stop. Penalties:
+Mini-games: E (or a click) in the glass bridge's pink circle to register, X twice to leave the line · Space on the glass bridge to jump to the
+panel you are facing (it is outlined) · E at the central field's penalty spot or in the cricket net to play, Q to stop. Penalties:
 mouse aims, hold Space for power and let go. Nets: Space or click swings, Shift held
 as well lofts the shot.
 
@@ -60,14 +64,14 @@ and dots on the minimap, and can chat with them (Enter). Add `?room=anything` to
 or click to register. Once two have registered, the next match is called 20 seconds later, or 6 seconds after there are
 enough for a full one (10), and takes the first in line; the rest wait for the match after. While a match is on, anyone
 can watch from the plaza and more can register; the next match starts only once that one is over. The box at the top
-says how many are in line, when the next match is called and which match will be yours. Once registered you can go
+says, in one line, how you stand: waiting for more players, when you play, or your place in a long line. Once registered you can go
 anywhere on campus, on foot or on the motorbike: you are told a few seconds before your match is called, and at the call
 you are taken to the bridge from wherever you are (your motorbike is parked in front of the cafeteria, ready for when you come down), out of the pause menu too. Your
 place is kept if your connection drops or you reload the page: for two minutes in line, half a minute in a match.
 
 When your match is called you are taken up to a deck on the cafeteria roof. Fifteen rows of two glass panels span the
-plaza to the auditorium roof; in each row one panel holds and one breaks. Jump left or right, row by row, before the
-time runs out. What has been stood on is known to everyone. Contestants get a number by their name; an announcer, a
+plaza to the auditorium roof; in each row one panel holds and one breaks. Face a panel and press Space to jump, row by
+row, before the time runs out; a jump is ballistic, so where it lands is settled at the push-off. What has been stood on is known to everyone. Contestants get a number by their name; an announcer, a
 buzzer and a heartbeat do the rest.
 
 A match needs at least two players, in a private room (`?room=name`) too, where the countdown is 5 seconds. To try
@@ -77,8 +81,16 @@ it with others on your own computer,
 **Penalties** (the central field's north goal) and **cricket nets** (east of the courts) are single-player (others near by can watch) and keep your
 best score. The student runs up and strikes the ball; a keeper reads the kick or guesses early and dives, and a save is
 the ball meeting its hands or body. In the nets a bowler runs in and bowls, and you bat in helmet and pads: the batter
-reads the length (drive or pull) and steps into line, the timing is yours, and where the ball goes comes from where the
-bat met it. The moves are made from key poses on the student's skeleton (`src/games/moves.js`).
+reads the length (drive, pull or cut) and steps into line, the timing is yours, and where the ball goes comes from where
+the bat met it. Runs are for what you see: 6 over the nets, 4 out past the bowler, 2 or 1 for a side net; the only catches
+are those the bowler takes (`src/games/cricket.js`). The moves are made from key poses on the student's skeleton (`src/games/moves.js`).
+
+**Coins and the shop.** Each goal wins 5 coins, each run in the nets 1, and each panel of the glass bridge that holds under
+you 5. A shopkeeper behind the West Shop counter in the CDS sells food and tea for them: rong cha 5, dudh cha 10, DPS (dim-porota-sausage, a paratha roll) 35,
+chicken fry 50, chaap rice 60, pasta 65, khichuri chaap 70, meat box 90. What you buy you carry in your hand and eat or
+drink as you go, and others see it. Prices and winnings are together in `shared/coins.js`. The game server keeps the coins
+and does the selling (`server/purse.js`), so they need it: with `npm run dev` alone there are none (`npm run serve` has
+it). They belong to a key in your browser: clearing the site's data loses them.
 
 Names and positions go through the game's own server (`server/`), which runs in the same Cloudflare Worker as the site.
 Each public copy of the campus holds 100 players; when it is full, the next one opens. Each player is sent the 30
