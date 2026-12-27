@@ -92,7 +92,7 @@ it works, what it costs, how to moderate, and what was measured live: [SERVER.md
 | Drawing others in the past, on the server's clock | **Done, and redone in Phase 5.** Updates were drawn at the times the server sent them, not the times their states were true, so others stopped for 66 ms in every 200 even with two players (the lag players saw). Now each state carries its time, and the delay follows the connection (SERVER.md, *Smoothness and load*). |
 | The server checks moves | **Done.** Speed (14 m/s, with leeway), walls and posts (`data/collision.json`), height, message rate; refused moves are ignored, persistent ones send the player away. Moves made by the real movement rules are never refused (200 stand-ins, none sent away). |
 | Safety, kick and ban | **Done, without bans.** Size and rate limits, names cleaned, moderators can see who is in a copy of the campus and send someone away (behind a secret token). A player sent away is told why and does not fall back to the relays. **Bans: later** (built, then left out for now). Without accounts a ban can only be against an internet address, and on campus Wi-Fi one address is many students; sign-in (Phase 4) would let a ban touch one person. |
-| Relays as a fallback for one release, then removed | **Fallback done** (`src/net.js` tries the server, `src/net-relays.js` is the old code). **Removing it** waits, as planned, for a release of the server without trouble. |
+| Relays as a fallback for one release, then removed | **Done on 2026-12-27.** Taken out of the published game: strangers could read and write what went through them. `npm run dev` still uses them (`src/net-relays.js`). |
 
 ## Phase 4 — Motorbikes, chat and mini-games
 

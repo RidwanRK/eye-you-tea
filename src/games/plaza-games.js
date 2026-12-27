@@ -75,9 +75,9 @@ export class Games {
 
   // ---------------------------------------------------------------- what the server says
   on(m) {
-    if (m.ev === 'warp') return this.warp(m);
-    if (m.g === 'sport') return this.sports.on(m);
+    if (m.g === 'sport') return this.sports.on(m); // first: these come from other players, and must never pass for the server's own
     if (m.g !== 'glass') return;
+    if (m.ev === 'warp') return this.warp(m);
     const L = this.line;
     switch (m.ev) {
       case 'no':
@@ -181,6 +181,7 @@ export class Games {
   }
   // the server moves me: up to the bridge (from wherever I am when my match is called), or back down to the plaza
   warp(m) {
+    if (![m.x, m.y, m.h].every(Number.isFinite)) return;
     const P = this.g.player, s = P.sim, up = m.h > 2;
     if (up && this.g.getMode() === this.glassMode && this.glassMode.up()) { this.g.net.sayWhere(); return; } // told again, but there already
     if (up) leaveBike(s, G.BIKE, this.g.col); else dismount(s); // the motorbike waits in front of the cafeteria for when I come down
@@ -238,9 +239,12 @@ export class Games {
   click() { return this.act(); } // a left click while the mouse is captured (src/main.js)
 
   // ---------------------------------------------------------------- keys: true when used
+  // the modes in which others' games can be watched, and T changes whose
+  canWatch(mode) { return [this.g.freeRoam, this.g.sitting, this.g.petting, this.g.pillion].includes(mode); }
   key(e) {
     const mode = this.g.getMode();
     if (mode === this.glassMode) return this.glassMode.key(e);
+    if (this.canWatch(mode) && this.sports.watchKey(e)) return true;
     if (mode === this.g.pillion || mode === this.g.sitting || mode === this.g.petting || mode === this.g.shop) return e.code === 'KeyX' && !e.repeat && this.leaveKey();
     if (mode !== this.g.freeRoam) return false; // a sports game has the keys
     if (e.code === 'KeyX' && !e.repeat && this.leaveKey()) return true;
@@ -258,7 +262,11 @@ export class Games {
     this.circles.update(dt, live, this.sports.playing()?.key); this.g.hud.live = live;
     this.ask(); this.status(now); this.headsUp(now);
     if (performance.now() - this.lastBoard > 250) { this.lastBoard = performance.now(); this.boards(now); }
-    if (this.g.getMode() === this.g.freeRoam) this.prompt(this.circlePrompt() || this.sports.prompt());
+    const mode = this.g.getMode();
+    if (this.canWatch(mode)) {
+      const here = mode === this.g.freeRoam ? this.circlePrompt() || this.sports.prompt() : '';
+      this.prompt(here || this.sports.watchPrompt());
+    } else if (mode === this.g.shop) this.prompt('');
     if (this.capUntil && performance.now() > this.capUntil) { this.capUntil = 0; this.el.cap.classList.remove('show'); }
   }
   // the arms of those who have just thrown a stone, once everyone has been posed

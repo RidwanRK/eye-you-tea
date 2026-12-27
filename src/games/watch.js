@@ -7,22 +7,17 @@
 import * as THREE from 'three';
 import { Sfx } from './sfx.js';
 import { lookOf } from '../looks.js';
+import { wellFormed } from '../../shared/games/solo.js';
+export { EVENTS } from '../../shared/games/solo.js';
 
 const DELAY = 0.5;  // s behind the player
 const AHEAD = 0.8;  // s it goes on past what was last heard (they say something every second): then they have paused
 const BEHIND = 2;   // s: further behind than this (a tab that was in the background), and it skips to the kick or ball now
 export const SEEN = 120, HEARD = 70; // metres from which a game is seen, and heard
 
-// The numbers that go with each event: how many (also what the server is sent, so never trusted: they come from strangers).
-export const EVENTS = {
-  penalties: { in: 0, out: 0, tick: 2, set: 2, hold: 0, run: 16, go: 0, ball: 9, res: 3 },
-  nets: { in: 0, out: 0, tick: 3, next: 4, bowl: 13, swing: 9, hit: 10, field: 5, bails: 3, res: 2 },
-  fishing: { in: 0, out: 0, tick: 2, set: 2, hold: 0, cast: 3, nib: 0, bite: 1, hook: 2, fight: 6, land: 2, lost: 1 },
-};
 /** An event from the server, checked, or null. */
 export function readEvent(m) {
-  const n = Object.hasOwn(EVENTS, m.k) && Object.hasOwn(EVENTS[m.k], m.ev) ? EVENTS[m.k][m.ev] : -1;
-  if (n < 0 || !Number.isFinite(m.T) || m.T < 0 || !Array.isArray(m.d) || m.d.length !== n || !m.d.every(v => Number.isFinite(v) && Math.abs(v) <= 1000)) return null;
+  if (!wellFormed(m)) return null;
   return { id: m.id, k: m.k, ev: m.ev, T: m.T, d: m.d };
 }
 

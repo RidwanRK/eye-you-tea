@@ -213,7 +213,7 @@ describe('crowds', () => {
     const all = crowd(p, 100);
     const played = [], g = p.games;
     for (let guard = 0; guard < 20 && played.length < 100; guard++) {
-      const before = g.round;
+      const before = g.round; for (const w of all) p.room.message(w.id, JSON.stringify({ t: 'ping', c: 1 })); // their games are still there
       for (let t = 0; t < 60000 && g.round === before; t += 500) p.later(500); // the next call
       expect(g.round).toBe(before + 1);
       const ids = [...g.cur.who.keys()];

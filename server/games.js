@@ -23,6 +23,7 @@
 // the line is told at most every LINE.every ms, however many join at once.
 import { LINE, inCircle } from '../shared/games/plaza.js';
 import * as G from '../shared/games/glass.js';
+import { chance } from './guard.js';
 
 /** @typedef {import('./room.js').Room} Room */
 /** @typedef {import('./room.js').Player} Player */
@@ -45,7 +46,7 @@ const REACH = { ...G.BOOTH, r: G.BOOTH.r + LINE.slack };
 
 export class PlazaGames {
   /** @param {Room} room @param {{ min?: number, random?: () => number }} [o] min: contestants a match needs */
-  constructor(room, { min = LINE.min, random = Math.random } = {}) {
+  constructor(room, { min = LINE.min, random = chance } = {}) {
     this.room = room; this.min = min; this.random = random; this.call = LINE.call;
     /** ids, first in line first @type {number[]} */
     this.queue = [];
@@ -306,8 +307,18 @@ export class Glass {
     if (e && e.st === 'in' && e.hold && this.phase !== 'results' && !G.onBridge(s.x, s.y, s.h)) { this.nudge(e, p, now); return 'wait'; }
     if (!e || !G.inZone(s.x, s.y)) return null;
     if (s.h > G.FINISH.h + 1.5) return false;
-    if (!p.s) return true;
-    return Math.hypot(s.x - p.s.x, s.y - p.s.y) <= 12 * Math.min(10, (now - p.at) / 1000) + 3;
+    if (e.st === 'in' && this.phase !== 'results' && !this.reachable(e, s)) { this.nudge(e, p, now); return 'wait'; } // put back where they were
+    return !p.s || this.room.near(p, s, now, 12);
+  }
+  // Whether they can have got to the glass or the deck they say they are on: row by row, over none that nobody knows the
+  // right side of. The game waits on such glass until the server has said whether it holds, so the server has always heard
+  // of them there; rows known to hold may be crossed while the connection is stuck. Without this, a modified game could
+  // fly over the glass to the far deck.
+  /** @param {Entrant} e @param {WireState} s */
+  reachable(e, s) {
+    const to = G.onFinish(s.x, s.y, s.h) ? G.ROWS : G.panelAt(s.x, s.y, s.h)?.row ?? -1;
+    for (let r = e.row + 1; r < to; r++) if (this.panels.get(r * 2) !== 'safe' && this.panels.get(r * 2 + 1) !== 'safe') return false;
+    return true;
   }
   /** @param {Player} p @param {number} now */
   moved(p, now) {

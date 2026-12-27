@@ -21,13 +21,15 @@
 // spot, in a game, after a kick or a hit, once for each, and no faster than it can be played.
 import { STONE, MENU, PLACES, REWARDS } from '../shared/coins.js';
 import { FISH, CAST, bite, bagged, worthAll } from '../shared/fish.js';
+import { chance, take } from './guard.js';
 
 /** @typedef {import('./room.js').Room} Room */
 /** @typedef {import('./room.js').Player} Player */
 /** @typedef {import('../shared/protocol.js').WireState} WireState */
 /** Each answers with the coins there are afterwards; spend with null if there are not enough, and then takes nothing.
- * @typedef {{ coins: (key: string) => Promise<number>, add: (key: string, n: number) => Promise<number>, spend: (key: string, n: number) => Promise<number | null>, all: (key: string) => Promise<Holding>, buyStone: (key: string, price: number, max: number) => Promise<Holding | 'poor' | 'full'>, useStone: (key: string) => Promise<Holding | null>, returnStone: (key: string) => Promise<Holding>, bag: (key: string) => Promise<Caught[]>, addFish: (key: string, f: Caught) => Promise<Caught[]>, sellFish: (key: string) => Promise<{ coins: number, sold: Caught[] }> }} Bank */
-/** @typedef {import('../shared/fish.js').Caught} Caught */
+ * @typedef {{ coins: (key: string) => Promise<number>, add: (key: string, n: number) => Promise<number>, win: (key: string, n: number, now: number) => Promise<number | null>, spend: (key: string, n: number) => Promise<number | null>, all: (key: string) => Promise<Holding>, buyStone: (key: string, price: number, max: number) => Promise<Holding | 'poor' | 'full'>, useStone: (key: string) => Promise<Holding | null>, returnStone: (key: string) => Promise<Holding>, bag: (key: string) => Promise<Caught[]>, addFish: (key: string, f: Caught, now: number) => Promise<Caught[] | null>, sellFish: (key: string) => Promise<{ coins: number, sold: Caught[] }> }} Bank */
+/** win and addFish answer null, and keep nothing, when it is more than one person can have won or caught by now.
+ * @typedef {import('../shared/fish.js').Caught} Caught */
 /** @typedef {{ coins: number, stones: number }} Holding */
 /** done: what has happened of the kick or ball being played; credit, at: results that may still be paid for just now
  * line: the cast being fished: the fish that is to take it, and whether it is hooked; secs, spent: time there has been to
@@ -43,6 +45,13 @@ const CARRY = 15 * 60e3; // ms after buying it that food may be seen in someone'
 // each game: what begins a new kick or ball, and what has to have happened before a result that pays
 const STEPS = { penalties: { begin: 'set', need: ['run', 'go'] }, nets: { begin: 'next', need: ['bowl', 'swing', 'hit'] } };
 
+// How fast one wallet can win and catch, wherever its owner's games are: each connection is held to it as well (Purse), but a
+// modified game could open many, in every copy of the campus, or connect again and again. Kept with the wallet.
+/** @param {{ n: number, at: number } | undefined} was @param {number} now @returns {{ n: number, at: number } | null} what is left, null if too soon */
+export function winPace(was, now) { const p = was ? { ...was } : { n: BURST, at: now }; return take(p, now, EVERY, BURST) ? p : null; }
+/** @param {{ n: number, at: number } | undefined} was @param {number} now @param {Caught} f @returns {{ n: number, at: number } | null} */
+export function fishPace(was, now, f) { const p = was ? { ...was } : { n: SPARE, at: now }; return take(p, now, 1000, SPARE, FISH[f[0]].secs) ? p : null; }
+
 /** Kept in memory only: for the tests, and for a room without storage. @returns {Bank} */
 export function memoryBank() {
   /** @type {Map<string, number>} */
@@ -51,12 +60,17 @@ export function memoryBank() {
   const stones = new Map(), has = (/** @type {string} */ k) => ({ coins: of(k), stones: stones.get(k) || 0 });
   /** @type {Map<string, Caught[]>} */
   const bags = new Map();
+  /** @type {Map<string, { n: number, at: number }>} */
+  const wins = new Map();
+  /** @type {Map<string, { n: number, at: number }>} */
+  const lines = new Map();
   return {
     async bag(k) { return bags.get(k) || []; },
-    async addFish(k, f) { const b = bagged(bags.get(k) || [], f); bags.set(k, b); return b; },
+    async addFish(k, f, now) { const p = fishPace(lines.get(k), now, f); if (!p) return null; lines.set(k, p); const b = bagged(bags.get(k) || [], f); bags.set(k, b); return b; },
     async sellFish(k) { const sold = bags.get(k) || []; bags.delete(k); all.set(k, of(k) + worthAll(sold)); return { coins: of(k), sold }; },
     async coins(k) { return of(k); },
     async add(k, n) { all.set(k, of(k) + n); return of(k); },
+    async win(k, n, now) { const p = winPace(wins.get(k), now); if (!p) return null; wins.set(k, p); all.set(k, of(k) + n); return of(k); },
     async spend(k, n) { if (of(k) < n) return null; all.set(k, of(k) - n); return of(k); },
     async all(k) { return has(k); },
     async buyStone(k, price, max) { const h = has(k); if (h.stones >= max) return 'full'; if (h.coins < price) return 'poor'; all.set(k, h.coins - price); stones.set(k, h.stones + 1); return has(k); },
@@ -68,7 +82,7 @@ export function memoryBank() {
 export class Purse {
   /** @param {Room} room @param {Bank} bank */
   constructor(room, bank) {
-    this.room = room; this.bank = bank; this.random = Math.random;
+    this.room = room; this.bank = bank; this.random = chance;
     /** @type {WeakMap<Player, Tally>} */
     this.tallies = new WeakMap();
     /** wallet key -> what it has bought (its number, from 1) -> until when it may be carried @type {Map<string, Map<number, number>>} */
@@ -87,12 +101,16 @@ export class Purse {
     const t = this.tally(p), now = this.room.now();
     if (!p.name || typeof key !== 'string' || !KEY.test(key) || p.wallet && p.wallet !== key || now - t.opened < 2000) return;
     p.wallet = key; t.opened = now;
+    if (this.room.known(p, key)) return; // sent away by a moderator a moment ago
     try { this.tell(p, { ...await this.bank.all(key), change: 0 }); this.fishTo(p, { bag: await this.bank.bag(key) }); } catch (e) { console.warn('the bank did not answer', e); }
   }
   /** @param {Player | undefined} p @param {keyof typeof REWARDS} what @param {number} [n] */
   async earn(p, what, n = 1) {
     const key = p?.wallet, won = REWARDS[what] * n; if (!key) return;
-    try { this.told(key, await this.bank.add(key, won), won); } catch (e) { console.warn('coins won were not kept', e); }
+    try {
+      const coins = what === 'glass' ? await this.bank.add(key, won) : await this.bank.win(key, won, this.room.now()); // glass is judged here
+      if (coins !== null) this.told(key, coins, won);
+    } catch (e) { console.warn('coins won were not kept', e); }
   }
 
   /** What happens in a game played alone (Room.sport), already checked for its form. @param {Player} p @param {string} k @param {string} ev @param {number[]} d */
@@ -134,7 +152,8 @@ export class Purse {
   /** @param {Player} p @param {string} key @param {Caught} fish */
   async keepFish(p, key, fish) {
     try {
-      const bag = await this.bank.addFish(key, fish);
+      const bag = await this.bank.addFish(key, fish, this.room.now());
+      if (!bag) { this.fishTo(p, { kept: null, no: 'line' }); return; }
       for (const q of this.room.players.values()) if (q.wallet === key) this.fishTo(q, q === p ? { kept: fish, bag } : { bag });
     } catch (e) { console.warn('a fish was not kept', e); this.fishTo(p, { kept: null, no: 'bank' }); }
   }

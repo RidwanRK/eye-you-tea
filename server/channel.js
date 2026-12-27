@@ -5,6 +5,7 @@
 // new version of the server cuts every connection: the players come back by themselves, to the places they had.
 import { DurableObject } from 'cloudflare:workers';
 import { Room, TICK_HZ } from './room.js';
+import { winPace, fishPace } from './purse.js';
 import { Collision } from '../shared/collision.js';
 import { bagged, worthAll } from '../shared/fish.js';
 import collisionData from '../data/collision.json';
@@ -13,9 +14,11 @@ import campus from '../data/campus.json';
 // One player's coins, stones for the glass bridge and fish not sold yet (server/purse.js), whichever copy of the campus they are in: named by the secret key their browser
 // keeps. Nothing but the copies of the campus can reach it, and it never goes below nothing.
 export class Wallet extends DurableObject {
-  constructor(ctx, env) { super(ctx, env); this.n = this.stones = 0; this.fish = []; ctx.blockConcurrencyWhile(async () => { this.n = (await ctx.storage.get('coins')) || 0; this.stones = (await ctx.storage.get('stones')) || 0; this.fish = (await ctx.storage.get('fish')) || []; }); }
+  constructor(ctx, env) { super(ctx, env); this.n = this.stones = 0; this.fish = []; ctx.blockConcurrencyWhile(async () => { this.n = (await ctx.storage.get('coins')) || 0; this.stones = (await ctx.storage.get('stones')) || 0; this.fish = (await ctx.storage.get('fish')) || []; this.line = await ctx.storage.get('fishPace'); }); }
   coins() { return this.n; }
   async add(n) { return Number.isInteger(n) && n > 0 ? this.keep(this.n + n) : this.n; }
+  // likewise, but no faster than one person can: null, and nothing, if it is
+  async win(n, now) { const p = winPace(this.wins, now); if (!p) return null; this.wins = p; return this.add(n); }
   async spend(n) { if (!Number.isInteger(n) || n < 0 || n > this.n) return null; return this.keep(this.n - n); }
   // this.n changes at once, so that two orders arriving together cannot both spend it
   async keep(n) { this.n = n; await this.ctx.storage.put('coins', n); return n; }
@@ -28,7 +31,10 @@ export class Wallet extends DurableObject {
   async useStone() { return this.stones > 0 ? this.keepAll(this.n, this.stones - 1) : null; }
   async returnStone() { return this.keepAll(this.n, this.stones + 1); }
   bag() { return this.fish; }
-  async addFish(f) { this.fish = bagged(this.fish, f); await this.ctx.storage.put('fish', this.fish); return this.fish; }
+  async addFish(f, now) {
+    const p = fishPace(this.line, now, f); if (!p) return null;
+    this.line = p; const fish = this.fish = bagged(this.fish, f); await this.ctx.storage.put({ fish, fishPace: p }); return fish;
+  }
   async sellFish() {
     const sold = this.fish; if (!sold.length) return { coins: this.n, sold };
     this.fish = []; this.n += worthAll(sold); const coins = this.n; await this.ctx.storage.put({ coins, fish: [] }); return { coins, sold };
@@ -42,9 +48,9 @@ export class Channel extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     const wallet = key => env.WALLETS.get(env.WALLETS.idFromName(key), { locationHint: 'apac' });
-    this.room = new Room({ col, spawn: campus.spawn, bank: { coins: k => wallet(k).coins(), add: (k, n) => wallet(k).add(n), spend: (k, n) => wallet(k).spend(n),
+    this.room = new Room({ col, spawn: campus.spawn, bank: { coins: k => wallet(k).coins(), add: (k, n) => wallet(k).add(n), win: (k, n, now) => wallet(k).win(n, now), spend: (k, n) => wallet(k).spend(n),
       all: k => wallet(k).all(), buyStone: (k, price, max) => wallet(k).buyStone(price, max), useStone: k => wallet(k).useStone(), returnStone: k => wallet(k).returnStone(),
-      bag: k => wallet(k).bag(), addFish: (k, f) => wallet(k).addFish(f), sellFish: k => wallet(k).sellFish() } });
+      bag: k => wallet(k).bag(), addFish: (k, f, now) => wallet(k).addFish(f, now), sellFish: k => wallet(k).sellFish() } });
     this.timer = null;
     this.ids = new WeakMap(); // socket -> player id, so that a position (most messages) does not read the attachment
     ctx.blockConcurrencyWhile(async () => {
@@ -68,8 +74,9 @@ export class Channel extends DurableObject {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     const key = new URL(request.url).searchParams.get('key') || '';
-    const id = this.room.join(this.conn(server), key);
-    if (id !== null) { server.serializeAttachment({ id, key: this.room.players.get(id)?.key || '' }); this.ids.set(server, id); this.start(); }
+    const from = request.headers.get('X-From') || ''; // set by the Worker, whatever the player sent
+    const id = this.room.join(this.conn(server), key, from);
+    if (id !== null) { server.serializeAttachment({ id, from, key: this.room.players.get(id)?.key || '' }); this.ids.set(server, id); this.start(); }
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -88,7 +95,7 @@ export class Channel extends DurableObject {
     this.room.message(id, message);
     if (typeof message !== 'string') return; // only text (hello, name, wallet) changes who someone is
     const a = ws.deserializeAttachment(), p = this.room.players.get(id);
-    if (a && p && (p.name !== a.name || p.shirt !== a.shirt || p.wallet !== (a.wallet || ''))) ws.serializeAttachment({ ...a, name: p.name, shirt: p.shirt, wallet: p.wallet }); // remembered for a restart
+    if (a && p && (p.name !== a.name || p.shirt !== a.shirt || p.wallet !== (a.wallet || '') || p.muted !== !!a.muted)) ws.serializeAttachment({ ...a, name: p.name, shirt: p.shirt, wallet: p.wallet, muted: p.muted }); // remembered for a restart
   }
   webSocketClose(ws, code) { this.gone(ws); try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch (e) { /* closed already */ } }
   webSocketError(ws) { this.gone(ws); }
@@ -104,7 +111,7 @@ export class Channel extends DurableObject {
   // for moderators (server/worker.js)
   size() { return this.room.size; }
   list() { return this.room.list(); }
-  kick(id) { this.room.kick(Number(id), 'removed by a moderator'); }
+  kick(id) { this.room.remove(Number(id), 'removed by a moderator'); }
   chatLog() { return this.room.chatLog(); }
   announce(text) { this.room.announce(String(text)); } // a line from the game itself, for everyone here
   mute(id) {

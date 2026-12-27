@@ -11,7 +11,7 @@ the site (`wrangler.jsonc`): pushing to `main` publishes both.
 | Channel | `server/channel.js` | A Durable Object: one copy of the campus, holding its players' WebSockets. Runs the tick, 15 times a second while anyone is in it. |
 | Room | `server/room.js` | The rules: who is here, what is believed, who sees whom. No Cloudflare in it, so `tests/room.test.js` tests it. |
 | Games | `server/games.js` | The glass bridge over the plaza, run inside the Room: its line and its matches (`tests/games.test.js`). |
-| Game side | `src/net.js`, `src/net-server.js` | Connects to `/ws`, and falls back to the public relays (`src/net-relays.js`) where there is no server. |
+| Game side | `src/net.js`, `src/net-server.js` | Connects to `/ws`. Without a server you play alone; only in `npm run dev` do the public relays (`src/net-relays.js`) stand in. |
 | Shared | `shared/protocol.js`, `shared/collision.js` | The message formats, and the collision world both sides use (`data/collision.json`). |
 
 - **Copies of the campus.** The public campus is `main-1`; when its 100 places are full, the next player is told so and
@@ -53,9 +53,30 @@ the site (`wrangler.jsonc`): pushing to `main` publishes both.
   is ignored; more than 30 refusals in 10 seconds, or a flood of messages (600 in a second, or over 30 a second for 8
   seconds: a connection that was stuck delivers a lot at once, which is fine), and the player is sent away with the
   reason. Their game then connects again by itself, unless a moderator sent them away.
-- **If the server cannot be reached** (over its limits, down, or not there at all, as in `npm run dev`), the game uses
-  the public relays instead, after four tries, and looks now and then whether the server is back. A connection on which
+- **If the server cannot be reached** (over its limits, or down), you play alone after four tries, and the game looks now
+  and then whether the server is back. Only `npm run dev`, which has no server, uses the public relays instead. A connection on which
   nothing is heard for 12 s is given up and made again. A player who has been sent away is told why, and does not.
+
+## Security
+
+Whatever a player's computer sends may be made up: anyone can change the game in their own browser. What stands against it
+(`tests/security.test.js` tries each of these):
+
+- **Who connects** (`server/worker.js`, `server/guard.js`). Only pages of the site itself, of all websites (`Origin`). At most
+  600 connections a minute from one address, 60 to private rooms, 30 tries at `/admin` (`ratelimits` in `wrangler.jsonc`, counted
+  in each Cloudflare location). One address gets at most 80 of the 100 places in a copy of the campus (`SHARE`), so one
+  computer cannot shut everyone else out; it is this many because all of campus Wi-Fi may be one address, whose other players then
+  go on to the next copy. A connection from which nothing comes for 6 minutes is let go (`IDLE`).
+- **What is passed on.** Only the events the games have, with the numbers they should have (`shared/games/solo.js`), 6 a second
+  from each player; a change of name once in 3 s; a message over 1,024 characters sends its sender away.
+- **Movement.** The 3 m of leeway is for all of someone's messages together, not for each (`Room.near`). On the glass bridge nobody
+  is believed to be past a row whose safe panel nobody knows.
+- **Coins and fish** come no faster than one person can win them for each *wallet*, whatever number of tabs and copies of the campus it
+  is open in. Which glass holds and which fish bites is drawn from the system's secure random numbers.
+- **The page** (`public/_headers`). A Content-Security-Policy lets it run its own code only and talk to its own server only, and no
+  other site can show it in a frame. Anything new from elsewhere (a font, analytics) must be added there, or it is blocked.
+- **Not covered.** A modified game can still play very well (coins at the pace of someone who never misses), and many
+  computers together can still fill copies of the campus. Sign-in would be the answer to both.
 
 ## Mini-games
 
@@ -114,8 +135,8 @@ send, and this one is judged from where players already say they are.
   game sends a short event for whatever they could not work out themselves: `{ t:'game', g:'sport', k, ev, T, d }`, with
   the game, the event, the player's game clock and a list of numbers (`EVENTS`, `src/games/watch.js`). That is one or two
   a second. The Room checks the form, adds the player's `id` and passes it on; it does not know the games. Those watching
-  run the same game half a second behind and never decide a result. One player is shown at each game, and nobody else is
-  shown to whoever is playing.
+  run the same game half a second behind and never decide a result. One player is shown at each game (T changes to the
+  next, `src/games/sports.js`), and nobody else is shown to whoever is playing.
 
 ## Coins and the shop
 
@@ -215,8 +236,8 @@ on one computer stops being like Cloudflare beyond one copy of 100.
 
 ## What it costs
 
-On the free plan, Cloudflare stops what goes over a limit instead of charging, until 00:00 UTC; the game then falls back to
-the public relays by itself. The limits that matter ([Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing)):
+On the free plan, Cloudflare stops what goes over a limit instead of charging, until 00:00 UTC: until then everyone plays
+alone. The limits that matter ([Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing)):
 
 - **Messages.** Messages from players count as one request per 20, and the free plan has 100,000 requests a day:
   2 million messages. A player moving all the time sends 36,000 an hour, so that is about **55 hours of play a day**;
@@ -243,14 +264,16 @@ curl -H "Authorization: Bearer $T" $S/admin/channels                            
 curl -H "Authorization: Bearer $T" "$S/admin/players?channel=main-1"               # who is in one: id, name, place
 curl -X POST -H "Authorization: Bearer $T" "$S/admin/kick?channel=main-1&id=12"    # send someone away
 curl -H "Authorization: Bearer $T" "$S/admin/chat?channel=main-1"                  # the last 30 chat lines
-curl -X POST -H "Authorization: Bearer $T" "$S/admin/mute?channel=main-1&id=12"    # no more chat from them this visit
+curl -X POST -H "Authorization: Bearer $T" "$S/admin/mute?channel=main-1&id=12"    # no more chat from them for a day
 ```
 
-A muted player is told so, and stays muted if the server restarts, until they leave.
+A muted player is told so, and stays muted for a day in that copy of the campus, though they reload the page. Someone sent away
+is kept out of it for 10 minutes. Both go by the keys their browser keeps: someone who clears the site's data is let back in, and
+a restart of the server forgets them (but not the mute of someone still connected).
 
 A private room is `channel=room:name`. Without the right token, every `/admin` address answers "not found".
 
-Someone sent away can come straight back: there are no bans yet. Without accounts, a ban could only be against the
+There are no lasting bans yet. Without accounts, a ban that clearing the browser does not undo could only be against the
 internet address someone connects from, and on campus Wi-Fi many students share one, so a ban for one of them would be a
 ban for all of them. Bans are left for later, with sign-in (Phase 4 of the roadmap).
 
@@ -275,8 +298,6 @@ ban for all of them. Bans are left for later, with sign-in (Phase 4 of the roadm
 
 ## Still to do
 
-- **Remove the public relays** once the server has run a release without trouble (the roadmap's plan): then a player
-  over the limits plays alone rather than through strangers' relays.
 - Run the load test against Cloudflare (`--url wss://…/ws --room test`, one process per 100 stand-ins), and check how
   smooth others look with real players on campus. The 13–16 m steps once seen now and then were not seen again in Phase
   5 (no jumps with 100 stand-ins); a jump that is real (a respawn, a mini-game moving someone) is now shown as a jump,

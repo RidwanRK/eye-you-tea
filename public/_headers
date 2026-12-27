@@ -1,4 +1,17 @@
 # Cloudflare Pages: how long browsers may keep each file (copied into the build as dist/_headers).
+# What the page may do, for every file. Content-Security-Policy: only the game's own code runs, and it talks to nobody but
+# its own server, so even a mistake that let someone's text in as HTML could not run a script or send anything elsewhere.
+# ('wasm-unsafe-eval' and blob: are for unpacking the models; the styles are in index.html itself.) No other site may show
+# the game inside its own page.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Strict-Transport-Security: max-age=31536000
+  Cross-Origin-Opener-Policy: same-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=()
+
 # Files in assets/ have a fingerprint of their contents in their name, so they never change: keep them for a year.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

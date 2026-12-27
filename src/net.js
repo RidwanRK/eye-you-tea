@@ -1,6 +1,7 @@
-// Multiplayer: who else is on campus. Through the game's own server (net-server.js, server/ on Cloudflare) where it
-// can be reached; through the free public relays (net-relays.js) where it cannot, as in `npm run dev`, on a host
-// without the server, or when the server is over its limits. The rest of the game sees the same thing either way:
+// Multiplayer: who else is on campus. Through the game's own server (net-server.js, server/ on Cloudflare). Where it
+// cannot be reached you are alone, and it is looked for again now and then; only in `npm run dev`, which has no server, do
+// the free public relays (net-relays.js) stand in for it. They are not in the published game: anyone in the world can
+// read, and write, what goes through them. The rest of the game sees the same thing either way:
 // `peers`, a map of everyone else, with `play` (on campus), `name` and `s` (where they are, as in shared/protocol.js).
 import { cleanName } from '../shared/names.js';
 import { ServerLink } from './net-server.js';
@@ -14,6 +15,8 @@ const wanted = params.has('bench') ? `bench-${Math.random().toString(36).slice(2
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 export const room = (local ? 'dev-' : '') + (wanted || 'main');
 
+const nobody = { via: 'none', connected: false, ready: false, channel: null, update() {}, close() {} }; // the link while there is no server
+
 export class Net {
   // getState() -> null on the landing page, or {name, x, y, h, a, v, ride, solo, steer, lean, thr, foot, shirt}
   constructor(getState) {
@@ -24,11 +27,11 @@ export class Net {
     this.onNotice = this.onChat = this.onHistory = this.onChatNo = this.onGame = this.onRide = this.onCoins = this.onFish = null;
     // the server keeps the public copies of the campus apart by itself; a private room keeps its name
     const server = () => new ServerLink(getState, this.peers, this.stats, hooks, wanted, () => {
-      console.info('no game server here: using the public relays');
-      this.link = new Relays(getState, this.peers, this.stats, hooks, room);
+      console.info(`no game server here: ${import.meta.env.DEV ? 'using the public relays' : 'alone for now'}`);
+      this.link = import.meta.env.DEV ? new Relays(getState, this.peers, this.stats, hooks, room) : nobody;
       setTimeout(look, wait); wait = Math.min(300e3, wait * 2);
     });
-    // On the relays, look now and then whether the game server can be reached after all, and go over to it. Asked for
+    // Without the server, look now and then whether the game server can be reached after all, and go over to it. Asked for
     // without a WebSocket, /ws says 426 when it is there, and it costs a copy of the campus nothing.
     let wait = 20e3;
     const look = async () => {
@@ -40,7 +43,7 @@ export class Net {
     };
     this.link = server();
   }
-  get via() { return this.link.via; } // 'server' or 'relays'
+  get via() { return this.link.via; } // 'server', 'none', or 'relays' while developing
   get connected() { return this.link.connected; }
   // the first answers take a moment to come in, so counts are only trusted after that
   get ready() { return this.link.ready; }

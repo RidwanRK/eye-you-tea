@@ -3,6 +3,7 @@
 //                       full), or to a private room (?room=name)
 //   /admin/…            for moderators, with the ADMIN_TOKEN secret (docs/SERVER.md); off when the secret is not set
 //   anything else       the game's files
+import { sameSite, isLocal, network } from './guard.js';
 export { Channel, Wallet } from './channel.js';
 
 const ROOM = /^[a-z0-9-]{1,24}$/, CHANNELS = 50;
@@ -28,14 +29,23 @@ function channelName(url) {
 async function connect(request, env, url) {
   if (request.headers.get('Upgrade') !== 'websocket') return new Response('expected a WebSocket', { status: 426 });
   const name = channelName(url); if (!name) return new Response('no such room', { status: 404 });
-  const ask = new Request(request); ask.headers.set('X-Channel', name); // the copy of the campus learns its own name
+  if (!sameSite(url, request.headers.get('Origin'))) return new Response('not from here', { status: 403 });
+  // On one's own computer everyone has the same address, and load tests come from it: not counted.
+  const from = isLocal(url.hostname) ? '' : network(request.headers.get('CF-Connecting-IP'));
+  if (from && !(await allowed(name.startsWith('room:') ? env.ROOMS_PACE : env.CONNECT_PACE, from))) return new Response('too many connections: try again in a minute', { status: 429 });
+  const ask = new Request(request); ask.headers.set('X-Channel', name); ask.headers.set('X-From', from); // the copy of the campus learns its own name, and whose places these are
   return channel(env, name).fetch(ask);
 }
 
+// Within the limits in wrangler.jsonc (counted by Cloudflare, for each of its data centres). If they cannot be asked, the
+// answer is yes: nobody is kept out of the game by that.
+async function allowed(pace, key) { try { return !pace || (await pace.limit({ key })).success; } catch (e) { console.warn('a limit was not checked', e); return true; } }
+
 // ---------------------------------------------------------------- moderators
 async function admin(request, env, url) {
+  if (!(await allowed(env.ADMIN_PACE, network(request.headers.get('CF-Connecting-IP')) || 'local'))) return new Response('too many tries', { status: 429 });
   if (!env.ADMIN_TOKEN || !(await same(request.headers.get('Authorization') || '', `Bearer ${env.ADMIN_TOKEN}`))) return new Response('not found', { status: 404 });
-  const json = v => Response.json(v), q = k => url.searchParams.get(k), post = request.method === 'POST';
+  const json = v => Response.json(v, { headers: { 'Cache-Control': 'no-store' } }), q = k => url.searchParams.get(k), post = request.method === 'POST';
   const ch = () => { const n = q('channel') || ''; return /^(main-\d{1,2}|room:[a-z0-9-]{1,24})$/.test(n) ? channel(env, n) : null; };
   switch (url.pathname) {
     case '/admin/channels': { // how many are in each public copy of the campus

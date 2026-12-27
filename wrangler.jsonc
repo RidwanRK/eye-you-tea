@@ -16,6 +16,15 @@
       { "name": "WALLETS", "class_name": "Wallet" }
     ]
   },
+  // How often one network may connect in a minute, counted in each of Cloudflare's data centres (server/worker.js). Many,
+  // as a whole campus may share one address: after an update of the server all of its players connect again at once.
+  "ratelimits": [
+    { "name": "CONNECT_PACE", "namespace_id": "7101", "simple": { "limit": 600, "period": 60 } },
+    // private rooms: each new name starts a Durable Object of its own, which costs time
+    { "name": "ROOMS_PACE", "namespace_id": "7102", "simple": { "limit": 60, "period": 60 } },
+    // tries at the moderators' addresses, so that the password cannot be guessed
+    { "name": "ADMIN_PACE", "namespace_id": "7103", "simple": { "limit": 30, "period": 60 } }
+  ],
   // the free plan allows only Durable Objects that keep their data in SQLite
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Channel"] },

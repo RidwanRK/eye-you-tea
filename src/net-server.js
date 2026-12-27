@@ -37,7 +37,9 @@ export class ServerLink {
   // hooks.keep(): whether I must stay connected even with the tab in the background (registered for a match, or in one)
   constructor(getState, peers, stats, hooks, room, onFail) {
     Object.assign(this, { getState, peers, stats, hooks, room, onFail });
-    const q = new URLSearchParams(location.search).get('server'); // ?server=wss://… to try another server
+    // ?server=wss://… to try another server: only on one's own computer. On the live site a link with it in would hand
+    // whoever made the link the secret keys of the player's coins and place.
+    const q = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('server');
     this.base = q || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
     this.ch = seat.ch >= 1 && seat.ch <= COPIES ? seat.ch : 1; this.fails = 0; this.heard = 0; this.ws = null; this.id = 0; this.welcomed = false; this.ever = false; this.since = 0; this.wait = 1000;
     this.clock = []; this.offset = 0; this.lastSent = 0; this.lastKey = ''; this.moving = false; this.profile = ''; this.closed = false;

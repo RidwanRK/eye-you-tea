@@ -89,6 +89,9 @@ reads the length (drive, pull or cut) and steps into line, the timing is yours, 
 the bat met it. Runs are for what you see: 6 over the nets, 4 out past the bowler, 2 or 1 for a side net; the only catches
 are those the bowler takes (`src/games/cricket.js`). The moves are made from key poses on the student's skeleton (`src/games/moves.js`).
 
+Everyone who plays penalties, the nets or fishing has the game to themselves, on the same spot, so those watching are shown one
+player at a time. When more are playing, the prompt near the pink circle says who and their score, and T changes to the next.
+
 **Fishing** (the pink circle in the south-east corner of the cafeteria's terrace, over the pond) is single-player too. E starts it, Q stops. The mouse
 aims; hold Space (or the left button) for power and let go to cast. A fish nibbles, then takes the float under: strike with Space
 then, not before (the first time too soon is forgiven). In the fight hold Space to reel, and watch the tension: reeling against a run pulls the line into the red, where
@@ -110,9 +113,9 @@ players nearest them, 15 times a second, and everyone else as dots on the map. T
 campus's walls and a motorbike's top speed, and moderators can send players away. How it works, what it costs and how to
 moderate: `docs/SERVER.md`.
 
-Where the server cannot be reached (in `npm run dev`, or on a host without it), the game falls back to two free public
-MQTT relays (broker.emqx.io and broker.hivemq.com, listed at the top of `src/net-relays.js`), and if those are down too it
-still works alone.
+Where the server cannot be reached the game still works, alone. Only `npm run dev`, which has no server, uses two free public MQTT
+relays instead (broker.emqx.io and broker.hivemq.com, listed at the top of `src/net-relays.js`); they are not in the published
+game, as anyone can read and write what goes through them.
 
 ## Performance
 

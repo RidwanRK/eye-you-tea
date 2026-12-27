@@ -14,6 +14,8 @@
 import { cleanName, cleanText } from '../shared/names.js';
 import { decodeStateMessage, encodeState, encodeSnapshot, encodeMinimap, PROTOCOL } from '../shared/protocol.js';
 import { PILLION } from '../shared/pillion.js';
+import { isEvent, wellFormed } from '../shared/games/solo.js';
+import { take } from './guard.js';
 import { PlazaGames } from './games.js';
 import { Purse, memoryBank } from './purse.js';
 
@@ -25,7 +27,9 @@ import { Purse, memoryBank } from './purse.js';
  * @typedef {{ t: number, at: number, tick: number }} Sent */
 /** s: the state believed, at: when it arrived, t: when it was true (server time), bytes: s as sent to others,
  * clock: for turning the sender's clock into ours (`when`), sent: what this player has been sent of each one near
- * @typedef {{ id: number, conn: Conn, name: string, shirt: number, s: WireState | null, at: number, t: number, bytes: Uint8Array | null, clock: { lo: number, prev: number, since: number } | null, sent: Map<number, Sent>, strikes: number[], count: number, window: number, said: number[], muted: boolean, texts: number, over: number, key: string, warp: { x: number, y: number, h: number, until: number, again: number } | null, on: number, pillion: number, boarded: number, wallet: string }} Player
+ * @typedef {{ id: number, conn: Conn, name: string, shirt: number, s: WireState | null, at: number, t: number, bytes: Uint8Array | null, clock: { lo: number, prev: number, since: number } | null, sent: Map<number, Sent>, strikes: number[], count: number, window: number, said: number[], muted: boolean, texts: number, over: number, key: string, warp: { x: number, y: number, h: number, until: number, again: number } | null, on: number, pillion: number, boarded: number, wallet: string, from: string, spare: number, names: import('./guard.js').Pace, events: import('./guard.js').Pace }} Player
+ * from: the network they connect from, '' if not known; spare: metres they may still move at once (`near`); names, events:
+ * how many more changes of name, and events of a game played alone, are passed on just now
  * wallet: the secret key of their coins (server/purse.js), '' until they have said it
  * on: whose motorbike they are on the back of, pillion: who is on the back of theirs (ids, 0 for nobody), boarded: when
  * they last got on one
@@ -42,7 +46,14 @@ const MAX_SPEED = 21, SLACK = 3; // m/s (a motorbike boosts to 18) and metres of
 // as long as it was stuck), which is no reason to send anyone away: only a flood no hold-back explains is (CUT_OFF), or
 // too many for OVER seconds in a row. Text messages, which may go on to everyone, are ignored past PER_SECOND.
 const PER_SECOND = 30, CUT_OFF = 600, OVER = 8;
-const WORD = /^[a-z]{1,12}$/;
+// What goes on to everyone else costs a hundred times what it cost its sender, so it has a pace of its own: ms for one more,
+// and how many may come at once. A game sends some 5 events a second at most (a fight with a fish), for a while.
+const NAMES = { every: 3000, max: 6 }, EVENTS = { every: 1000 / 6, max: 60 };
+// Places in one copy of the campus for one network, so that one computer cannot fill it. As many as this, because a whole
+// campus may be behind one address: the rest of them go to the next copy.
+export const SHARE = 80;
+export const IDLE = 6 * 60e3; // ms: a game says something every 5 s, and closes by itself after 4 minutes in the background
+const KEPT_OUT = 10 * 60e3, KEPT_QUIET = 24 * 3600e3; // ms someone sent away, or muted, by a moderator stays so
 const KEY = /^[\w-]{16,40}$/;
 const STRIKES = 30, STRIKE_WINDOW = 10000; // refused updates within that many ms before the player is sent away
 const TEXT_MAX = 1024;
@@ -59,41 +70,45 @@ export class Room {
     /** @type {Line[]} */
     this.chat = [];
     this.games = new PlazaGames(this, games); this.purse = new Purse(this, bank);
+    /** keys of those sent away or muted by a moderator, and until when: not kept through a restart @type {Map<string, { out: number, quiet: number }>} */
+    this.marks = new Map();
     this.adopted = false; // players from before a restart: their games are told that nobody rides with anybody now
   }
   get size() { return this.players.size; }
 
   /** A new connection. Returns its id, or null when the room is full (the connection has then been told so). With the key
    * of someone whose place in a mini-game is being kept, it is them again: the same id, and let in even if it is full.
-   * @param {Conn} conn @param {string} [key] @returns {number | null} */
-  join(conn, key = '') {
+   * @param {Conn} conn @param {string} [key] @param {string} [from] the network they are on @returns {number | null} */
+  join(conn, key = '', from = '') {
     if (!KEY.test(key)) key = '';
+    if ((this.marks.get(key)?.out ?? 0) > this.now()) { conn.send(JSON.stringify({ t: 'bye', why: 'removed by a moderator' })); conn.close(1008, 'removed by a moderator'); return null; }
     // their old connection may not know yet that it is dead
     if (key) for (const q of this.players.values()) if (q.key === key) { this.leave(q.id); q.conn.close(4001, 'replaced'); break; }
     const back = key ? this.games.claim(key) : null;
-    if (back === null && this.players.size >= this.capacity) { conn.send(JSON.stringify({ t: 'full' })); conn.close(1013, 'full'); return null; }
+    let same = 0; if (from) for (const q of this.players.values()) if (q.from === from) same++;
+    if (back === null && (this.players.size >= this.capacity || same >= SHARE)) { conn.send(JSON.stringify({ t: 'full' })); conn.close(1013, 'full'); return null; }
     const now = this.now();
     let id = back ?? 0;
     if (!id) {
       while (this.nextId > 65535 || this.players.has(this.nextId) || this.games.away.has(this.nextId)) this.nextId = (this.nextId % 65535) + 1; // an id travels as 16 bits
       id = this.nextId++;
     }
-    const p = this.player(id, conn, '', 0, now); p.key = key; p.muted = !!this.games.away.get(id)?.muted;
+    const p = this.player(id, conn, '', 0, now); p.key = key; p.from = from; p.muted = !!this.games.away.get(id)?.muted || (this.marks.get(key)?.quiet ?? 0) > now;
     this.players.set(id, p);
     conn.send(JSON.stringify({ t: 'welcome', id, time: now, players: [...this.players.values()].filter(p => p.id !== id && p.name).map(p => ({ id: p.id, name: p.name, shirt: p.shirt })), chat: this.chat }));
     return id;
   }
 
   // A connection that was already here before the server restarted (server/channel.js): same id, same name.
-  /** @param {Conn} conn @param {{ id: number, name?: string, shirt?: number, muted?: boolean, key?: string, wallet?: string }} was */
+  /** @param {Conn} conn @param {{ id: number, name?: string, shirt?: number, muted?: boolean, key?: string, wallet?: string, from?: string }} was */
   adopt(conn, was) {
-    const p = this.player(was.id, conn, was.name || '', was.shirt || 0, this.now()); p.muted = !!was.muted; p.key = was.key || ''; p.wallet = was.wallet || ''; this.adopted = true;
+    const p = this.player(was.id, conn, was.name || '', was.shirt || 0, this.now()); p.muted = !!was.muted; p.key = was.key || ''; p.wallet = was.wallet || ''; p.from = was.from || ''; this.adopted = true;
     this.players.set(was.id, p);
     this.nextId = Math.max(this.nextId, was.id + 1);
   }
 
   /** @param {number} id @param {Conn} conn @param {string} name @param {number} shirt @param {number} now @returns {Player} */
-  player(id, conn, name, shirt, now) { return { id, conn, name, shirt, s: null, at: now, t: 0, bytes: null, clock: null, sent: new Map(), strikes: [], count: 0, window: now, said: [], muted: false, texts: 0, over: 0, key: '', warp: null, on: 0, pillion: 0, boarded: -Infinity, wallet: '' }; }
+  player(id, conn, name, shirt, now) { return { id, conn, name, shirt, s: null, at: now, t: 0, bytes: null, clock: null, sent: new Map(), strikes: [], count: 0, window: now, said: [], muted: false, texts: 0, over: 0, key: '', warp: null, on: 0, pillion: 0, boarded: -Infinity, wallet: '', from: '', spare: SLACK, names: { n: NAMES.max, at: now }, events: { n: EVENTS.max, at: now } }; }
 
   /** @param {number} id */
   leave(id) {
@@ -110,6 +125,7 @@ export class Room {
     const now = this.now();
     if (now - p.window >= 1000) { p.over = p.count > PER_SECOND && now - p.window < 2000 ? p.over + 1 : 0; p.window = now; p.count = p.texts = 0; }
     if (++p.count > CUT_OFF || p.over >= OVER) { this.kick(id, 'too many messages', true); return; }
+    if ((typeof data === 'string' ? data.length : data.byteLength) > TEXT_MAX) { this.kick(id, 'too long a message', true); return; }
     if (typeof data === 'string') { if (++p.texts <= PER_SECOND) this.text(p, data); return; }
     const m = decodeStateMessage(data);
     if (!m || !p.name) return; // a state before saying who you are, or not a state at all
@@ -125,14 +141,13 @@ export class Room {
 
   /** @param {Player} p @param {string} text */
   text(p, text) {
-    if (text.length > TEXT_MAX) return;
     let m; try { m = JSON.parse(text); } catch (e) { return; }
     if (!m || typeof m !== 'object') return;
     if (m.t === 'hello' && m.v !== PROTOCOL) { this.kick(p.id, 'the game has been updated: please reload the page'); return; }
     if (m.t === 'hello' || m.t === 'name') {
-      const was = p.name;
-      p.name = cleanName(m.name) || 'Student';
-      p.shirt = Number.isInteger(m.shirt) && m.shirt >= 0 && m.shirt < 256 ? m.shirt : 0;
+      const was = p.name, name = cleanName(m.name) || 'Student', shirt = Number.isInteger(m.shirt) && m.shirt >= 0 && m.shirt < 256 ? m.shirt : 0;
+      if (was && (was === name && p.shirt === shirt || !take(p.names, this.now(), NAMES.every, NAMES.max))) return;
+      p.name = name; p.shirt = shirt;
       this.broadcast(JSON.stringify(was ? { t: 'name', id: p.id, name: p.name, shirt: p.shirt } : { t: 'join', id: p.id, name: p.name, shirt: p.shirt }), p.id);
       // who came in, and what was said, while this player was on the start screen: they were not told then (only named
       // players are)
@@ -152,9 +167,10 @@ export class Room {
   /** @param {Player} p @param {Record<string, unknown>} m */
   sport(p, m) {
     const { k, ev, T, d } = m, s = p.s;
-    if (!p.name || !s || typeof k !== 'string' || typeof ev !== 'string' || !WORD.test(k) || !WORD.test(ev) || !Number.isFinite(T)) return;
+    if (!p.name || !s || typeof k !== 'string' || typeof ev !== 'string' || !isEvent(k, ev) || !Number.isFinite(T)) return;
     if (!Array.isArray(d) || d.length > 20 || !d.every(Number.isFinite)) return;
     this.purse.sport(p, k, ev, d); // coins for a goal or runs, and what is caught
+    if (!wellFormed(m) || !take(p.events, this.now(), EVENTS.every, EVENTS.max)) return;
     const data = JSON.stringify({ t: 'game', g: 'sport', id: p.id, k, ev, T, d });
     for (const q of this.players.values()) if (q !== p && q.name && q.s && Math.hypot(q.s.x - s.x, q.s.y - s.y) <= RANGE) q.conn.send(data);
   }
@@ -235,9 +251,20 @@ export class Room {
     const floor = this.col.floor(s.x, s.y, s.h);
     if (s.h > floor + 1.5) return false; // a jump is half a metre
     if (this.col.blocked(s.x, s.y, 0.12, s.h) && !(s.sit && !s.ride && this.col.seatAt(s.x, s.y, s.h))) return false; // inside a wall, a trunk or a post, and not on a seat
+    if (!p.s || this.near(p, s, now, MAX_SPEED)) return true;
+    if (Math.hypot(s.x - this.spawn.x, s.y - this.spawn.y) >= 4) return false;
+    p.spare = SLACK; return true; // respawning puts you back at the main gate
+  }
+  // Whether they can have come this far since their last state, at `speed` m/s. What a move leaves over is kept for the
+  // next (`spare`), as a connection that was stuck delivers many at once, and is forgotten over 3 seconds: the leeway is for
+  // the lot of them, not for each, or many small steps in a moment would add up to a flight across campus.
+  /** @param {Player} p @param {WireState} s @param {number} now @param {number} speed @returns {boolean} */
+  near(p, s, now, speed) {
     if (!p.s) return true;
-    const moved = Math.hypot(s.x - p.s.x, s.y - p.s.y), allowed = MAX_SPEED * Math.min(10, (now - p.at) / 1000) + SLACK;
-    return moved <= allowed || Math.hypot(s.x - this.spawn.x, s.y - this.spawn.y) < 4; // respawning puts you back at the main gate
+    const secs = Math.max(0, now - p.at) / 1000, kept = p.spare > SLACK ? SLACK + (p.spare - SLACK) * Math.max(0, 1 - secs / 3) : p.spare;
+    const allowed = Math.min(kept + speed * Math.min(10, secs), speed * 10 + SLACK), moved = Math.hypot(s.x - p.s.x, s.y - p.s.y);
+    if (moved > allowed) return false;
+    p.spare = allowed - moved; return true;
   }
 
   // When a state was true, on the server's clock, from the time on the sender's clock it carries. The smallest
@@ -272,7 +299,10 @@ export class Room {
       if (out.length) p.conn.send(encodeSnapshot(now, out));
     }
     this.games.tick(now);
-    if (now - this.lastMap >= MAP_EVERY) { this.lastMap = now; this.broadcast(encodeMinimap(placed.map(q => ({ id: q.id, x: /** @type {WireState} */ (q.s).x, y: /** @type {WireState} */ (q.s).y })))); }
+    if (now - this.lastMap >= MAP_EVERY) {
+      for (const p of [...this.players.values()]) if (now - p.window > IDLE) this.kick(p.id, 'nothing heard for a while', true); // gone without a word, or only taking up a place
+      this.lastMap = now; this.broadcast(encodeMinimap(placed.map(q => ({ id: q.id, x: /** @type {WireState} */ (q.s).x, y: /** @type {WireState} */ (q.s).y }))));
+    }
   }
 
   // The NEAR players nearest p within RANGE, nearest first: one pass, keeping the nearest so far in order. Those in
@@ -312,12 +342,28 @@ export class Room {
     this.leave(id); p.conn.close(1008, why);
   }
 
-  // For moderators (server/worker.js): who is here, what was said lately, and muting someone for the rest of their visit.
+  // For moderators (server/worker.js): who is here, what was said lately, muting someone, and sending someone away. Both are
+  // remembered by the keys their browser keeps, not their address, which many students share: reloading the page undoes
+  // neither, but clearing the browser's data does.
+  /** @param {Player} p @param {{ out?: number, quiet?: number }} what */
+  mark(p, what) {
+    const now = this.now(); for (const [k, m] of this.marks) if (m.out <= now && m.quiet <= now) this.marks.delete(k);
+    for (const k of [p.key, p.wallet]) if (k) this.marks.set(k, { out: 0, quiet: 0, ...this.marks.get(k), ...what });
+  }
+  /** Someone has said which wallet is theirs: whether they have been sent away for it. @param {Player} p @param {string} wallet @returns {boolean} */
+  known(p, wallet) {
+    const m = this.marks.get(wallet), now = this.now(); if (!m) return false;
+    if (m.quiet > now) p.muted = true;
+    if (m.out <= now) return false;
+    this.kick(p.id, 'removed by a moderator'); return true;
+  }
+  /** @param {number} id @param {string} why */
+  remove(id, why) { const p = this.players.get(id); if (p) { this.mark(p, { out: this.now() + KEPT_OUT }); this.kick(id, why); } }
   chatLog() { return this.chat; }
   /** @param {number} id @returns {boolean} whether there was such a player */
   mute(id) {
     const p = this.players.get(id); if (!p) return false;
-    p.muted = true; p.conn.send(JSON.stringify({ t: 'chat-no', why: 'muted' })); return true;
+    this.mark(p, { quiet: this.now() + KEPT_QUIET }); p.muted = true; p.conn.send(JSON.stringify({ t: 'chat-no', why: 'muted' })); return true;
   }
   list() { return [...this.players.values()].map(p => ({ id: p.id, name: p.name, x: p.s ? Math.round(p.s.x) : null, y: p.s ? Math.round(p.s.y) : null })); }
 }

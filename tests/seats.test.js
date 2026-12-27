@@ -157,10 +157,12 @@ describe('a new version of the server', () => {
 describe('a hundred players on bad connections', () => {
   for (const seed of [1, 2, 3, 4, 5, 6]) it(`all get to play (${seed})`, () => {
     const r = G.rng(seed * 7919), w = world({ random: G.rng(seed) }), all = w.line(100);
-    const played = new Set(), order = []; let drops = 0, restarts = 0, rounds = 0, seen = null;
+    const played = new Set(), order = []; let drops = 0, restarts = 0, rounds = 0, alone = 0, seen = null;
     for (let k = 0; k < 60 * 60 * 5 && played.size < 100; k++) {
       w.run(200, 200);
-      const cur = w.room.games.cur;
+      const cur = w.room.games.cur, last = w.room.games.queue;
+      // the last one alone in line, as a match needs two: someone who has played goes again with them
+      if (!cur && last.length === 1 && played.size === 99) { alone++; const c = all.find(c => c.on && c.id !== last[0] && w.room.players.get(c.id)?.s); if (c) { for (const f of [0.5, 0]) { w.run(8000, 200); c.go(C.x + (GATE.x - C.x) * f, C.y + (GATE.y - C.y) * f); } c.register(); } }
       if (cur && cur !== seen && cur.phase === 'play') { seen = cur; rounds++; for (const e of cur.who.values()) if (e.why !== 'missed') { if (!played.has(e.id)) order.push(e.id); played.add(e.id); } }
       if (cur?.phase === 'play') for (const c of all) { // jump along, a guess now and then
         const e = cur.who.get(c.id); if (!c.on || e?.st !== 'in' || r() > 0.2) continue;
@@ -178,7 +180,7 @@ describe('a hundred players on bad connections', () => {
       if (restarts < 2 && r() < 0.0015) { restarts++; w.restart(); for (const c of all) { c.backAt = w.t + 500 + r() * 8000; c.reload = false; } }
     }
     expect(played.size).toBe(100);
-    expect(drops).toBeGreaterThan(50);
+    expect(drops).toBeGreaterThan(50); expect(alone).toBeLessThan(30);
     expect(all.every(c => c.closed === null || c.closed === 'replaced')).toBe(true); // nobody was sent away
     // fair: apart from those away when called, in about the order they registered
     const late = order.map((id, i) => i - (id - 1)).filter(d => d > 45).length; expect(late).toBeLessThan(10);
