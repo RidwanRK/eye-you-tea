@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { Room } from '../server/room.js';
 import { memoryBank } from '../server/purse.js';
 import { Collision } from '../shared/collision.js';
-import { MENU, PLACES, REWARDS } from '../shared/coins.js';
+import { STONE, MENU, PLACES, REWARDS } from '../shared/coins.js';
 import { encodeState, decodeState, encodeStateMessage, PROTOCOL } from '../shared/protocol.js';
 import * as G from '../shared/games/glass.js';
 import { SPOT } from '../src/games/penalties.js';
@@ -31,7 +31,7 @@ function campus(bank = memoryBank()) {
 
 describe('winning coins', () => {
   it('pays for goals and runs, and tells the player', async () => {
-    const { bank, arrive } = campus(), a = await arrive(); expect(a.coins()).toEqual([{ t: 'coins', coins: 0, change: 0 }]);
+    const { bank, arrive } = campus(), a = await arrive(); expect(a.coins()).toEqual([{ t: 'coins', coins: 0, stones: 0, change: 0 }]);
     a.go(PLACES.penalties, { solo: true }); a.kick(0); a.kick(1); await settle(); expect(await bank.coins(K1)).toBe(REWARDS.goal);
     a.go(PLACES.nets, { solo: true }); a.ball(6); a.ball(4, 1); a.ball(0); await settle();
     expect(a.coins().at(-1)).toEqual({ t: 'coins', coins: REWARDS.goal + 6 * REWARDS.run, change: 6 * REWARDS.run });
@@ -84,16 +84,68 @@ describe('the shop', () => {
   });
 });
 
+describe('stones for the glass bridge', () => {
+  const at = { x: PLACES.shop.x, y: PLACES.shop.y, h: 0.6 };
+  // someone with so many stones, on the start deck of a match being played
+  const playing = async (stones, bank = memoryBank()) => {
+    await bank.add(K1, 1000); for (let i = 0; i < stones; i++) await bank.buyStone(K1, 0, 9);
+    const c = campus(bank), a = await c.arrive(); a.go(G.BOOTH); a.say({ t: 'game', g: 'glass', join: 1 });
+    for (let i = 0; i < 400 && !c.room.games.cur; i++) { c.later(100); c.room.tick(); }
+    const m = c.room.games.cur, on = q => { c.later(1000); a.say(encodeStateMessage({ ...q, a: 0, v: 0 })); };
+    const start = () => { c.later(G.TIMES.ready); c.room.tick(); }, land = () => { c.later(G.TOSS * 1000 + 10); c.room.tick(); };
+    const toss = async (row, side) => { a.say({ t: 'game', g: 'glass', stone: 1, row, side }); await settle(); }, ev = e => a.heard().filter(x => x.t === 'game' && x.ev === e);
+    on(G.startSpot(0)); return { ...c, a, m, on, start, land, toss, ev, left: async () => (await bank.all(K1)).stones };
+  };
+  it('are sold up to as many as one may have, and kept for the next visit', async () => {
+    const c = campus(); await c.bank.add(K1, 1000); const a = await c.arrive(); a.p.s = { ...decodeState(encodeState({})), ...at };
+    a.say({ t: 'buy', item: 'stone' }); await settle(); expect(a.coins().at(-1)).toEqual({ t: 'coins', coins: 1000 - STONE.price, stones: 1, change: -STONE.price, item: 'stone' });
+    for (let i = 1; i <= STONE.max; i++) { a.say({ t: 'buy', item: 'stone' }); await settle(); }
+    expect(a.coins().at(-1)).toEqual({ t: 'coins', no: 'full' }); expect(await c.bank.all(K1)).toEqual({ coins: 1000 - STONE.max * STONE.price, stones: STONE.max });
+    c.room.leave(a.id); expect((await c.arrive()).coins()[0].stones).toBe(STONE.max);
+  });
+  it('are not sold to the poor or from afar', async () => {
+    const c = campus(); await c.bank.add(K1, STONE.price - 1); const a = await c.arrive(); a.go({ x: 0, y: 0 });
+    a.say({ t: 'buy', item: 'stone' }); await settle(); expect(a.coins().at(-1).no).toBe('far');
+    a.p.s = { ...a.p.s, ...at }; a.say({ t: 'buy', item: 'stone' }); await settle(); expect(a.coins().at(-1).no).toBe('poor'); expect((await c.bank.all(K1)).stones).toBe(0);
+  });
+  it('find out whether a panel of the next row holds, once they get there, and nobody falls or is paid', async () => {
+    const p = await playing(2); p.start(); const [s0, s1] = p.m.tempered, coins = await p.bank.coins(K1);
+    await p.toss(0, s0); expect(p.ev('stone').at(-1)).toMatchObject({ id: p.a.id, row: 0, side: s0 }); expect(p.ev('safe')).toEqual([]);
+    expect(JSON.stringify(p.ev('stone'))).not.toMatch(/safe|broken|holds/); // the answer comes with the landing
+    p.land(); expect(p.ev('safe').at(-1)).toMatchObject({ row: 0, side: s0 }); expect(await p.left()).toBe(1); expect(p.a.coins().at(-1)).toMatchObject({ stones: 1, change: 0 });
+    p.on(G.centre(G.panel(0, s0))); await p.toss(1, 1 - s1); p.land(); expect(p.ev('break').at(-1)).toMatchObject({ row: 1, side: 1 - s1 });
+    expect(p.m.who.get(p.a.id).st).toBe('in'); expect(await p.left()).toBe(0); expect(await p.bank.coins(K1)).toBe(coins + REWARDS.glass); // for row 0, stood on
+    p.on(G.centre(G.panel(1, s1))); await p.toss(2, 0); expect(p.ev('nostone').at(-1).why).toBe('none');
+  });
+  it('are not used up by a throw that cannot be made', async () => {
+    const p = await playing(3); await p.toss(0, 0); expect(p.ev('nostone').at(-1).why).toBe('late'); // before the start
+    p.start(); for (const [row, side] of [[1, 0], [-1, 0], [15, 0], [0, 2], [0.5, 0], ['0', 0], [0, null]]) await p.toss(row, side);
+    expect(p.ev('stone')).toEqual([]); expect(await p.left()).toBe(3);
+    await p.toss(0, 0); await p.toss(0, 1); expect(await p.left()).toBe(2); // one is on its way there already
+    p.land(); await p.toss(0, 1); expect(await p.left()).toBe(2); expect(p.ev('stone').length).toBe(1); // known now
+  });
+  it('are given back if the match has moved on while the bank was asked', async () => {
+    const bank = memoryBank(), p = await playing(1, bank); p.start(); const use = bank.useStone;
+    bank.useStone = async k => { p.m.reveal(0, 0, 0); return use(k); };
+    await p.toss(0, 0); expect(p.ev('nostone').at(-1).why).toBe('late'); expect(await p.left()).toBe(1); expect(p.a.coins().at(-1).stones).toBe(1);
+  });
+  it('fly from the hand to the middle of the panel', () => {
+    const to = G.panel(0, 1), L = G.toss(G.startSpot(0), to), end = G.along(L, G.TOSS), c = G.centre(to);
+    for (const k of ['x', 'y', 'h']) expect(end[k]).toBeCloseTo(c[k], 6);
+    expect(G.rowAt(c.x, c.y, c.h)).toBe(0); expect(G.rowAt(57.2, 0, G.START.h)).toBe(-1); expect(G.rowAt(c.x, c.y, 0)).toBe(null);
+  });
+});
+
 describe('whose coins they are', () => {
   it('are the same after leaving, are in every tab, and stay with their key', async () => {
     const { room, arrive } = campus(), a = await arrive(K1), b = await arrive(K1), c = await arrive(K2, 'C');
     a.go(PLACES.penalties, { solo: true }); a.kick(); await settle(); expect(b.coins().at(-1).coins).toBe(5); expect(c.coins().at(-1).coins).toBe(0);
     a.say({ t: 'wallet', key: K2 }); expect(a.p.wallet).toBe(K1); room.leave(a.id); room.leave(b.id);
-    expect((await arrive(K1)).coins()).toEqual([{ t: 'coins', coins: 5, change: 0 }]);
+    expect((await arrive(K1)).coins()).toEqual([{ t: 'coins', coins: 5, stones: 0, change: 0 }]);
     expect(JSON.stringify(c.heard())).not.toContain(K1); // nobody is told anyone's key
   });
   it('are not lost to a bad key or a bank that fails', async () => {
-    const down = async () => { throw new Error('down'); }, { arrive } = campus({ coins: down, add: down, spend: down }), warn = console.warn; console.warn = () => {};
+    const down = async () => { throw new Error('down'); }, { arrive } = campus({ coins: down, add: down, spend: down, all: down, buyStone: down, useStone: down, returnStone: down }), warn = console.warn; console.warn = () => {};
     const a = await arrive(); a.p.s = { ...decodeState(encodeState({})), x: PLACES.shop.x, y: PLACES.shop.y, h: 0.6 }; a.say({ t: 'buy', item: 1 }); await settle(); console.warn = warn;
     expect(a.coins()).toEqual([{ t: 'coins', no: 'bank' }]);
     for (const key of ['', 'x', 5, null, 'A'.repeat(32)]) expect((await campus().arrive(key || 'no')).p.wallet).toBe('');

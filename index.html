@@ -32,6 +32,14 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #startForm{display:flex;flex-direction:column;gap:12px;width:min(400px,92vw);margin-top:10px;padding:18px;border-radius:16px;background:rgba(28,22,19,.82);border:1px solid rgba(255,255,255,.16);text-align:left;box-shadow:0 14px 44px rgba(0,0,0,.35)}
 #startForm label{font-size:14px;font-weight:600}
 #startForm .go{display:flex;gap:10px}
+#looks{border:0;margin:12px 0 4px;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+#looks legend{padding:0;margin-bottom:6px}
+#looks label{position:relative;cursor:pointer}
+#looks input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+#looks span{display:block;width:52px;height:60px;border-radius:10px;background-size:200% 100%;border:2px solid rgba(255,255,255,.3)}
+#looks label:hover span{border-color:rgba(255,255,255,.75)}
+#looks input:checked+span{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+#looks input:focus-visible+span{outline:3px solid #fff;outline-offset:3px}
 #name{flex:1;font:inherit;font-size:16px;min-height:46px;padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:#fff;color:#22201d}
 #startForm small{color:var(--ink2);font-size:12.5px}
 #online{display:inline-flex;align-items:center;gap:8px;align-self:center;padding:6px 14px;border-radius:99px;background:rgba(28,22,19,.82);border:1px solid rgba(255,255,255,.16);font-size:14px;font-weight:600}
@@ -56,8 +64,11 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #chatInput:disabled{color:#c9b9a5}
 #who{position:absolute;right:131px;top:256px;transform:translateX(50%);display:flex;align-items:center;gap:8px;padding:4px 12px;border-radius:99px;background:rgba(20,16,14,.75);font-size:13px;font-weight:600;white-space:nowrap}
 #coins{position:absolute;right:131px;top:291px;transform:translateX(50%);display:flex;align-items:center;padding:4px 14px;border-radius:99px;background:rgba(20,16,14,.75);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
-#coins::before,.coin::after{content:"";display:inline-block;width:14px;height:14px;border-radius:50%;background:#ffd76a;box-shadow:inset 0 0 0 2px #c98f1d}
-#coins::before{margin-right:7px} .coin::after{margin-left:7px;vertical-align:-2px}
+.coin::after{content:"";display:inline-block;width:14px;height:14px;border-radius:50%;background:#ffd76a;box-shadow:inset 0 0 0 2px #c98f1d}
+#coins::before{content:"🪙";margin-right:6px} .coin::after{margin-left:7px;vertical-align:-2px}
+#stoneCount:not(:empty)::before{content:"🪨";margin:0 6px 0 14px}
+#fishCount:not(:empty)::before{content:"🐟";margin:0 6px 0 14px}
+#shopSell{display:flex;align-items:center;width:100%;min-height:0;padding:5px 8px;margin:0 0 6px;border:1px solid #5fae8a;border-radius:7px;background:rgba(58,150,110,.22);font-size:14px;font-weight:600;text-align:left}
 #coinChange{position:absolute;left:calc(100% + 6px);opacity:0;text-shadow:0 1px 3px #000} #coinChange.won{color:#7df0a8} #coinChange.paid{color:#ffb09a}
 #coins.bump #coinChange{animation:coin 1.8s ease-out} @keyframes coin{0%{opacity:0;translate:0 10px}15%,70%{opacity:1;translate:0 0}100%{opacity:0;translate:0 -12px}}
 #shop{position:absolute;right:16px;top:330px;width:270px;max-height:calc(100vh - 356px);overflow:auto;background:rgba(20,16,14,.88);border:1px solid rgba(224,178,92,.5);border-radius:12px;padding:10px 12px;pointer-events:auto}
@@ -65,7 +76,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #shop h3{margin:0;font-size:15px} #shopSay{margin:2px 0 7px;font-size:13px;line-height:1.35;color:#f3d98b;min-height:2.7em} #shop small{display:block;margin-top:7px;font-size:12px;line-height:1.35;color:var(--ink2)}
 #shopList button{display:flex;align-items:center;width:100%;min-height:0;padding:4px 8px;border:1px solid transparent;border-radius:7px;background:none;font-size:14px;text-align:left}
 #shopList button.on{border-color:var(--accent);background:rgba(224,178,92,.16)} #shopList button.dear{color:#a89c90}
-#shopList span{flex:1} #shop kbd{background:var(--accent);color:#1b1410;border-radius:5px;padding:0 7px;margin-right:9px;font:700 12px/1.6 ui-monospace,monospace}
+#shopList span,#shopSell span{flex:1} #shop kbd{background:var(--accent);color:#1b1410;border-radius:5px;padding:0 7px;margin-right:9px;font:700 12px/1.6 ui-monospace,monospace}
 #start .menu{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
 .panel{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(10,8,7,.62)}
 .panel .box{background:#201a17;border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:26px 28px;width:min(560px,92vw);max-height:88vh;overflow:auto;text-align:left}
@@ -78,7 +89,8 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 .keys{display:grid;grid-template-columns:auto 1fr;gap:8px 18px}
 .keys kbd{background:#2c2420;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:2px 8px;font:13px/1.6 ui-monospace,monospace;white-space:nowrap}
 .credits p{margin:0 0 10px;color:var(--ink2)} .credits a{color:var(--accent)}
-#pause .menu{display:flex;flex-direction:column;gap:10px;width:min(320px,86vw)}
+#pause .box{width:auto}
+#pause .menu{display:flex;flex-direction:column;gap:10px;width:min(320px,calc(92vw - 58px))}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:10}
 #labels{position:absolute;inset:0;overflow:hidden}
 .lbl{position:absolute;left:0;top:0;transform:translate(-50%,-100%);background:rgba(255,255,255,.92);color:#2a201b;border-radius:7px;padding:3px 9px;font-size:14px;font-weight:600;white-space:nowrap;box-shadow:0 2px 10px rgba(0,0,0,.25);will-change:transform,opacity}
@@ -106,6 +118,15 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #gameBox.bump{animation:boxBump .7s ease-out} @keyframes boxBump{0%{scale:.9}35%{scale:1.08;box-shadow:0 0 0 6px rgba(232,70,124,.4)}100%{scale:1}}
 .meter{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);width:240px;height:12px;border-radius:6px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.4);overflow:hidden}
 .meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3be38d,#ffd23f)} .meter.hot i{background:linear-gradient(90deg,#ffd23f,#ff3b3b)}
+/* fishing: the tension in the line, and the catch (src/games/fishing.js) */
+.angling{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);width:min(380px,80vw);opacity:0;transition:opacity .2s;text-align:center;font-size:14px;font-weight:600;text-shadow:0 1px 4px #000}
+.angling.show{opacity:1} .angling .way{display:inline-block;margin-bottom:10px;padding:5px 16px;border-radius:9px;font-size:20px;font-weight:700;background:#1c7a4c;text-shadow:none} .angling .way.stop{background:#b3261e}
+.angling .line{position:relative;height:14px;border-radius:7px;border:1px solid rgba(255,255,255,.5);background:linear-gradient(90deg,#4f8fc9 0 10%,#2fae74 14% 50%,#e2c23a 62%,#e0702c 69%,#d92a2a 72%)}
+.angling .line b{position:absolute;top:-5px;width:6px;height:22px;margin-left:-3px;border-radius:3px;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.6)}
+.angling .line.red{box-shadow:0 0 0 4px rgba(255,50,50,.55)} .angling .line.slack{box-shadow:0 0 0 4px rgba(90,160,230,.5)}
+.angling .nums{display:flex;justify-content:space-between;margin-top:7px;font-variant-numeric:tabular-nums} .angling .nums i{display:inline-block;width:110px;height:7px;margin-left:8px;border-radius:4px;background:rgba(0,0,0,.55);overflow:hidden;vertical-align:1px} .angling u{display:block;height:100%;background:#e0b25c}
+.catch{position:absolute;left:clamp(16px,8vw,130px);top:50%;transform:translateY(-50%);width:250px;padding:16px 18px;border-radius:14px;border:1px solid rgba(224,178,92,.6);background:rgba(20,16,14,.88);opacity:0;transition:opacity .3s}
+.catch.show{opacity:1} .catch b,.catch span,.catch small{display:block} .catch b{font-size:26px;line-height:1.2} .catch .hard{color:var(--accent);letter-spacing:.12em;font-size:13px;margin-bottom:8px} .catch em{font-style:normal;color:#7df0a8} .catch .coin{font-size:20px;font-weight:700;margin:4px 0 6px} .catch small{font-size:13px;color:var(--ink2)}
 #gameFeed{margin-top:2px;font-size:12px;color:rgba(255,255,255,.7);text-transform:none;letter-spacing:0}
 #caption{position:absolute;left:50%;top:27%;transform:translate(-50%,-50%);text-align:center;font:800 30px/1.25 ui-monospace,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.85);opacity:0;transition:opacity .35s;white-space:pre-line;max-width:92vw}
 #caption.show{opacity:1} #caption.red{color:#ff4040} #caption.green{color:#3be38d} #caption small{display:block;color:#fff;text-shadow:0 1px 3px #000,0 0 12px rgba(0,0,0,.9);font-size:15px;letter-spacing:.08em;font-weight:600;opacity:.85;margin-top:6px}
@@ -130,8 +151,8 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
   <div id="tags"></div>
   <div id="chat"><div id="chatLog" role="log" aria-live="polite" aria-label="Chat"></div><form id="chatForm" class="hidden"><input id="chatInput" maxlength="140" autocomplete="off" enterkeyhint="send" aria-label="Chat message"></form></div>
   <div id="who"></div>
-  <div id="coins" aria-label="Coins"><span id="coinCount">0</span><span id="coinChange"></span></div>
-  <div id="shop" class="hidden" role="group" aria-label="West Shop menu"><h3>West Shop</h3><div id="shopSay" role="status" aria-live="polite"></div><div id="shopList"></div><small><kbd>1</kbd>to <kbd style="margin-left:7px">8</kbd>buy · <kbd>Q</kbd>or walk away to leave</small><small id="shopEarn"></small></div>
+  <div id="coins" aria-label="Coins"><span id="coinCount">0</span><span id="stoneCount"></span><span id="fishCount"></span><span id="coinChange"></span></div>
+  <div id="shop" class="hidden" role="group" aria-label="West Shop menu"><h3>West Shop</h3><div id="shopSay" role="status" aria-live="polite"></div><button type="button" id="shopSell" class="hidden" tabindex="-1"><kbd>F</kbd><span></span><b class="coin"></b></button><div id="shopList"></div><small><kbd>1</kbd>to <kbd style="margin-left:7px">9</kbd>buy · <kbd>Q</kbd>or walk away to leave</small><small id="shopEarn"></small></div>
   <canvas id="mm" width="460" height="460" aria-label="Minimap"></canvas>
   <div id="hint">WASD move · Shift run · Space jump · E motorbike, sit · H call motorbike · G emotes · Mouse look · Enter chat · L labels · N mute · Esc menu</div>
   <div id="prompt"><kbd>E</kbd><span id="promptTxt">Ride the motorbike</span></div>
@@ -160,6 +181,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
   <form id="startForm" autocomplete="off">
     <label for="name">Your name</label>
     <div class="go"><input id="name" maxlength="18" placeholder="" spellcheck="false"><button class="primary" id="btnStart" type="submit">Enter campus</button></div>
+    <fieldset id="looks"><legend>Who you are</legend></fieldset>
     <small>Everyone on campus sees your name and where you are. Use a nickname if you like.</small>
   </form>
   <div class="menu">
@@ -206,17 +228,19 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
       <kbd>E</kbd><span>Next to someone who has stopped their motorbike: ride on the back, and get off again once it slows down</span>
       <kbd>E</kbd><span>Next to a bench or a chair: sit down. E again, or moving, gets you up</span>
       <kbd>E</kbd><span>Next to a cat: pet it, and it purrs. E again, or moving, stops</span>
-      <kbd>E</kbd><span>At the West Shop counter in the CDS: buy food and tea with coins. 1 to 8 buy, Q or walking away leaves. Coins come from the mini-games: 5 a goal, 1 a run, 5 a glass panel crossed</span>
+      <kbd>E</kbd><span>At the West Shop counter in the CDS: buy food, tea and stones for the glass bridge with coins. 1 to 9 buy, Q or walking away leaves. F sells the fish you have caught. Coins come from the mini-games: 5 a goal, 1 a run, 5 a glass panel crossed, and fish by how hard they are to catch</span>
       <kbd>G</kbd><span>Emotes: hold it, move the mouse towards one and let go. 1 to 6 do them straight away: wave, salam, clap, cheer, dance, sit on the ground</span>
       <kbd>On the motorbike</kbd><span>W throttle, S brake, A D steer, Shift boost</span>
       <kbd>Mouse</kbd><span>Look around (click the view first)</span>
       <kbd>Scroll</kbd><span>Camera distance</span>
       <kbd>Enter or /</kbd><span>Chat with everyone on campus (Enter sends, Esc closes)</span>
-      <kbd>E</kbd><span>At the booth by the cafeteria: register for the glass bridge, then go anywhere: you are taken to it when your match starts. At a penalty spot or in the cricket net: play</span>
+      <kbd>E</kbd><span>At the booth by the cafeteria: register for the glass bridge, then go anywhere: you are taken to it when your match starts. At a penalty spot, in the cricket net or at the fishing corner of the cafeteria: play</span>
       <kbd>X</kbd><span>Twice: leave the line for the glass bridge</span>
       <kbd>Penalties</kbd><span>Mouse aims, hold Space for power and let go, Q stops</span>
       <kbd>Cricket nets</kbd><span>Space or click to swing as the ball arrives, Shift held as well lofts it, Q stops. Over the nets 6, past the bowler 4, side nets 2 or 1</span>
+      <kbd>Fishing</kbd><span>Mouse aims, hold Space or the left button and let go to cast. Press Space at “Strike!”. Then the screen says when to hold Space and reel, and when to let go. Leaning the rod against the fish (mouse or A D) tires it faster. Q stops</span>
       <kbd>Space</kbd><span>On the glass bridge: jump to the outlined panel, the one you are facing (or that W A S D point at)</span>
+      <kbd>F</kbd><span>On the glass bridge: throw a stone from the shop at the outlined panel of the next row, to see whether it holds. Everyone sees it too</span>
       <kbd>L</kbd><span>Building labels on/off</span>
       <kbd>N</kbd><span>Mute</span>
       <kbd>Esc</kbd><span>Pause menu</span>
@@ -230,7 +254,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
     <p><b>EYE YOU TEA</b> is fan-made and not affiliated with the Islamic University of Technology (IUT).</p>
     <p>Campus layout © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, available under the Open Database Licence (ODbL).</p>
     <p>Building names, storey counts and campus outline from IUT's Students' Guides. Positions checked against satellite imagery (Esri World Imagery), and facades modelled by eye from photographs on Wikimedia Commons, in IUT publications and The Daily Star, and from recent drone videos.</p>
-    <p>Student character: <a href="https://github.com/microsoft/Microsoft-Rocketbox">Microsoft Rocketbox Avatar Library</a>, MIT licence.</p>
+    <p>People and their motion capture: <a href="https://github.com/microsoft/Microsoft-Rocketbox">Microsoft Rocketbox Avatar Library</a>, MIT licence.</p>
     <p>Multiplayer messages (your chosen name and position while you play) go through the game's own server on Cloudflare. If the server cannot be reached, messages pass through the public MQTT relays of EMQX and HiveMQ instead.</p>
     <p>3D engine: <a href="https://threejs.org">three.js</a>, MIT licence.</p>
     <p>Textures, animation and sounds are generated in code for this game.</p>

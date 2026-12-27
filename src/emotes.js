@@ -1,7 +1,8 @@
 // What a student can do with their body besides walking: emotes (wave, salam, clap, cheer, dance, sit on the ground) and
 // sitting on a seat. The same code moves me (src/player.js) and everyone else (src/others.js): what someone is doing
 // travels with their state (emote, sit: shared/protocol.js), and each computer works out the movement by itself.
-// Poses are those of src/games/moves.js: +x is the character's left, in metres from the ground they stand on.
+// Some are motion capture (clip: its name in src/motion.js), used by whoever stands; from a chair, and for all the others, a
+// pose is worked out. Poses are those of src/games/moves.js: +x is the character's left, in metres from the ground they stand on.
 import { STAND, applyPose, mix, snapshot, blend } from './games/moves.js';
 
 const BASE = { ...STAND, lpalm: [-1, 0, 0.15], rpalm: [1, 0, 0.15], lalong: [0.1, -1, 0.1], ralong: [-0.1, -1, 0.1] };
@@ -13,7 +14,7 @@ const SWITCH = 0.28; // s from one pose to the next
 // hidden: not on the wheel, done some other way (src/modes/petting.js).
 // The order is what travels (1 = the first): add new ones at the end, at most 15.
 export const EMOTES = [
-  { name: 'Wave', secs: 2.6, right: true, pose(t) {
+  { name: 'Wave', secs: 2.7, right: true, clip: 'wave', pose(t) {
     const s = Math.sin(t * TAU * 1.5);
     return { ...BASE, rhand: [-0.4 - 0.07 * s, 1.6, 0.16], ralong: [-0.4 * s, 1, 0.05], rpalm: [0, 0, 1], relbow: [-0.8, -0.6, -0.1], rcurl: 0.05, head: [0, -0.05, -0.06] };
   } },
@@ -21,15 +22,15 @@ export const EMOTES = [
     const b = ease(t / 0.7) * ease((2.6 - t) / 0.7);
     return { ...BASE, rhand: [-0.09, 1.27 - 0.03 * b, 0.19 + 0.06 * b], ralong: [0.95, 0.3, 0], rpalm: [0, 0, -1], relbow: [-0.9, -0.5, 0.1], rcurl: 0.08, bend: 0.24 * b, head: [0.3 * b, 0, 0] };
   } },
-  { name: 'Clap', secs: 3, pose(t) {
+  { name: 'Clap', secs: 4, clip: 'clap', pose(t) {
     const x = 0.035 + 0.13 * (0.5 + 0.5 * Math.cos(t * TAU / 0.36)), y = 1.22;
     return { ...BASE, lhand: [x, y, 0.32], rhand: [-x, y, 0.32], lalong: [-0.1, 0.6, 0.8], ralong: [0.1, 0.6, 0.8], lpalm: [-1, 0, 0], rpalm: [1, 0, 0], lelbow: [0.8, -0.8, -0.3], relbow: [-0.8, -0.8, -0.3], lcurl: 0.06, rcurl: 0.06, head: [-0.05, 0, 0] };
   } },
-  { name: 'Cheer', secs: 2.9, pose(t) { // jumping, fists in the air
+  { name: 'Cheer', secs: 6.1, clip: 'cheer', pose(t) { // jumping, fists in the air
     const s = Math.sin(t * TAU * 1.7), up = 0.13 * Math.max(0, s), low = 0.06 * Math.max(0, -s), f = 0.1 + up, tip = up * 4, y = 1.86 + up - low + 0.05 * s;
     return { ...BASE, hip: [0, up - low, 0], lfoot: [0.13, f, 0, tip, 0], rfoot: [-0.13, f, 0, tip, 0], lhand: [0.27, y, 0.08], rhand: [-0.27, y, 0.08], lalong: [0, 1, 0], ralong: [0, 1, 0], lpalm: [0, 0, 1], rpalm: [0, 0, 1], lelbow: [1, 0, 0.1], relbow: [-1, 0, 0.1], lcurl: 1, rcurl: 1, head: [-0.2, 0, 0] };
   } },
-  { name: 'Dance', secs: 0, standing: true, pose() { // on the beat of this computer's clock, so that all who dance here do it together
+  { name: 'Dance', secs: 0, standing: true, clip: 'dance', pose() { // on the beat of this computer's clock, so that all who dance here do it together
     const t = performance.now() / 1000, s = Math.sin(t * TAU), d = Math.abs(Math.cos(t * TAU)), w = ease(0.5 + 1.6 * Math.sin(t * TAU / 8));
     const low = { lhand: [0.27, 1.17 + 0.12 * s, 0.3], rhand: [-0.27, 1.17 - 0.12 * s, 0.3], lalong: [-0.2, 0.5, 0.8], ralong: [0.2, 0.5, 0.8] };
     const high = { lhand: [0.3 + 0.13 * s, 1.8, 0.1], rhand: [-0.3 + 0.13 * s, 1.8, 0.1], lalong: [0.4 * s, 1, 0.1], ralong: [0.4 * s, 1, 0.1] };
@@ -71,15 +72,17 @@ const ARM = ['hand', 'elbow', 'palm', 'along', 'curl'];
 
 // Every time character A is posed, after their walk (A.update): what they are doing on top of it. emote: 0 for none;
 // seat: how high the seat they are on is above their feet, or null; line: the cat being petted (petting above). Poses run into each other, and back into the walk.
-let walk = null;
+let walk = null, last = null;
+const putOn = (A, p) => (p.clip ? A.play(p.clip, p.t) : applyPose(A, p));
 export function perform(A, dt, emote = 0, seat = null, line = null) {
   const e = EMOTES[emote - 1], on = !!e || seat !== null, key = on ? `${e ? emote : 0}|${seat}` : '';
   let a = A.act; if (!on && !a) return;
   a ??= A.act = { key: '', t: 0, k: 1, w: 0, from: null, pose: null };
   if (on) {
     if (a.key !== key) { a.from = a.w > 0 ? a.pose : null; a.k = 0; a.t = 0; a.key = key; }
+    if (a.from?.clip) a.from.t += dt;
     a.t += dt; a.k = Math.min(1, a.k + dt / SWITCH); a.w = Math.min(1, a.w + dt / SWITCH);
-    const hip = A.bones.pelvis.wp.y; let p = e?.pose(a.t, hip, line);
+    const hip = A.bones.pelvis.wp.y; let p = e?.clip && seat === null ? { clip: e.clip, t: e.clip === 'dance' ? performance.now() / 1000 : a.t } : e?.pose(a.t, hip, line); // dancing goes by this computer's clock, so that all who dance here do it together
     if (seat !== null) { // from a chair: the arms and the head only, as far down as the seat is
       const s = seated(a.t, hip, seat);
       if (e) {
@@ -88,9 +91,12 @@ export function perform(A, dt, emote = 0, seat = null, line = null) {
       }
       p = s;
     }
-    a.pose = a.from && a.k < 1 ? mix(a.from, p, ease(a.k)) : p;
+    a.pose = p;
+    if (a.k >= 1) a.from = null;
   } else { a.key = ''; a.w -= dt / SWITCH; if (a.w <= 0) { A.act = null; return; } }
   if (a.w < 1) walk = snapshot(A, walk || undefined);
-  applyPose(A, a.pose);
+  if (a.from) { putOn(A, a.from); last = snapshot(A, last || undefined); }
+  putOn(A, a.pose);
+  if (a.from) blend(A, last, 1 - ease(a.k));
   if (a.w < 1) blend(A, walk, 1 - ease(a.w));
 }

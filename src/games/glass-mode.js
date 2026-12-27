@@ -1,11 +1,14 @@
 // Playing the glass bridge: a game mode (like src/modes/free-roam.js) from being taken up to the cafeteria roof until
 // you are back on the ground. You walk on the decks and on the glass as usual (never off an edge: nobody steps off by
-// accident), and Space jumps to the panel you are facing, or the one the movement keys point at; it is outlined.
+// accident), F throws a stone from the shop at the outlined panel to find out whether it holds, and Space jumps to the panel you are facing, or the one the movement keys point at; it is outlined.
 // A jump is a real one (leap() in shared/games/glass.js): the knees bend, the legs push off once, and from then on only
 // gravity acts, so there is no steering in the air. Landing on glass nobody has stood on, you wait for the server's word
-// (it alone knows which panels hold): a ding, or the glass gives way and you fall.
+// (it alone knows which panels hold): a ding, or the glass gives way and you fall: a real fall (src/tumble.js), and up again from
+// where you came to lie.
 import { copyState, KEY } from '../../shared/sim.js';
 import { angleTo, clamp } from '../../shared/math.js';
+import { Vector3 } from 'three';
+import { Tumble } from '../tumble.js';
 import * as G from '../../shared/games/glass.js';
 
 const WEST = -Math.PI / 2, ALL = 1023, WALK = KEY.USE | KEY.RUN | KEY.JUMP | KEY.CALL; // keys taken away: all, or all but walking
@@ -15,13 +18,13 @@ const EARLY = 0.3;    // s a press of Space that came a little too soon is remem
 const EDGE = 0.12;    // m from an edge that the middle of the foot stops, walking
 
 export class GlassMode {
-  // g: { player, hud, audio, audioEnv, view (GlassView), sfx, started(), prompt(text), fell() }
+  // g: { player, hud, audio, audioEnv, view (GlassView), sfx, started(), prompt(text), fell(), stones(), toss(row, side) }
   constructor(g) { this.g = g; }
 
   // st: deck | stand (on a panel) | crouch | air | finish | fall
   enter() {
     const P = this.g.player;
-    this.st = 'deck'; this.row = -1; this.side = -1; this.leap = null; this.wait = 0; this.waited = 0; this.beat = 0; this.asked = 0;
+    this.st = 'deck'; this.row = -1; this.side = -1; this.leap = null; this.wait = 0; this.waited = 0; this.beat = 0; this.asked = 0; this.tossed = -Infinity; this.tumble = null; P.low = false;
     P.mask = WALK; P.yaw = WEST + Math.PI; // looking along the bridge
     P.bound = s => this.keepOn(s);
     this.g.hud.layer.style.visibility = 'hidden'; // no building names in the way
@@ -30,10 +33,11 @@ export class GlassMode {
   standOn(row, side) { this.st = 'stand'; this.row = row; this.side = side; this.leap = null; this.wait = 0.12; this.waited = 0; }
   // whether I am up here and playing already (the server may tell me to go up more than once)
   up() { return this.st !== 'fall' && this.g.player.sim.h > G.START.h - 3; }
-  exit() { const P = this.g.player; P.mask = 0; P.bound = null; this.g.hud.layer.style.visibility = ''; this.g.view.mark(null); this.g.prompt(''); }
+  exit() { const P = this.g.player; P.mask = 0; P.bound = null; this.tumble = null; P.low = false; this.g.hud.layer.style.visibility = ''; this.g.view.mark(null); this.g.prompt(''); }
 
   // Space: a jump. Returns whether the key was used.
   key(e) {
+    if (e.code === 'KeyF') { if (!e.repeat) this.toss(); return true; }
     if (e.code !== 'Space') return false;
     if (!e.repeat) this.asked = EARLY; // update() jumps, now or as soon as I am ready
     return true;
@@ -48,6 +52,15 @@ export class GlassMode {
     return f || r ? [fx * f + fy * r, fy * f - fx * r] : [fx, fy];
   }
   target() { const s = this.g.player.sim, [dx, dy] = this.aim(); return G.target(s.x, s.y, this.row, this.side, dx, dy); }
+
+  // F: a stone at the outlined panel, if it is in the next row and nobody knows yet which one holds there. The server says
+  // whether I had one, and what it finds (server/games.js); until its answer (tossed) there is no throwing another.
+  canToss(to) { return !!to && this.g.stones() > 0 && to.row === this.row + 1 && to.row < G.ROWS && !this.g.view.found(to.row) && performance.now() - this.tossed > 4000; }
+  toss() {
+    if (!this.ready()) return;
+    const to = this.target(); if (!this.canToss(to)) return;
+    this.tossed = performance.now(); this.g.toss(to.row, to.side);
+  }
 
   crouch() {
     const P = this.g.player; this.asked = 0;
@@ -70,13 +83,15 @@ export class GlassMode {
         this.wait -= real; this.waited += real; if ((this.beat -= real) <= 0) { this.beat = 0.62; sfx.beat(0.12); }
         if (this.wait <= 0) P.mask = WALK;
       }
-      if (P.h < 0.3 || this.st === 'fall' && P.sim.vz === 0 && P.h < G.START.h - 3) { this.g.fell(); return; }
+      if (this.st === 'fall' ? !this.falling(real) : P.h < 0.3) { this.g.fell(); return; }
     }
     const to = this.ready() ? this.target() : null;
     view.mark(to && to.row < G.ROWS ? to : null);
+    const n = this.g.stones(), stone = this.canToss(to) ? `<kbd>F</kbd>test it with a stone (${n} left) · ` : '';
     this.g.prompt(this.st === 'deck' && !this.g.started() ? 'Wait for the start…'
       : this.st === 'stand' && this.wait > 0 ? (this.waited > 2.5 ? 'Waiting for the server…' : '')
       : !this.ready() ? '' : !to ? '<kbd>W</kbd>step closer, facing the next panel'
+      : stone ? `${stone}<kbd>Space</kbd>jump`
       : this.row < 1 ? '<kbd>Space</kbd>jump to the outlined panel · look or walk left and right to choose' : '<kbd>Space</kbd>jump');
     hud.update(P);
     audio.update(dt, { ...this.g.audioEnv(), roll: 0, engine: null });
@@ -119,5 +134,17 @@ export class GlassMode {
       : (this.st === 'stand' || this.st === 'crouch') && this.row >= 0) this.fall();
   }
   // Down to the plaza, with whatever speed I had.
-  fall() { this.st = 'fall'; this.leap = null; this.g.player.mask = ALL; }
+  fall() {
+    const P = this.g.player, s = P.sim; this.st = 'fall'; this.leap = null; P.mask = ALL;
+    this.speed = [s.vx, s.vy]; s.vx = s.vy = 0; // the body has it from here on, and I am where it is
+  }
+  // Every frame of it, once I have been drawn standing where I am. Returns whether there is more to come.
+  falling(dt) {
+    const P = this.g.player, s = P.sim, T = this.tumble ??= tumble(P.char, P.col, ...this.speed, this.g.sfx), more = T.update(dt, s.heading);
+    if (T.up < 0) { const h = T.hips(), [x, y] = P.col.resolve(h.x, -h.z, 0.3, false, s.h); s.x = P.prev.x = x; s.y = P.prev.y = y; }
+    else s.heading = P.prev.heading = T.heading;
+    P.low = T.down && (T.up < 0 || T.up < 1.2); return more;
+  }
 }
+// Someone begins to fall, at vx, vy (map, m/s). The plaza is what they land on: the rest of the bridge is out of reach.
+export const tumble = (A, col, vx, vy, sfx, loud = 1) => new Tumble(A, new Vector3(vx, 0, -vy), (x, z, y) => col.floor(x, -z, Math.min(y, G.START.h - 3)), () => { if (loud > 0) { sfx.thud(2.2 * loud); if (loud > 0.5) sfx.smack(); } });

@@ -18,6 +18,8 @@ import { Emotes } from './emote-wheel.js';
 import { Shop } from './shop.js';
 import { Collision } from '../shared/collision.js';
 import { loadCharacter } from './character.js';
+import { loadMotion } from './motion.js';
+import { LOOKS, lookOf, dressed } from './looks.js';
 import { Motorbike } from './motorbike.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
@@ -97,7 +99,8 @@ async function boot() {
   scene.add(world.batch, world.lamps, fans); for (const r of rooms) scene.add(r.group);
   scene.add(cats.group, fish.group, vegGroup, world.garden);
   progress(0.84, 'Bringing in the student…'); await nextFrame();
-  character = await loadCharacter(asset('models/student.glb'), M);
+  character = await loadCharacter(await loadMotion(asset('models/motion.bin')));
+  character.prepare = useSun;
   scene.add(character.root);
   bike = new Motorbike(); scene.add(bike.group);
 
@@ -105,16 +108,16 @@ async function boot() {
 
   buildSurfaceGrid();
   setupQuality();
-  if (settings.shirt === null) { settings.shirt = Math.floor(Math.random() * SHIRTS.length); saveSettings(); }
-  character.wear(others.shirt(settings.shirt));
+  if (settings.shirt === null) { settings.shirt = dressed(Math.floor(Math.random() * LOOKS.length), Math.floor(Math.random() * SHIRTS.length)); saveSettings(); }
+  await dress();
   hud = new HUD(landmarks, camera, col);
   startNet();
   player = new Player(camera, { col, spawn: data.spawn }, character, renderer.domElement, bike);
   mode = new FreeRoam({ player, hud, audio, toast, $, audioEnv }); // what happens while you play: see src/modes/
   chat = new Chat({ net, others, player, $ });
   freeRoam = mode;
-  // the mini-games: the glass bridge over the plaza, penalties and cricket nets (src/games/)
-  games = new Games({ scene, camera, net, player, others, hud, audio, audioEnv, toast, $, col, character, setMode, freeRoam, getMode: () => mode, useSun, wake });
+  // the mini-games: the glass bridge over the plaza, penalties, cricket nets and fishing (src/games/)
+  games = new Games({ fish, scene, camera, net, player, others, hud, audio, audioEnv, toast, $, col, character, setMode, freeRoam, getMode: () => mode, useSun, wake });
   // riding on the back of someone else's motorbike
   pillion = new Pillion({ net, player, bike, others, hud, audio, audioEnv, toast, $, col, games, setMode, getMode: () => mode, freeRoam });
   freeRoam.g.pillion = games.g.pillion = pillion;
@@ -163,6 +166,7 @@ function setupQuality() {
   csm = createSun(scene, camera, preset);
   for (const m of Object.values(M)) useSun(m);
   for (const r of [character.root, bike.group, others.group, games?.glass.group, games?.sports.group, shop?.group].filter(Boolean)) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) useSun(m); });
+  for (const m of character.materials()) useSun(m); // people not on screen just now
   for (const m of others.shirts.values()) useSun(m); // dyed shirts not being worn just now
   if (water) { scene.remove(water); water.material.uniforms?.mirrorSampler?.value.renderTarget?.dispose(); water.geometry.dispose(); water.material.dispose(); }
   water = buildWater(data, preset, M); water.userData.noAO = true; scene.add(water);
@@ -203,6 +207,9 @@ function setupQuality() {
 const sunOf = new WeakMap(); // not in userData: cloning a material copies that as JSON (the dyed shirts are clones)
 // What happens while you play: free roam, or a mini-game that takes over the keys (src/modes/).
 function setMode(m) { if (m === mode) return; mode.exit(); mode = m; mode.enter(); }
+
+// My character as chosen on the start screen.
+async function dress() { await character.become(lookOf(settings.shirt)); character.wear(others.shirt(settings.shirt)); }
 
 function useSun(m) {
   if (sunOf.get(m) === csm) return;
@@ -384,6 +391,13 @@ function closePanels() { for (const id of ['settings', 'controls', 'credits']) s
 
 function wireUI() {
   $('name').value = settings.name;
+  // who to be: a face each
+  LOOKS.forEach((l, i) => {
+    const el = document.createElement('label'), r = Object.assign(document.createElement('input'), { type: 'radio', name: 'look', checked: i === lookOf(settings.shirt) }), face = document.createElement('span');
+    r.setAttribute('aria-label', l.name); el.title = l.name; face.style.backgroundImage = `url("${asset('models/faces.webp')}")`; face.style.backgroundPosition = `${i / (LOOKS.length - 1) * 100}% 0`;
+    r.onchange = () => { settings.shirt = dressed(i, settings.shirt); saveSettings(); dress(); };
+    el.append(r, face); $('looks').append(el);
+  });
   $('startForm').onsubmit = e => { e.preventDefault(); if (state === 'start') startGame(); };
   if (room !== 'main') { $('roomTxt').textContent = `Room: ${room}`; show('roomTxt'); }
   $('btnResume').onclick = resume;

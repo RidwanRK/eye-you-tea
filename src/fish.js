@@ -5,7 +5,7 @@ import { ccw, clamp, pointInPoly, rng } from './util.js';
 
 const LEVEL = -0.32, PER = 30, NEAR = 65, RINGS = 48, DEEP = new THREE.Color(0x4a4d1b), DARK = new THREE.Color(0x14180f);
 
-function shape(tall) { // seen from above: a slim body with side fins and a tail; nose towards +z, one unit long
+export function shape(tall) { // seen from above: a slim body with side fins and a tail; nose towards +z, one unit long
   const out = [[0.5, 0], [0.44, 0.055], [0.3, 0.1], [0.1, 0.115], [-0.12, 0.085], [-0.3, 0.035], [-0.36, 0.022]], pos = [], tri = (a, b, c) => pos.push(...a, ...b, ...c), h = z => tall * (1 - Math.abs(z) * 1.3);
   for (let i = 0; i < out.length - 1; i++) for (const s of [-1, 1]) {
     const [z0, x0] = out[i], [z1, x1] = out[i + 1], A = [0, h(z0), z0], B = [0, h(z1), z1], C = [s * x1, 0, z1], D = [s * x0, 0, z0];

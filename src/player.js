@@ -149,7 +149,9 @@ export class Player {
     } else {
       B.x = s.bike.x; B.y = s.bike.y; B.h = s.bike.h; B.heading = s.bike.heading; B.sync();
       if (this.riding) this.char.standUp();
-      root.position.set(this.x, this.h, -this.y); root.rotation.set(0, this.heading, 0); this.char.update(dt, this.speed, this.h > this.col.floor(this.x, this.y, this.h) + 0.05); perform(this.char, dt, this.emote);
+      root.position.set(this.x, this.h, -this.y); root.rotation.set(0, this.heading, 0);
+      this.char.gaze = [angleTo(this.heading, this.yaw + Math.PI) * 0.8, (this.pitch - 0.2) * 0.6]; // towards what the camera shows
+      this.char.update(dt, this.speed, this.h > this.col.floor(this.x, this.y, this.h) + 0.05); perform(this.char, dt, this.emote);
     }
     this.riding = s.ride;
   }

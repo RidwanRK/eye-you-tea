@@ -1,7 +1,9 @@
-// What the glass bridge puts on campus: the glass, the booth where people register, and the countdown boards with red
+// What the glass bridge puts on campus: the glass, the stones thrown at it, the booth where people register, and the countdown boards with red
 // digits.
 import * as THREE from 'three';
-import { LEN, WIDE, PANELS, BOOTH, FINISH } from '../../shared/games/glass.js';
+import { LEN, WIDE, PANELS, BOOTH, FINISH, TOSS, GRAVITY, along, toss } from '../../shared/games/glass.js';
+import { food } from '../food.js';
+import { M } from '../materials.js';
 
 const facing = (dx, dy) => Math.atan2(dx, -dy);
 const PINK = 0xe8467c;
@@ -59,6 +61,7 @@ export class GlassView {
     useSun(post.material); post.position.set(BOOTH.x, 0.8, -BOOTH.y);
     this.board = new Board(4.4, 2.2).at(FINISH.x0 - 0.2, 0, FINISH.h + 1.7, 1, 0);
     this.group.add(this.booth.group, post, this.board.group);
+    this.stones = [];
     this.shards = []; this.shardGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.14, 0, 0.03, 0.05, 0, 0.12], 3));
     this.shardMat = new THREE.MeshBasicMaterial({ color: 0xd8fff0, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
   }
@@ -66,7 +69,7 @@ export class GlassView {
   mark(at) { this.aim.visible = !!at; if (at) { const p = this.item(at.row, at.side).p; this.aim.position.set((p.x0 + p.x1) / 2, p.h + 0.012, -(p.y0 + p.y1) / 2); } }
   item(row, side) { return this.panels[row * 2 + side]; }
   // all the glass back for a new round
-  reset() { for (const it of this.panels) { if (it.state === 'broken') this.col.addFlat(it.ring, it.p.h); it.state = ''; it.m.visible = true; it.m.material = this.glass; } }
+  reset() { for (const b of this.stones) b.m.removeFromParent(); this.stones = []; for (const it of this.panels) { if (it.state === 'broken') this.col.addFlat(it.ring, it.p.h); it.state = ''; it.m.visible = true; it.m.material = this.glass; } }
   set(row, side, state, loud) {
     const it = this.item(row, side); if (!it || it.state === state) return;
     if (state === 'safe') { it.state = 'safe'; it.m.material = this.known; return; }
@@ -74,12 +77,38 @@ export class GlassView {
     if (loud !== false) this.burst(it.p);
   }
   shatterAll() { for (const it of this.panels) if (it.state !== 'broken') this.set(it.p.row, it.p.side, 'broken'); }
+  /** whether anything is known of a row, or a stone is on its way to it */
+  found(row) { return [0, 1].some(s => this.item(row, s)?.state) || this.stones.some(b => b.it.p.row === row && !b.down); }
+  // A stone thrown from a place (map metres) at a panel. landed(holds): when it gets there and the server has said what it found
+  toss(from, row, side, landed) {
+    const it = this.item(row, side); if (!it) return;
+    const m = food('stone', M.paint); m.scale.setScalar(1.7); m.userData.noAO = true; this.group.add(m); // larger than life, to be seen from the plaza
+    this.stones.push({ m, it, L: toss(from, it.p), t: 0, landed, down: false, v: null });
+  }
+  roll(dt) {
+    for (const b of this.stones) {
+      b.t += dt; const q = b.m.position;
+      if (!b.down) {
+        const p = along(b.L, Math.min(b.t, TOSS)); q.set(p.x, p.h, -p.y); b.m.rotation.x = b.t * 9;
+        if (b.t < TOSS || !b.it.state && b.t < TOSS + 2) continue; // on the glass until the server's word is here
+        b.down = true; const holds = b.it.state === 'safe', k = holds ? 0.45 : 0.7;
+        b.v = { x: b.L.vx * k, y: holds ? 2.6 : -2.5, z: -b.L.vy * k }; if (b.it.state) b.landed?.(holds);
+      }
+      b.v.y -= GRAVITY * dt; q.x += b.v.x * dt; q.y += b.v.y * dt; q.z += b.v.z * dt; b.m.rotation.x += dt * 6;
+      const p = b.it.p, over = q.x > p.x0 && q.x < p.x1 && -q.z > p.y0 && -q.z < p.y1; // it hops off glass that holds, and down to the plaza
+      const floor = over && b.it.state === 'safe' && q.y > p.h - 0.3 ? p.h : 0;
+      if (q.y < floor && b.v.y < 0) { q.y = floor; b.v.y *= -0.5; b.v.x *= 0.85; b.v.z *= 0.85; }
+      if (b.t > 7) b.m.removeFromParent();
+    }
+    this.stones = this.stones.filter(b => b.t <= 7);
+  }
   burst(p) {
     const n = 28, im = new THREE.InstancedMesh(this.shardGeo, this.shardMat, n), parts = [];
     for (let i = 0; i < n; i++) parts.push({ x: p.x0 + Math.random() * (p.x1 - p.x0), y: p.h, z: -(p.y0 + Math.random() * (p.y1 - p.y0)), vx: (Math.random() - 0.5) * 2, vy: Math.random() * 1.5, vz: (Math.random() - 0.5) * 2, r: Math.random() * 6, s: (Math.random() - 0.5) * 12 });
     im.userData.noAO = true; this.group.add(im); this.shards.push({ im, parts, t: 0 });
   }
   update(dt) {
+    this.roll(dt);
     const o = new THREE.Object3D();
     for (const s of this.shards) {
       s.t += dt;

@@ -13,6 +13,7 @@ import { perform, EMOTES, PET } from './emotes.js';
 import { MENU } from '../shared/coins.js';
 import { food } from './food.js';
 import { holdFood } from './carry.js';
+import { lookOf } from './looks.js';
 import { M } from './materials.js';
 
 const TAG_RANGE = 70, BUBBLE_RANGE = 40, BUBBLE_FOR = 6000;
@@ -39,15 +40,16 @@ export class Others {
     this.said = new Map(); this.bubbles = true; // id -> { text, until }: chat lines shown over heads
   }
   say(id, text) { this.said.set(id, { text, until: performance.now() + BUBBLE_FOR }); }
-  // The student's body material with the shirt dyed; made once per colour.
+  // The student's body material with the shirt dyed; made once per colour. null for everyone with clothes of their own.
   shirt(i) {
+    if (lookOf(i)) return null;
     const k = i % SHIRTS.length; if (!SHIRTS[k]) return null;
     if (!this.shirts.has(k)) { const m = dye(this.character.bodyMaterial, SHIRTS[k]); if (!m) return null; this.shirts.set(k, m); }
     const m = this.shirts.get(k); this.prepare(m); return m;
   }
   add(p) {
-    const c = this.people.pop() || this.character.spawn(null), body = this.shirt(p.s.shirt) || this.character.bodyMaterial;
-    c.model.traverse(m => { if (m.isMesh && m.material.name.startsWith('body')) m.material = body; });
+    const look = this.character.has(lookOf(p.s.shirt)) ? lookOf(p.s.shirt) : 0, spare = this.people.findIndex(c => c.look === look);
+    const c = spare < 0 ? this.character.spawn(null, look) : this.people.splice(spare, 1)[0]; c.wear(this.shirt(p.s.shirt));
     c.standUp(); c.root.rotation.order = 'YXZ'; c.root.visible = true; this.group.add(c.root);
     const tag = document.createElement('div'); tag.className = 'tag'; tag.style.setProperty('--c', shirtColor(p.s.shirt)); this.layer.appendChild(tag);
     const bub = document.createElement('div'), no = document.createElement('span'), nm = document.createElement('span'); bub.className = 'bub'; no.className = 'no'; tag.append(bub, no, nm);
@@ -90,6 +92,7 @@ export class Others {
     list.push(...behind);
     for (const id of [...this.shown.keys()]) if (!keep.has(id)) this.remove(id);
     this.frame++;
+    for (const [, p] of list) { const o = this.shown.get(p.id), want = lookOf(p.s.shirt); if (o && o.c.look !== want && this.character.has(want)) this.remove(p.id); } // their looks have only now arrived
     for (const [, p] of list) this.move(this.shown.get(p.id) || this.add(p), dt, tags);
   }
   move(o, dt, tags) {
@@ -134,7 +137,7 @@ export class Others {
       if (limbs) { o.c.update(step, o.v < 0.05 ? 0 : o.v, o.up > 0.02); perform(o.c, step, s.emote, seat ? seat.top - o.h : null, s.emote === PET ? this.cats?.stroked(o.x, o.y, o.h, o.a) : null); }
       this.carry(o, s.food || 0, step, limbs);
     }
-    const at = this.staged?.(p.id); if (at) { root.visible = false; o.x = at.x; o.y = at.y; o.h = 0; } // their game draws them (src/games/watch.js); the name stays here
+    const at = this.staged?.(p.id); if (at) { root.visible = false; o.x = at.x; o.y = at.y; o.h = at.h || 0; } // their game draws them (src/games/watch.js); the name stays here
     this.label(o, tags && drawn);
   }
   label(o, on) {

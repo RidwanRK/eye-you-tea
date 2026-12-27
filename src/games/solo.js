@@ -1,4 +1,4 @@
-// What the single-player sports games share (src/games/penalties.js, src/games/nets.js): the student is moved by the
+// What the single-player sports games share (src/games/penalties.js, src/games/nets.js, src/games/fishing.js): the student is moved by the
 // game instead of the keys, the camera is placed by it and eased, Q leaves, and the balls.
 import * as THREE from 'three';
 
@@ -13,7 +13,7 @@ export class Solo {
   // watching: this is somebody else's game, shown here (src/games/watch.js): no keys, no camera, and it decides nothing
   constructor(s, watching = false) { this.watching = watching; this.T = 0; this.beat = 0; this.s = s; this.g = s.g; this.input = this.input.bind(this); this.cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 60, ready: false }; }
   enter() {
-    const P = this.g.player; P.enabled = false; P.keys.clear(); this.cam.ready = false;
+    const P = this.g.player; P.enabled = false; P.keys.clear(); this.cam.ready = false; this.g.$('hint').style.opacity = 0; // the keys for walking about do not apply here
     for (const k of ['keydown', 'keyup', 'mousemove', 'mousedown', 'mouseup']) addEventListener(k, this.input);
     this.T = 0; this.emit('in'); this.begin();
   }
@@ -33,11 +33,11 @@ export class Solo {
   tell(real) { this.T += real; this.beat += real; if (this.beat >= 1) this.emit('tick', ...this.score()); }
   quit() { this.g.setMode(this.g.freeRoam); }
   // put the player's student here (map x, y, facing `heading`): the rest of the game (network, map) sees it too
-  place(x, y, heading, speed = 0) {
+  place(x, y, heading, speed = 0, h = 0) {
     const P = this.g.player, s = P.sim;
-    Object.assign(s, { x, y, h: 0, vx: 0, vy: 0, vz: 0, heading, speed });
-    P.x = x; P.y = y; P.h = 0; P.heading = heading; P.speed = speed;
-    const r = P.char.root; r.position.set(x, 0, -y); r.rotation.set(0, heading, 0);
+    Object.assign(s, { x, y, h, vx: 0, vy: 0, vz: 0, heading, speed });
+    P.x = x; P.y = y; P.h = h; P.heading = heading; P.speed = speed;
+    const r = P.char.root; r.position.set(x, h, -y); r.rotation.set(0, heading, 0);
   }
   // the rest of the frame, as in free roam: the map, sounds
   frame(dt) { this.g.hud.update(this.g.player); this.g.audio.update(dt, { ...this.g.audioEnv(), roll: 0, engine: null }); }

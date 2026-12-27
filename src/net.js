@@ -19,9 +19,9 @@ export class Net {
   constructor(getState) {
     this.peers = new Map(); this.stats = { in: 0, out: 0 }; this.onJoin = this.onLeave = null;
     const hooks = { join: p => this.onJoin?.(p), leave: p => this.onLeave?.(p), notice: text => this.onNotice?.(text),
-      chat: l => this.onChat?.(l, false), history: list => this.onHistory?.(list), chatNo: why => this.onChatNo?.(why), game: m => this.onGame?.(m), ride: m => this.onRide?.(m), coins: m => this.onCoins?.(m), keep: () => !!this.keep?.() };
+      chat: l => this.onChat?.(l, false), history: list => this.onHistory?.(list), chatNo: why => this.onChatNo?.(why), game: m => this.onGame?.(m), ride: m => this.onRide?.(m), coins: m => this.onCoins?.(m), fish: m => this.onFish?.(m), keep: () => !!this.keep?.() };
     this.keep = null; // () -> whether to stay connected with the tab in the background (src/games/plaza-games.js)
-    this.onNotice = this.onChat = this.onHistory = this.onChatNo = this.onGame = this.onRide = this.onCoins = null;
+    this.onNotice = this.onChat = this.onHistory = this.onChatNo = this.onGame = this.onRide = this.onCoins = this.onFish = null;
     // the server keeps the public copies of the campus apart by itself; a private room keeps its name
     const server = () => new ServerLink(getState, this.peers, this.stats, hooks, wanted, () => {
       console.info('no game server here: using the public relays');
@@ -55,8 +55,10 @@ export class Net {
   game(m) { if (this.canChat) this.link.game(m); }
   // getting on or off the back of someone's motorbike (src/modes/pillion.js)
   ride(m) { if (this.canChat) this.link.ride(m); }
-  // buying at the shop: a place in MENU (src/shop.js)
+  // buying at the shop: a place in MENU, or 'stone' (src/shop.js)
   buy(item) { if (this.canChat) this.link.buy(item); }
+  // and selling every fish I have there
+  sell() { if (this.canChat) this.link.sell(); }
   // tell the server where I am at once
   sayWhere() { if (this.canChat) this.link.sendState(performance.now(), true); }
   get id() { return this.via === 'server' ? this.link.id : 0; } // my id on the server

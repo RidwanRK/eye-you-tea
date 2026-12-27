@@ -95,10 +95,15 @@ send, and this one is judged from where players already say they are.
 - **The match** (`shared/games/glass.js`). When it is called the contestants are moved up to the cafeteria roof deck:
   the server sets a *warp* it will accept once, and tells their game to go there. It is told again every 1.5 s until they are there. Whoever never
   gets there in the 8 s before the start is put first in line for the next match, once. In each of the 15 rows the server picks the panel that holds and keeps it to itself; when a contestant's
-  position is on a panel nobody has stood on, it says `safe` or `break` to everyone, and anyone on a panel already
+  position is on a panel nobody has stood on (or a stone lands on it), it says `safe` or `break` to everyone, and anyone on a panel already
   broken is out. While on the bridge or falling from it, a contestant's moves are checked by the game instead of the
   room's height rule. 150 s a match; then the rest of the glass breaks, and everyone left on the decks is warped back
   down to the plaza.
+- **Stones** (`STONE` in `shared/coins.js`). `{ t: 'game', g: 'glass', stone: 1, row, side }` throws one at a panel. The server
+  takes it only from a contestant standing in the row before, during the match, at a row nothing is known of; it takes the stone
+  from the wallet, tells everyone (`stone`, with where it was thrown from), and 0.9 s later, when it lands, says `safe` or
+  `break` as if someone had stood there. The thrower alone hears `nostone` with the reason when it cannot be thrown. If the row
+  was found out while the wallet was being asked, the stone is given back.
 - **Bots for trying it** (`scripts/game-bots.js`): `npm run game-bots -- --n 8` with `npm run serve` running. They
   walk to the circle by the game's movement rules, register, and jump row by row (a panel known to hold when there is
   one, a guess after a few seconds' nerve otherwise), then line up again. `--room name` for a private room, `--ch 2`
@@ -124,9 +129,15 @@ send, and this one is judged from where players already say they are.
   and in the game, a kick or a hit came before it, it is paid once, and results come no faster than one in 3.5 s (4 at once,
   for a connection that was stuck). A modified game could still claim goals at the pace of someone who never misses. Closing
   that would take running the ball and the keeper on the server.
+- **Fishing** (`shared/fish.js`, `src/games/fishing.js`). The server picks the fish for each cast (`{ t: 'fish', next, n }`) and keeps
+  what is landed in the wallet (`{ t: 'fish', kept, bag }`), so a game cannot name its own catch. The fight is played on the
+  player's computer: the server checks that they are at the spot and in the game, that the fish was hooked first, and that
+  there has been time for it (each kind has a least time; up to 60 s are saved up, for a connection that was stuck). A modified
+  game could still claim to land every fish it is sent. `{ t: 'sell' }` at the counter sells the whole bag.
 - **Buying.** `{ t: 'buy', item }`: the server checks that they are at the counter, takes the price from the wallet, and
   answers with `item`, or `{ t: 'coins', no: why }`. The food in someone's hand travels in the state's flags byte, in place
-  of an emote; food they have not bought in the last 15 minutes is taken out before anyone sees it.
+  of an emote; food they have not bought in the last 15 minutes is taken out before anyone sees it. `item: 'stone'` is a stone
+  for the glass bridge, kept in the wallet until it is thrown (`stones`, told with the coins).
 
 ## Measured (December 2026, a laptop running the server locally)
 

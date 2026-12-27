@@ -1,14 +1,14 @@
 // Vite plugin: writes sw.js into the build, with the list of the build's own files in it.
 // The service worker keeps the game on the player's computer: a second visit starts without downloading anything, and
 // with no connection at all the campus still opens (alone, as multiplayer needs the network).
-// - Installing stores what the game needs to start: the page, its code, the campus data, the student and the 1k
-//   textures. The 2k set (High and Ultra) is stored the first time it is used.
+// - Installing stores what the game needs to start: the page, its code, the campus data, the student and how people move,
+//   and the 1k textures. The woman and the 2k set (High and Ultra) are stored the first time they are used.
 // - Files in assets/ carry a fingerprint of their contents in their name, so a stored copy is always right.
 // - The page itself is asked of the network first, and the stored copy is used only when that fails, so a new version
 //   of the game is picked up on the next visit.
 // - When a new version is installed, files of older versions are deleted.
 
-const START = f => f === 'index.html' || /\.(js|css)$/.test(f) || f.startsWith('assets/data/') || f.startsWith('assets/models/') || f.startsWith('assets/tex/1k/');
+const START = f => f === 'index.html' || /\.(js|css)$/.test(f) || f.startsWith('assets/data/') || /^assets\/models\/(student|motion|faces)-/.test(f) || f.startsWith('assets/tex/1k/');
 
 export function serviceWorker() {
   return {

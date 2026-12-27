@@ -141,6 +141,7 @@ export class Room {
     else if (m.t === 'ride') { if (m.off === 1) this.alight(p, 'self'); else this.board(p, m.on); }
     else if (m.t === 'wallet') this.purse.open(p, m.key);
     else if (m.t === 'buy') this.purse.buy(p, m.item);
+    else if (m.t === 'sell') this.purse.sell(p);
     else if (m.t === 'game' && m.g === 'sport') this.sport(p, m);
     else if (m.t === 'game' && p.name) this.games.text(p, m);
     else if (m.t === 'ping' && typeof m.c === 'number') p.conn.send(JSON.stringify({ t: 'pong', c: m.c, s: this.now() }));
@@ -153,7 +154,7 @@ export class Room {
     const { k, ev, T, d } = m, s = p.s;
     if (!p.name || !s || typeof k !== 'string' || typeof ev !== 'string' || !WORD.test(k) || !WORD.test(ev) || !Number.isFinite(T)) return;
     if (!Array.isArray(d) || d.length > 20 || !d.every(Number.isFinite)) return;
-    this.purse.sport(p, k, ev, d); // coins for a goal or runs
+    this.purse.sport(p, k, ev, d); // coins for a goal or runs, and what is caught
     const data = JSON.stringify({ t: 'game', g: 'sport', id: p.id, k, ev, T, d });
     for (const q of this.players.values()) if (q !== p && q.name && q.s && Math.hypot(q.s.x - s.x, q.s.y - s.y) <= RANGE) q.conn.send(data);
   }

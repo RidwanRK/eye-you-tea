@@ -1,10 +1,11 @@
-// The pink circles painted where a mini-game is played: the glass bridge's booth (register there), the penalty spot
-// and the cricket nets (play there). They glow brighter while that game has something going on.
+// The pink circles painted where a mini-game is played: the glass bridge's booth (register there), the penalty spot,
+// the cricket nets and the fishing corner (play there). They glow brighter while that game has something going on.
 // The minimap draws the same places (src/hud.js, markers).
 import * as THREE from 'three';
 import { BOOTH } from '../../shared/games/glass.js';
 import { SPOT } from './penalties.js';
 import { NET_SPOT } from './nets.js';
+import { CIRCLE } from './fishing.js';
 
 const PINK = 0xe8467c;
 // key, where, and the short name on the minimap
@@ -12,13 +13,14 @@ export const SPOTS = [
   { key: 'glass', x: BOOTH.x, y: BOOTH.y, r: BOOTH.r, label: 'Glass bridge' },
   { key: 'penalties', x: SPOT.x, y: SPOT.y, r: 2.5, label: 'Penalties' },
   { key: 'nets', x: NET_SPOT.x, y: NET_SPOT.y, r: NET_SPOT.r, label: 'Nets' },
+  { key: 'fishing', ...CIRCLE, label: 'Fishing' }, // h: on the cafeteria's terrace
 ];
 
 export class Circles {
   constructor(col) {
     this.group = new THREE.Group(); this.t = 0; this.items = [];
     for (const s of SPOTS) {
-      const h = Math.max(0, col.floor(s.x, s.y, 0.5)) + 0.05;
+      const h = Math.max(0, col.floor(s.x, s.y, s.h ?? 0.5)) + 0.05;
       const ring = new THREE.MeshBasicMaterial({ color: PINK, transparent: true, opacity: 0.9, polygonOffset: true, polygonOffsetFactor: -3, depthWrite: false, toneMapped: false });
       const fill = new THREE.MeshBasicMaterial({ color: PINK, transparent: true, opacity: 0.14, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false, toneMapped: false });
       const g = new THREE.Group(); g.position.set(s.x, h, -s.y);

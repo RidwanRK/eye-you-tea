@@ -94,6 +94,20 @@ export function target(x, y, row, side, dx, dy) {
   return best;
 }
 
+// ---------------------------------------------------------------- stones
+// A stone from the shop (STONE in shared/coins.js), thrown at a panel of the next row: it rings on glass that holds, and goes
+// through glass that does not. TOSS: s from the hand to the glass.
+export const TOSS = 0.9;
+const HAND = 1.6, RIGHT = 0.3; // m above the feet, and to the right of them, that it leaves the hand
+/** The flight of a stone thrown by someone standing at `from` to the middle of a panel. @param {Point} from @param {Panel} to @returns {Leap} */
+export function toss(from, to) {
+  const c = centre(to), h = from.h + HAND, dx = c.x - from.x, dy = c.y - from.y, d = Math.hypot(dx, dy) || 1, x = from.x + dy / d * RIGHT, y = from.y - dx / d * RIGHT;
+  return { from: { x, y, h }, vx: (c.x - x) / TOSS, vy: (c.y - y) / TOSS, vz: (c.h - h) / TOSS + GRAVITY * TOSS / 2, time: TOSS };
+}
+/** The row someone standing there is on: -1 on the start deck, null when on neither that nor a panel.
+ * @param {number} x @param {number} y @param {number} h @returns {number | null} */
+export const rowAt = (x, y, h) => (onStart(x, y, h) ? -1 : panelAt(x, y, h)?.row ?? null);
+
 // Places on the decks: where each contestant is put when their match is called (by order in line), and where
 // people are put back down on the plaza afterwards.
 /** @param {number} i */

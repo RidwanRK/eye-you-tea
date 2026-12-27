@@ -6,18 +6,34 @@
 import { DurableObject } from 'cloudflare:workers';
 import { Room, TICK_HZ } from './room.js';
 import { Collision } from '../shared/collision.js';
+import { bagged, worthAll } from '../shared/fish.js';
 import collisionData from '../data/collision.json';
 import campus from '../data/campus.json';
 
-// One player's coins (server/purse.js), whichever copy of the campus they are in: named by the secret key their browser
+// One player's coins, stones for the glass bridge and fish not sold yet (server/purse.js), whichever copy of the campus they are in: named by the secret key their browser
 // keeps. Nothing but the copies of the campus can reach it, and it never goes below nothing.
 export class Wallet extends DurableObject {
-  constructor(ctx, env) { super(ctx, env); this.n = 0; ctx.blockConcurrencyWhile(async () => { this.n = (await ctx.storage.get('coins')) || 0; }); }
+  constructor(ctx, env) { super(ctx, env); this.n = this.stones = 0; this.fish = []; ctx.blockConcurrencyWhile(async () => { this.n = (await ctx.storage.get('coins')) || 0; this.stones = (await ctx.storage.get('stones')) || 0; this.fish = (await ctx.storage.get('fish')) || []; }); }
   coins() { return this.n; }
   async add(n) { return Number.isInteger(n) && n > 0 ? this.keep(this.n + n) : this.n; }
   async spend(n) { if (!Number.isInteger(n) || n < 0 || n > this.n) return null; return this.keep(this.n - n); }
   // this.n changes at once, so that two orders arriving together cannot both spend it
   async keep(n) { this.n = n; await this.ctx.storage.put('coins', n); return n; }
+  all() { return { coins: this.n, stones: this.stones }; }
+  async buyStone(price, max) {
+    if (this.stones >= max) return 'full';
+    if (!Number.isInteger(price) || price < 0 || price > this.n) return 'poor';
+    return this.keepAll(this.n - price, this.stones + 1);
+  }
+  async useStone() { return this.stones > 0 ? this.keepAll(this.n, this.stones - 1) : null; }
+  async returnStone() { return this.keepAll(this.n, this.stones + 1); }
+  bag() { return this.fish; }
+  async addFish(f) { this.fish = bagged(this.fish, f); await this.ctx.storage.put('fish', this.fish); return this.fish; }
+  async sellFish() {
+    const sold = this.fish; if (!sold.length) return { coins: this.n, sold };
+    this.fish = []; this.n += worthAll(sold); const coins = this.n; await this.ctx.storage.put({ coins, fish: [] }); return { coins, sold };
+  }
+  async keepAll(coins, stones) { this.n = coins; this.stones = stones; await this.ctx.storage.put({ coins, stones }); return { coins, stones }; } // both or neither
 }
 
 const col = Collision.fromJSON(collisionData); // what stops people, the same for every copy of the campus
@@ -26,7 +42,9 @@ export class Channel extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     const wallet = key => env.WALLETS.get(env.WALLETS.idFromName(key), { locationHint: 'apac' });
-    this.room = new Room({ col, spawn: campus.spawn, bank: { coins: k => wallet(k).coins(), add: (k, n) => wallet(k).add(n), spend: (k, n) => wallet(k).spend(n) } });
+    this.room = new Room({ col, spawn: campus.spawn, bank: { coins: k => wallet(k).coins(), add: (k, n) => wallet(k).add(n), spend: (k, n) => wallet(k).spend(n),
+      all: k => wallet(k).all(), buyStone: (k, price, max) => wallet(k).buyStone(price, max), useStone: k => wallet(k).useStone(), returnStone: k => wallet(k).returnStone(),
+      bag: k => wallet(k).bag(), addFish: (k, f) => wallet(k).addFish(f), sellFish: k => wallet(k).sellFish() } });
     this.timer = null;
     this.ids = new WeakMap(); // socket -> player id, so that a position (most messages) does not read the attachment
     ctx.blockConcurrencyWhile(async () => {

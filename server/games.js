@@ -143,6 +143,7 @@ export class PlazaGames {
 
   /** A JSON message with t: 'game' from a player. @param {Player} p @param {Record<string, unknown>} m */
   text(p, m) {
+    if (m.g === 'glass' && m.stone === 1) { this.stone(p, m.row, m.side); return; }
     if (m.g !== 'glass' || (m.join !== 1 && m.leave !== 1)) return;
     const now = this.room.now();
     if (now - (this.acted.get(p.id) ?? -Infinity) < LINE.gap) return;
@@ -160,6 +161,13 @@ export class PlazaGames {
       this.heralded = now;
       this.room.announce(`${p.name} wants to play the glass bridge: join at the pink circle.`, [p.id]);
     }
+  }
+  /** Someone throws a stone at a panel, { t: 'game', g: 'glass', stone: 1, row, side }. Everyone is told ({ ev: 'stone' }), or they
+   * alone why not ({ ev: 'nostone', why }: none left, busy, late: not there or not now, bank). @param {Player} p @param {unknown} row @param {unknown} side */
+  async stone(p, row, side) {
+    const c = this.cur, may = () => !!c && this.cur === c && this.room.players.get(p.id) === p && c.mayThrow(p, row, side, this.room.now());
+    const got = may() ? await this.room.purse.throwStone(p, may) : 'late';
+    if (got === 'thrown') c?.throwStone(p, Number(row), Number(side), this.room.now()); else this.tell(p, { g: 'glass', ev: 'nostone', why: got });
   }
   /** Out of the line, if in it. @param {number} id @returns {boolean} */
   drop(id) { const i = this.queue.indexOf(id); if (i < 0) return false; this.queue.splice(i, 1); this.missed.delete(id); this.changed(); return true; }
@@ -227,7 +235,8 @@ export class PlazaGames {
 // ---------------------------------------------------------------- one match
 // The contestants are taken up to the deck on the cafeteria roof. When the match starts, jump row by row, left or
 // right. A tempered panel holds; the other breaks, and you fall to the plaza. Reach the auditorium roof before the time
-// is up. Whatever has been stood on is known to all, so those behind can follow.
+// is up. Whatever has been stood on is known to all, so those behind can follow. A stone from the shop thrown at a panel of
+// the next row finds out the same without anyone standing on it, and that too is known to all.
 export class Glass {
   /** @param {PlazaGames} games @param {Player[]} picked @param {number} now */
   constructor(games, picked, now) {
@@ -243,6 +252,8 @@ export class Glass {
     this.tempered = Array.from({ length: G.ROWS }, () => (r() < 0.5 ? 0 : 1));
     /** what has been stood on: row * 2 + side -> 'safe' | 'broken' @type {Map<number, 'safe' | 'broken'>} */
     this.panels = new Map();
+    /** thrown, and not down yet @type {{ id: number, row: number, side: number, at: number }[]} */
+    this.stones = [];
     for (const p of picked) games.warp(p, /** @type {Entrant} */ (this.who.get(p.id)).spot, now);
     games.send({ g: 'glass', ev: 'start', round: games.round, go: this.go, ends: this.ends, list: this.list() });
   }
@@ -264,6 +275,27 @@ export class Glass {
   /** @param {number} id */
   leave(id) { const e = this.who.get(id); if (e) this.out(e, 'left'); }
   state() { return { phase: this.phase, round: this.games.round, until: this.until, go: this.go, ends: this.ends, list: this.list(), panels: [...this.panels].map(([k, v]) => [k >> 1, k & 1, v]) }; }
+
+  /** Whether they can throw a stone at a panel now: playing, and it is in the row after theirs, which nobody knows anything of yet.
+   * @param {Player} p @param {unknown} row @param {unknown} side @param {number} now */
+  mayThrow(p, row, side, now) {
+    const s = p.s, e = this.who.get(p.id); if (!s || e?.st !== 'in' || e.hold || this.phase !== 'play' || now >= this.ends) return false;
+    if (typeof row !== 'number' || side !== 0 && side !== 1 || row >= G.ROWS || this.panels.has(row * 2) || this.panels.has(row * 2 + 1)) return false;
+    const on = G.rowAt(s.x, s.y, s.h); return on !== null && row === on + 1 && !this.stones.some(b => b.row === row);
+  }
+  /** @param {Player} p @param {number} row @param {number} side @param {number} now */
+  throwStone(p, row, side, now) {
+    const s = p.s; if (!s) return;
+    this.stones.push({ id: p.id, row, side, at: now + G.TOSS * 1000 });
+    const r = (/** @type {number} */ v) => Math.round(v * 100) / 100;
+    this.games.send({ g: 'glass', ev: 'stone', id: p.id, row, side, x: r(s.x), y: r(s.y), h: r(s.h) });
+  }
+  /** A panel is found out, by someone standing on it or by their stone. @param {number} row @param {number} side @param {number} id */
+  reveal(row, side, id) {
+    const k = row * 2 + side, holds = this.tempered[row] === side; if (this.panels.has(k)) return;
+    this.panels.set(k, holds ? 'safe' : 'broken');
+    this.games.send({ g: 'glass', ev: holds ? 'safe' : 'break', row, side, id });
+  }
 
   /** Told again to go up to their place, now and then. @param {Entrant} e @param {Player} p @param {number} now */
   nudge(e, p, now) { if (now - e.nudged >= NUDGE) { e.nudged = now; this.games.warp(p, e.spot, now); } }
@@ -289,11 +321,7 @@ export class Glass {
     if (s.h < G.START.h - 3) return this.out(e, 'fell');
     if (G.onFinish(s.x, s.y, s.h)) return this.done(e);
     const pan = G.panelAt(s.x, s.y, s.h); if (!pan) return;
-    const k = pan.row * 2 + pan.side, holds = this.tempered[pan.row] === pan.side;
-    if (!this.panels.has(k)) {
-      this.panels.set(k, holds ? 'safe' : 'broken');
-      this.games.send({ g: 'glass', ev: holds ? 'safe' : 'break', row: pan.row, side: pan.side, id: e.id });
-    }
+    const holds = this.tempered[pan.row] === pan.side; this.reveal(pan.row, pan.side, e.id);
     if (!holds) return this.out(e, 'fell'); // nobody stands on broken glass
     if (pan.row > e.row) { e.row = pan.row; this.room.purse.earn(this.room.players.get(e.id), 'glass'); }
     if (e.spot.row !== pan.row || e.spot.side !== pan.side) e.spot = { ...G.centre(pan), a: -Math.PI / 2, row: pan.row, side: pan.side };
@@ -319,6 +347,8 @@ export class Glass {
       if (late.length) this.games.again(late);
       this.phase = 'play'; this.until = this.ends;
     }
+    for (const b of this.stones) if (now >= b.at) this.reveal(b.row, b.side, b.id);
+    this.stones = this.stones.filter(b => now < b.at);
     for (const e of this.who.values()) {
       if (e.st !== 'in') continue;
       if (e.hold) { if (now >= e.hold) this.out(e, 'left'); continue; } // cut off: their place is kept a while

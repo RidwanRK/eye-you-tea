@@ -1,4 +1,4 @@
-// Watching someone else's penalties or nets (src/games/penalties.js, nets.js): them, the keeper or the bowler, and the ball.
+// Watching someone else's penalties, nets or fishing (src/games/penalties.js, nets.js, fishing.js): them, the keeper or the bowler, and the ball.
 // Each player plays on their own computer, and tells those near by, through the game server, the few things that cannot be
 // worked out: a kick as it was struck, the keeper's choice, what the ball met, a ball as it was bowled, the swing, the
 // result. Here the same game runs with a student of its own in the player's place, no camera and no keys, and does what it
@@ -6,6 +6,7 @@
 // the ball met and what came of it are never worked out here, so nobody sees a goal where the player saw a save.
 import * as THREE from 'three';
 import { Sfx } from './sfx.js';
+import { lookOf } from '../looks.js';
 
 const DELAY = 0.5;  // s behind the player
 const AHEAD = 0.8;  // s it goes on past what was last heard (they say something every second): then they have paused
@@ -16,6 +17,7 @@ export const SEEN = 120, HEARD = 70; // metres from which a game is seen, and he
 export const EVENTS = {
   penalties: { in: 0, out: 0, tick: 2, set: 2, hold: 0, run: 16, go: 0, ball: 9, res: 3 },
   nets: { in: 0, out: 0, tick: 3, next: 4, bowl: 13, swing: 9, hit: 10, field: 5, bails: 3, res: 2 },
+  fishing: { in: 0, out: 0, tick: 2, set: 2, hold: 0, cast: 3, nib: 0, bite: 1, hook: 2, fight: 6, land: 2, lost: 1 },
 };
 /** An event from the server, checked, or null. */
 export function readEvent(m) {
@@ -29,7 +31,7 @@ export class Stage {
   constructor(Game, g, peer, T) {
     this.id = peer.id; this.clock = T - DELAY; this.heard = T; this.queue = []; this.over = false;
     this.group = new THREE.Group(); g.scene.add(this.group);
-    this.actor = g.character.spawn(g.others.shirt(peer.s.shirt)); this.group.add(this.actor.root);
+    this.actor = g.character.spawn(g.others.shirt(peer.s.shirt), lookOf(peer.s.shirt)); this.group.add(this.actor.root);
     // sounds go through a volume of their own, quieter with distance
     const far = this.far = { gain: null, get ctx() { return g.audio.ctx; }, get master() { if (!this.gain && g.audio.ctx) { this.gain = g.audio.ctx.createGain(); this.gain.gain.value = 0; this.gain.connect(g.audio.master); } return this.gain; } };
     const nothing = () => {};

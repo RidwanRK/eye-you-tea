@@ -1,4 +1,4 @@
-// What the shop in the CDS sells, as small models: each one mesh in one shared material, standing on y = 0.
+// What the shop in the CDS sells, as small models (the stone flies on the glass bridge too: src/games/views.js): each one mesh in one shared material, standing on y = 0.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, cylinder } from './kit.js';
@@ -22,6 +22,8 @@ const drumstick = (x, z, ry) => [
   paint(cylinder(0.008, 0.07, 8, false).rotateZ(-Math.PI / 2).translate(0.03, 0.04, 0).rotateY(ry).translate(x, 0, z), 0xecdfc6)];
 
 const LOOKS = {
+  // a pebble, for the glass bridge: a rough lump, each face flat
+  stone: () => { const g = new THREE.IcosahedronGeometry(0.036, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)], k = 1 + 0.1 * Math.sin(x * 130 + 1) * Math.cos(z * 110) + 0.07 * Math.sin(y * 150); p.setXYZ(i, x * k * 1.15, y * k * 0.8, z * k); } g.computeVertexNormals(); return [paint(flat(g).translate(0, 0.03, 0), 0x8d8a83)]; },
   milkTea: () => tea(0xb87d4b),
   blackTea: () => tea(0x8f2f0c),
   chaapRice: () => [...dish(), ball(0xf6f2e6, 0.062, -0.03, 0.014, 0, 1, 0.55, 1), ...grains(0xffffff, 0.062, 0.034, 46), ...chaap(0.062, -0.02, 0.5), ...salad()],

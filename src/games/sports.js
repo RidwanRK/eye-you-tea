@@ -1,6 +1,7 @@
-// Two games to play alone on the sports grounds, all on this computer:
+// Three games to play alone, two on the sports grounds and one by the pond, all on this computer:
 //   Penalties (src/games/penalties.js): at the penalty spot in front of the north goal of the central field, E.
 //   Cricket nets (src/games/nets.js): at the batting end of the practice net east of the courts, E.
+//   Fishing (src/games/fishing.js): in the corner of the cafeteria's terrace, over the pond, E.
 // Best scores are kept in the settings (src/settings.js).
 // Each player has the game to themselves, so everyone who plays stands on the same spot (the crease, the run-up). While
 // you play, nobody else in the game's area is drawn; watching, you see one player at each game, not a pile of them
@@ -10,14 +11,15 @@ import * as THREE from 'three';
 import { settings, saveSettings } from '../settings.js';
 import { Penalties, SPOT, penaltyArea } from './penalties.js';
 import { Nets, inNet, netLane } from './nets.js';
+import { Fishing, fishingArea, CIRCLE } from './fishing.js';
 import { Stage, readEvent, SEEN } from './watch.js';
 
 export class Sports {
   // g: { scene, camera, net, player, character, others, sfx, caption(text, sub, ms, tone), prompt(html), setMode, freeRoam, useSun, hud, audio, audioEnv }
   constructor(g) {
     this.group = new THREE.Group(); g.scene.add(this.group); // everything the games put on campus
-    this.g = g = { ...g, scene: this.group }; this.penalties = new Penalties(this); this.nets = new Nets(this);
-    this.games = [[this.penalties, penaltyArea], [this.nets, netLane]];
+    this.g = g = { ...g, scene: this.group }; this.penalties = new Penalties(this); this.nets = new Nets(this); this.fishing = new Fishing(this);
+    this.games = [[this.penalties, penaltyArea], [this.nets, netLane], [this.fishing, fishingArea]];
     this.stages = new Map(); // game -> the one being watched there
     this.told = new Map();   // id -> { k, T, at }: who has said what they are playing, and when
     g.others.hide = peers => this.hidden(peers);
@@ -62,7 +64,7 @@ export class Sports {
   update(dt, real) { for (const s of this.stages.values()) if (!s.over) s.update(dt, real, this.g.camera.position); }
   // the score by the name of whoever is being watched
   badge(id) {
-    for (const [game, s] of this.stages) if (s.id === id) { const [a, b, n] = s.game.score(); return { text: game === this.penalties ? `${a} of ${b}` : `${a}/${b} (${n})`, out: false }; }
+    for (const [game, s] of this.stages) if (s.id === id) { const [a, b, n] = s.game.score(); return { text: game === this.penalties ? `${a} of ${b}` : game === this.fishing ? `${a} fish` : `${a}/${b} (${n})`, out: false }; }
     return null;
   }
   // E near a spot: start that game. Returns whether it did.
@@ -72,12 +74,14 @@ export class Sports {
     this.g.setMode(game); return true;
   }
   near() {
-    const P = this.g.player; if (P.riding || P.h > 0.5) return null;
+    const P = this.g.player; if (P.riding) return null;
+    if (Math.hypot(P.x - CIRCLE.x, P.y - CIRCLE.y) < CIRCLE.r + 0.35 && Math.abs(P.h - CIRCLE.h) < 0.3) return this.fishing;
+    if (P.h > 0.5) return null;
     if (Math.hypot(P.x - SPOT.x, P.y - SPOT.y) < 2.5) return this.penalties;
     if (inNet(P.x, P.y)) return this.nets;
     return null;
   }
-  prompt() { const n = this.near(); return n === this.penalties ? '<kbd>E</kbd>Take five penalties' : n === this.nets ? '<kbd>E</kbd>Face an over in the nets' : ''; }
+  prompt() { const n = this.near(); return n === this.penalties ? '<kbd>E</kbd>Take five penalties' : n === this.nets ? '<kbd>E</kbd>Face an over in the nets' : n === this.fishing ? '<kbd>E</kbd>Fish in the pond' : ''; }
   best(key, score) {
     settings.bests = settings.bests || {};
     const was = settings.bests[key] ?? null; if (was === null || score > was) { settings.bests[key] = score; saveSettings(); return true; }

@@ -86,6 +86,7 @@ export class ServerLink {
   game(m) { if (this.welcomed) this.send(JSON.stringify({ ...m, t: 'game' })); }
   ride(m) { if (this.welcomed) this.send(JSON.stringify({ ...m, t: 'ride' })); }
   buy(item) { if (this.welcomed) this.send(JSON.stringify({ t: 'buy', item })); }
+  sell() { if (this.welcomed) this.send(JSON.stringify({ t: 'sell' })); }
   // whose coins I have; again now and then until the server has told me how many
   sayWallet() { this.saidWallet = performance.now(); this.send(JSON.stringify({ t: 'wallet', key: walletKey })); }
   // the server's clock (ms): roughly from its welcome, then as the pings measure it; the computer's own, which may be
@@ -154,6 +155,7 @@ export class ServerLink {
     else if (m.t === 'game') this.hooks.game?.(m); // the mini-games on the plaza (src/games/plaza-games.js)
     else if (m.t === 'ride' || m.t === 'rides') this.hooks.ride?.(m); // who is on the back of whose motorbike (src/modes/pillion.js)
     else if (m.t === 'coins') { this.coins = true; this.hooks.coins?.(m); } // mine, now (server/purse.js)
+    else if (m.t === 'fish') this.hooks.fish?.(m); // what bites, and what I have caught (likewise)
     else if (m.t === 'chat-no') this.hooks.chatNo?.(m.why === 'muted' ? 'muted' : 'slow');
     else if (m.t === 'join' || m.t === 'name') this.person(m.id, m.name, m.shirt);
     else if (m.t === 'players' && Array.isArray(m.players)) {

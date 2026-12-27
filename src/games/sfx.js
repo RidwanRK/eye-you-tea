@@ -58,5 +58,11 @@ export class Sfx {
   clatter() { for (let i = 0; i < 5; i++) this.note('triangle', 700 + Math.random() * 900, i * 0.035, 0.09, 0.06); this.noise(0, 0.25, 0.12, 900, 3000); }
   pad() { this.note('sine', [180, 80], 0, 0.12, 0.14); this.noise(0, 0.08, 0.1, 200, 900); }
   rustle() { const now = this.ctx?.currentTime ?? 0; if (now - (this.lastRustle || 0) < 0.3) return; this.lastRustle = now; this.noise(0, 0.35, 0.06, 1500, 4000); }
+  // fishing: a float or a fish meeting the water, the reel, the line
+  plop(v = 1) { this.note('sine', [520, 210], 0, 0.09, 0.09 * v); this.note('sine', [300, 640], 0.05, 0.07, 0.05 * v); this.noise(0, 0.12, 0.05 * v, 700, 2400); }
+  splash(v = 1) { this.noise(0, 0.5, 0.2 * v, 500, 3200); this.noise(0.08, 0.7, 0.08 * v, 1800, 6000); this.note('sine', [180, 70], 0, 0.14, 0.09 * v); }
+  tick(v = 1) { this.note('square', 2300 + Math.random() * 500, 0, 0.012, 0.014 * v); this.noise(0, 0.015, 0.05 * v, 2500, 6000); }
+  whirr(len) { for (let i = 0; i < len * 26; i++) this.noise(i / 26, 0.03, 0.05 * (1 - i / (len * 30)), 2600, 5200); }
+  snap() { this.noise(0, 0.05, 0.4, 2500, 8000); this.note('triangle', [1900, 300], 0, 0.12, 0.12); this.noise(0.05, 0.4, 0.06, 900, 2600); }
   cheer() { this.noise(0, 1.4, 0.06, 600, 2600); this.note('sine', 660, 0, 0.25, 0.05); this.note('sine', 880, 0.18, 0.35, 0.05); }
 }

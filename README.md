@@ -57,7 +57,7 @@ as well lofts the shot.
 
 ## Multiplayer
 
-Everyone who has the page open is online together: enter a name and you see other players walking and riding, with name tags
+Everyone who has the page open is online together: enter a name, pick who you are, and you see other players walking and riding, with name tags
 and dots on the minimap, and can chat with them (Enter). Add `?room=anything` to the address for a separate room with friends.
 
 **The glass bridge.** Walk into the pink circle at the booth by the cafeteria (it is on the minimap too) and press E
@@ -68,6 +68,10 @@ says, in one line, how you stand: waiting for more players, when you play, or yo
 anywhere on campus, on foot or on the motorbike: you are told a few seconds before your match is called, and at the call
 you are taken to the bridge from wherever you are (your motorbike is parked in front of the cafeteria, ready for when you come down), out of the pause menu too. Your
 place is kept if your connection drops or you reload the page: for two minutes in line, half a minute in a match.
+
+A **stone** from the shop in the CDS (80 coins, 3 at most) tests the glass without anyone standing on it: during a match, press F
+to throw it at the outlined panel of the next row. It rings on glass that holds, which turns green, and smashes glass that
+does not; everyone sees which. Stones you have not thrown are kept for another match.
 
 When your match is called you are taken up to a deck on the cafeteria roof. Fifteen rows of two glass panels span the
 plaza to the auditorium roof; in each row one panel holds and one breaks. Face a panel and press Space to jump, row by
@@ -85,9 +89,17 @@ reads the length (drive, pull or cut) and steps into line, the timing is yours, 
 the bat met it. Runs are for what you see: 6 over the nets, 4 out past the bowler, 2 or 1 for a side net; the only catches
 are those the bowler takes (`src/games/cricket.js`). The moves are made from key poses on the student's skeleton (`src/games/moves.js`).
 
+**Fishing** (the pink circle in the south-east corner of the cafeteria's terrace, over the pond) is single-player too. E starts it, Q stops. The mouse
+aims; hold Space (or the left button) for power and let go to cast. A fish nibbles, then takes the float under: strike with Space
+then, not before (the first time too soon is forgiven). In the fight hold Space to reel, and watch the tension: reeling against a run pulls the line into the red, where
+it snaps, and a slack line loses the hook. The screen says when to reel and when to let go (`Fight.letGo`). The rod leans against the
+fish by itself; leaning it further (mouse, or A and D) tires the fish faster. There are eight kinds, bigger further out, worth more the harder they are to land: puti 4, tilapia 8, mrigel 14, rui 22,
+shol 32, katla 45, boal 65, chitol 100 (a little less or more by weight). You can carry ten; F at the shop in the CDS sells them all.
+The fish are in `shared/fish.js`, the fight in `src/games/angling.js`.
+
 **Coins and the shop.** Each goal wins 5 coins, each run in the nets 1, and each panel of the glass bridge that holds under
 you 5. A shopkeeper behind the West Shop counter in the CDS sells food and tea for them: rong cha 5, dudh cha 10, DPS (dim-porota-sausage, a paratha roll) 35,
-chicken fry 50, chaap rice 60, pasta 65, khichuri chaap 70, meat box 90. What you buy you carry in your hand and eat or
+chicken fry 50, chaap rice 60, pasta 65, khichuri chaap 70, meat box 90, and a stone for the glass bridge 80. The food you carry in your hand and eat or
 drink as you go, and others see it. Prices and winnings are together in `shared/coins.js`. The game server keeps the coins
 and does the selling (`server/purse.js`), so they need it: with `npm run dev` alone there are none (`npm run serve` has
 it). They belong to a key in your browser: clearing the site's data loses them.
@@ -124,7 +136,7 @@ A laptop or desktop with a browser that supports WebGL2 (Chrome, Edge, Firefox, 
 - `public/` — copied into the build as it is (`_headers`)
 - `data/` — campus layout (OpenStreetMap, corrected against satellite imagery), landmark texts, minimap, `collision.json` (made by `npm run export:collision`)
 - `tex/1k`, `tex/2k` — textures generated in code (1k loads first, 2k swaps in on High/Ultra)
-- `models/` — the student character (`models/README.md` says how it was made)
+- `models/` — the people and their motion capture (`models/README.md` says how they were made; `src/looks.js` lists them, `src/motion.js` and `src/character.js` move them)
 - `docs/` — the roadmap, and how performance is measured
 
 ## Credits
@@ -140,6 +152,6 @@ A laptop or desktop with a browser that supports WebGL2 (Chrome, Edge, Firefox, 
 - The CDS (location, opening hours): IUT Students' Guides 2023 and 2024-25; its rooms modelled by eye from photographs and a video.
 - Facades modelled by eye from photographs on Wikimedia Commons (category "Islamic University of Technology"), in IUT publications and The Daily Star, and from recent drone videos of the campus and a walking tour filmed in January 2026 (Fahim Ashab Asif Vlogs on YouTube). No photographs or video frames are included.
 - The flags of the 57 OIC member states on the main road's flagpoles: the public-domain drawings on Wikimedia Commons, as served by flagcdn.com, put on one sheet by scripts/make-flags.js.
-- Student character: Microsoft Rocketbox avatar library (MIT licence).
+- People and their motion capture: Microsoft Rocketbox avatar library (MIT licence).
 - 3D engine: three.js (MIT licence).
 - Textures and sounds are generated in code for this project.

@@ -13,13 +13,16 @@
 // The feel is a tense game show, made of original parts: numbered contestants, a cold announcer, a buzzer, a drone and a
 // heartbeat.
 import { GlassView, clock } from './views.js';
-import { GlassMode } from './glass-mode.js';
+import { GlassMode, tumble } from './glass-mode.js';
 import { Sports } from './sports.js';
 import { Sfx } from './sfx.js';
 import { Circles, SPOTS } from './circles.js';
+import { clamp } from '../../shared/math.js';
 import { copyState, dismount, leaveBike } from '../../shared/sim.js';
 import { LINE, inCircle } from '../../shared/games/plaza.js';
 import * as G from '../../shared/games/glass.js';
+import { wallet } from '../coins.js';
+import { tossArm } from '../carry.js';
 
 const NAME = 'The glass bridge';
 const WHY = { left: 'Left the game', time: 'Out of time', fell: 'The glass broke', missed: 'Not here at the start' };
@@ -39,7 +42,10 @@ export class Games {
     g.hud.markers = SPOTS; g.hud.live = new Set();
     const caption = (t, sub, ms, tone) => this.caption(t, sub, ms, tone), prompt = h => this.prompt(h);
     this.sports = new Sports({ ...g, sfx: this.sfx, caption, prompt });
-    this.glassMode = new GlassMode({ player: g.player, hud: g.hud, audio: g.audio, audioEnv: g.audioEnv, view: this.glass, sfx: this.sfx, started: () => this.started(), prompt, fell: () => this.toFreeRoam() });
+    this.glassMode = new GlassMode({ player: g.player, hud: g.hud, audio: g.audio, audioEnv: g.audioEnv, view: this.glass, sfx: this.sfx, started: () => this.started(), prompt, fell: () => this.toFreeRoam(),
+      stones: () => wallet.stones, toss: (row, side) => { g.net.sayWhere(); g.net.game({ g: 'glass', stone: 1, row, side }); } });
+    this.falls = new Map(); // id -> how someone else is falling off the bridge
+    this.arms = new Map(); // id -> how long ago they threw a stone
     g.net.onGame = m => { try { this.on(m); } catch (e) { console.warn('mini-game event not understood', m, e); } };
     g.net.keep = () => this.queued() || this.playing();
     g.others.badge = id => this.badge(id);
@@ -90,6 +96,11 @@ export class Games {
           this.g.toast(m.kept ? 'You did not reach the bridge in time. You are first in line for the next match.' : 'You missed your match twice, so you are out of the line. Register again when you are ready.', 9000);
         }
         return;
+      case 'nostone': {
+        this.glassMode.tossed = -Infinity;
+        const why = { none: 'You have no stone to throw.', bank: 'The game server could not take your stone just now. Please try again.' }[m.why]; if (why) this.g.toast(why, 3000);
+        return;
+      }
       case 'state': {
         this.setLine(m); L.m = m.match ? this.match(m.match) : null; this.feed = [];
         this.glass.reset(); for (const [row, side, st] of m.match?.panels || []) { this.glass.set(row, side, st, false); this.glassMode.verdict(row, side, st); }
@@ -132,6 +143,12 @@ export class Games {
         const e = c.list.get(m.id); if (!e) break; e.st = 'done'; e.place = m.place; if (m.id === this.me) this.wasIn = false;
         if (m.id !== this.me) this.log(`#${num(e.n)} made it across`);
         if (m.id === this.me) { this.sfx.ding(); this.sfx.droneOff(); this.caption('You made it', `${nth(m.place)} across`, 3500, 'green'); }
+        break;
+      }
+      case 'stone': {
+        const e = c.list.get(m.id); if (m.id === this.me) this.glassMode.tossed = -Infinity; else if (e) this.log(`#${num(e.n)} threw a stone`);
+        this.arms.set(m.id, 0); if (this.audience()) this.sfx.swish();
+        this.glass.toss({ x: m.x, y: m.y, h: m.h }, m.row, m.side, holds => { if (holds && this.audience()) this.sfx.ding(); }); // glass that breaks says so itself
         break;
       }
       case 'safe': case 'break':
@@ -233,7 +250,7 @@ export class Games {
 
   // ---------------------------------------------------------------- every frame
   update(dt, real) {
-    this.glass.update(dt); this.sports.update(dt, real);
+    this.glass.update(dt); this.throwers(dt); this.fallers(dt); this.sports.update(dt, real);
     const now = this.now(), L = this.line;
     if (L.m && L.m.phase === 'ready' && now >= L.m.go) { L.m.phase = 'play'; L.m.until = L.m.ends; } // no event says so
     if (L.m && L.m.phase === 'results' && now > L.m.until + 1000) L.m = null;
@@ -243,6 +260,28 @@ export class Games {
     if (performance.now() - this.lastBoard > 250) { this.lastBoard = performance.now(); this.boards(now); }
     if (this.g.getMode() === this.g.freeRoam) this.prompt(this.circlePrompt() || this.sports.prompt());
     if (this.capUntil && performance.now() > this.capUntil) { this.capUntil = 0; this.el.cap.classList.remove('show'); }
+  }
+  // the arms of those who have just thrown a stone, once everyone has been posed
+  throwers(dt) {
+    for (const [id, t] of this.arms) {
+      const A = id === this.me ? this.g.player.char : this.g.others.shown.get(id)?.c;
+      if (A && !tossArm(A, t) || t > 2) this.arms.delete(id); else this.arms.set(id, t + dt);
+    }
+  }
+  // Everyone else who comes off the bridge, for whatever reason: they are over the plaza, and lower than any of the glass.
+  // Someone put back down on the ground is never seen part of the way.
+  fallers(dt) {
+    const { others, col, player: P } = this.g;
+    for (const [id, o] of others.shown) {
+      if (this.falls.has(id) || o.riding || o.h > G.START.h - 0.15 || o.h < G.START.h - 5 || !G.inZone(o.x, o.y) || o.p.s.h > o.h + 0.02) continue;
+      this.falls.set(id, { o, T: tumble(o.c, col, Math.sin(o.a) * o.v, -Math.cos(o.a) * o.v, this.sfx, clamp(1 - Math.hypot(o.x - P.x, o.y - P.y) / 60, 0, 1)) });
+    }
+    for (const [id, f] of this.falls) {
+      const { o, T } = f, h = T.hips();
+      if (others.shown.get(id) !== o || o.riding || Math.hypot(h.x - o.x, h.z + o.y) > 6) { this.falls.delete(id); continue; } // gone, or taken elsewhere
+      o.fresh = true; if (T.down) o.tall = T.up < 1 ? 1 : 1.6; // their limbs every frame; their name nearer the ground
+      if (!T.update(dt, o.a, T.down && o.v > 0.5)) this.falls.delete(id);
+    }
   }
   // standing in the pink circle: what E (or a click) will do there
   circlePrompt() {
