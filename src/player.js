@@ -46,7 +46,6 @@ export class Player {
   }
   get nearBike() { return nearBike(this.sim); }
   use() { this.press |= KEY.USE; }
-  callBike() { this.press |= KEY.CALL; }
   respawn() { this.press |= KEY.RESPAWN; }
   faceSpawn() { this.yaw = this.sim.heading + Math.PI; this.eye.set(0, 0, 0); this.prev = copyState(this.sim); this.camDist = this.zoom; }
 

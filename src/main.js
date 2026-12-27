@@ -348,7 +348,16 @@ function showOnline() {
   $('who').classList.toggle('live', live);
 }
 
+// What there is to do on campus. Every browser gets it once, between the start screen and the campus (settings.guided),
+// those that played before there was one too; after that it is in both menus. entering: its button goes on into the campus.
+function openGuide(entering) {
+  if (entering) { settings.guided = true; saveSettings(); }
+  show('guide'); show('btnGuideGo', entering); show('btnGuideClose', !entering);
+  $('guide').firstElementChild.scrollTop = 0; $(entering ? 'btnGuideGo' : 'btnGuideClose').focus({ preventScroll: true });
+}
+
 function startGame() {
+  closePanels();
   settings.name = cleanName($('name').value) || `Student ${100 + Math.floor(Math.random() * 900)}`; saveSettings();
   player.keys.clear(); document.activeElement?.blur?.(); startNet.t = performance.now();
   show('start', false); show('hud');
@@ -387,7 +396,8 @@ function wake() {
   closePanels(); show('pause', false); state = 'play'; player.enabled = true; audio.resume();
   if (!player.dragLook) { $('look').textContent = 'Click to look around'; show('look'); setTimeout(() => show('look', false), 4000); }
 }
-function closePanels() { for (const id of ['settings', 'controls', 'credits']) show(id, false); }
+const PANELS = ['guide', 'settings', 'controls', 'credits'];
+function closePanels() { for (const id of PANELS) show(id, false); }
 
 // Who to be, a face each, and under them the outfits of that one: on the start screen, and in the pause menu.
 const pickers = []; // each puts itself in step with settings.shirt
@@ -407,7 +417,9 @@ function picker(box) {
 function wireUI() {
   $('name').value = settings.name;
   pickers.push(picker($('looks')), picker($('wardrobe')));
-  $('startForm').onsubmit = e => { e.preventDefault(); if (state === 'start') startGame(); };
+  $('startForm').onsubmit = e => { e.preventDefault(); if (state !== 'start') return; if (settings.guided) startGame(); else openGuide(true); };
+  $('btnGuideGo').onclick = () => { if (state === 'start') startGame(); };
+  $('btnGuide').onclick = $('btnGuide2').onclick = () => openGuide(false);
   if (room !== 'main') { $('roomTxt').textContent = `Room: ${room}`; show('roomTxt'); }
   $('btnResume').onclick = resume;
   $('btnRespawn').onclick = () => { if (mode !== freeRoam) { player.mask = 0; setMode(freeRoam); } player.respawn(); resume(); };
@@ -435,13 +447,12 @@ function wireUI() {
     if (['Enter', 'NumpadEnter', 'Slash'].includes(e.code) && !e.repeat) { e.preventDefault(); chat.open(); return; } // kept out of the box: it opens empty
     if (shop.key(e) || emotes.key(e) || pillion.key(e) || petting.key(e) || sitting.key(e) || games.key(e)) return;
     if (e.code === 'KeyE' && !e.repeat) player.use();
-    if (e.code === 'KeyH' && !e.repeat && mode === freeRoam) player.callBike();
     if (e.code === 'KeyL') { settings.labels = !settings.labels; saveSettings(); hud.setLabels(settings.labels); toast(settings.labels ? 'Labels on' : 'Labels off', 1500); }
     if (e.code === 'KeyN') { settings.muted = !settings.muted; saveSettings(); audio.applyVolume(); toast(settings.muted ? 'Sound off' : 'Sound on', 1500); }
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 }
-const panelsOpen = () => ['settings', 'controls', 'credits'].some(id => !$(id).classList.contains('hidden'));
+const panelsOpen = () => PANELS.some(id => !$(id).classList.contains('hidden'));
 function fillSettings() {
   $('setQuality').value = settings.quality; $('setSens').value = settings.sens; $('setInvert').checked = settings.invertY;
   $('setLabels').checked = settings.labels; $('setChat').checked = settings.chat; $('setBubbles').checked = settings.bubbles; $('setVol').value = settings.muted ? 0 : settings.volume;

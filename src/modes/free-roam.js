@@ -32,7 +32,6 @@ export class FreeRoam {
     const { toast } = this.g;
     if (r === 'on') toast('W throttle · S brake · A D steer · Shift boost · E get off', 5000);
     else if (r === 'fast') toast('Slow down to get off', 1800);
-    else if (r === 'noroom') toast('No room for the motorbike here', 1800);
     else if (r === 'blocked') toast('No room to get off here', 1800);
   }
 }

@@ -158,45 +158,6 @@ describe('determinism', () => {
   });
 });
 
-describe('calling the motorbike', () => {
-  const far = s => Object.assign(s.bike, { x: 300, y: -200, h: 0 });
-  it('brings it within reach from anywhere, clear of the caller, ready to ride', () => {
-    const w = open(), s = newPlayer(w); far(s);
-    expect(step(s, KEY.CALL, 0, w)).toBe('called');
-    expect(s.bike.x).toBeGreaterThan(s.x + 0.5); // facing north: on the right
-    const at = [s.x, s.y]; run(s, w, 0, 0.5); expect(Math.hypot(s.x - at[0], s.y - at[1])).toBeLessThan(1e-6); // not pushed
-    expect(step(s, KEY.USE, 0, w)).toBe('on');
-  });
-
-  it('goes to the other side of a wall-hugger, not through the wall', () => {
-    const w = open(); w.col.addWall(0.5, -9, 0.5, 9, 0.1);
-    const s = newPlayer(w); far(s);
-    expect(step(s, KEY.CALL, 0, w)).toBe('called');
-    expect(s.bike.x).toBeLessThan(0);
-  });
-
-  it('leaves it where it is when there is no room, in mid-air, or while riding', () => {
-    const w = open(); for (const [a, b, c, d] of [[-0.6, -0.6, 0.6, -0.6], [0.6, -0.6, 0.6, 0.6], [0.6, 0.6, -0.6, 0.6], [-0.6, 0.6, -0.6, -0.6]]) w.col.addWall(a, b, c, d, 0.1);
-    const s = newPlayer(w); far(s);
-    expect(step(s, KEY.CALL, 0, w)).toBe('noroom'); expect(s.bike.x).toBe(300);
-    const o = open(), j = newPlayer(o); far(j); run(j, o, KEY.JUMP, 0.2);
-    expect(step(j, KEY.CALL, 0, o)).toBe(null); expect(j.bike.x).toBe(300);
-    const r = newPlayer(o); mount(r, 5, 5, 0, o.col); expect(step(r, KEY.CALL, 0, o)).toBe(null); expect(r.ride).toBe(true);
-  });
-
-  it('parks it on open ground all over campus, where it can be got on', () => {
-    const col = Collision.fromJSON(JSON.parse(readFileSync(new URL('../data/collision.json', import.meta.url), 'utf8'))), w = { col, spawn: { x: 0, y: 0, heading: 0 } };
-    let tried = 0, came = 0;
-    for (let x = -180; x <= 260; x += 11) for (let y = -120; y <= 140; y += 11) {
-      if (col.blocked(x, y, RAD, 0.1)) continue;
-      const s = newPlayer(w); Object.assign(s, { x, y, h: col.floor(x, y, 0), heading: x + y }); far(s); tried++;
-      if (step(s, KEY.CALL, 0, w) !== 'called') continue;
-      came++; expect(col.blocked(s.bike.x, s.bike.y, 0.37, s.bike.h)).toBe(false); expect(nearBike(s)).toBe(true);
-    }
-    expect(came / tried).toBeGreaterThan(0.97);
-  });
-});
-
 describe("a contestant's motorbike", () => {
   it('waits in front of the cafeteria, on open ground, and can be ridden away both ways', () => {
     const col = Collision.fromJSON(JSON.parse(readFileSync(new URL('../data/collision.json', import.meta.url), 'utf8')));

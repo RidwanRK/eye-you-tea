@@ -11,7 +11,7 @@ import { Vector3 } from 'three';
 import { Tumble } from '../tumble.js';
 import * as G from '../../shared/games/glass.js';
 
-const WEST = -Math.PI / 2, ALL = 1023, WALK = KEY.USE | KEY.RUN | KEY.JUMP | KEY.CALL; // keys taken away: all, or all but walking
+const WEST = -Math.PI / 2, ALL = 255, WALK = KEY.USE | KEY.RUN | KEY.JUMP; // keys taken away: all, or all but walking
 const CROUCH = 0.14;  // s the knees bend before the push-off
 const CARRY = 0.35;   // of the speed over the ground is left after landing: the legs take up the rest
 const EARLY = 0.3;    // s a press of Space that came a little too soon is remembered

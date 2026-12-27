@@ -94,6 +94,14 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 .credits p{margin:0 0 10px;color:var(--ink2)} .credits a{color:var(--accent)}
 #pause .box{width:auto}
 #pause .menu{display:flex;flex-direction:column;gap:10px;width:min(320px,calc(92vw - 58px))}
+/* what there is to do on campus: shown to a first-time visitor on the way in (openGuide in src/main.js) */
+#guide .box{width:min(1040px,95vw);max-height:94vh;padding:22px 26px 0} #guide h2{margin-bottom:14px;font-size:26px}
+#guide ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px}
+#guide li{border-radius:12px;overflow:hidden;background:rgba(255,255,255,.07);font-size:13px;line-height:1.5;color:var(--ink2)} #guide img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;background:#2c2420}
+#guide h3{margin:8px 12px 1px;font-size:15.5px;line-height:1.3;color:var(--ink)} #guide li p{margin:0 12px 10px}
+#guide kbd{display:inline-block;background:var(--accent);color:#1b1410;border-radius:5px;padding:0 6px;font:700 12px/1.6 ui-monospace,monospace;white-space:nowrap}
+#guide .foot{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 24px;padding:14px 0 18px;background:#201a17;color:var(--ink2);font-size:14px} #guide .foot p{margin:0}
+#guide .foot i{display:inline-block;width:13px;height:13px;margin-right:6px;border-radius:50%;border:2.5px solid #e8467c;background:rgba(232,70,124,.3);vertical-align:-2px}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:10}
 #labels{position:absolute;inset:0;overflow:hidden}
 .lbl{position:absolute;left:0;top:0;transform:translate(-50%,-100%);background:rgba(255,255,255,.92);color:#2a201b;border-radius:7px;padding:3px 9px;font-size:14px;font-weight:600;white-space:nowrap;box-shadow:0 2px 10px rgba(0,0,0,.25);will-change:transform,opacity}
@@ -157,7 +165,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
   <div id="coins" aria-label="Coins"><span id="coinCount">0</span><span id="stoneCount"></span><span id="fishCount"></span><span id="coinChange"></span></div>
   <div id="shop" class="hidden" role="group" aria-label="West Shop menu"><h3>West Shop</h3><div id="shopSay" role="status" aria-live="polite"></div><button type="button" id="shopSell" class="hidden" tabindex="-1"><kbd>F</kbd><span></span><b class="coin"></b></button><div id="shopList"></div><small><kbd>1</kbd>to <kbd style="margin-left:7px">9</kbd>buy · <kbd>Q</kbd>or walk away to leave</small><small id="shopEarn"></small></div>
   <canvas id="mm" width="460" height="460" aria-label="Minimap"></canvas>
-  <div id="hint">WASD move · Shift run · Space jump · E motorbike, sit · H call motorbike · G emotes · Mouse look · Enter chat · L labels · N mute · Esc menu</div>
+  <div id="hint">WASD move · Shift run · Space jump · E motorbike, sit · G emotes · Mouse look · Enter chat · L labels · N mute · Esc menu</div>
   <div id="prompt"><kbd>E</kbd><span id="promptTxt">Ride the motorbike</span></div>
   <div id="gamePrompt" aria-live="polite"></div>
   <div id="gameBox" class="hidden" role="status" aria-live="polite"><div id="gameLine"></div><div id="gameFeed"></div></div>
@@ -188,6 +196,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
     <small>Everyone on campus sees your name and where you are. Use a nickname if you like.</small>
   </form>
   <div class="menu">
+    <button id="btnGuide">What to do</button>
     <button id="btnControls">Controls</button>
     <button id="btnSettings">Settings</button>
     <button id="btnCredits">Credits</button>
@@ -199,11 +208,31 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
     <div class="menu">
       <button class="primary" id="btnResume">Resume</button>
       <button id="btnRespawn">Respawn at main entrance</button>
+      <button id="btnGuide2">What to do on campus</button>
       <button id="btnSettings2">Settings</button>
       <button id="btnControls2">Controls</button>
       <button id="btnCredits2">Credits</button>
     </div>
     <fieldset id="wardrobe" class="looks"><legend>Change clothes</legend></fieldset>
+  </div>
+</div>
+
+<div id="guide" class="panel hidden" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+  <div class="box"><h2 id="guideTitle">What you can do on campus</h2>
+    <ul>
+      <li><img src="./data/guide/bike.webp" width="560" height="315" alt="Two students on a red motorbike, one driving and one on the back" fetchpriority="low"><h3>Ride alone or with a friend</h3><p><kbd>E</kbd> gets you on your motorbike, or on the back of theirs</p></li>
+      <li><img src="./data/guide/glass.webp" width="560" height="315" alt="Two players on glass panels high above the plaza" fetchpriority="low"><h3>Cross the glass bridge</h3><p>Booth by the cafeteria, 2 or more players</p></li>
+      <li><img src="./data/guide/penalties.webp" width="560" height="315" alt="A student kicking a football at the goal" fetchpriority="low"><h3>Take penalties</h3><p>Central field</p></li>
+      <li><img src="./data/guide/nets.webp" width="560" height="315" alt="A student batting in the cricket nets" fetchpriority="low"><h3>Bat in the cricket nets</h3><p>Next to the courts</p></li>
+      <li><img src="./data/guide/fishing.webp" width="560" height="315" alt="A student fishing in the pond" fetchpriority="low"><h3>Go fishing</h3><p>Pond by the cafeteria's terrace</p></li>
+      <li><img src="./data/guide/shop.webp" width="560" height="315" alt="A student at the shop counter, the shopkeeper waving" fetchpriority="low"><h3>Spend your coins</h3><p>Food and tea at the West Shop, CDS</p></li>
+      <li><img src="./data/guide/friends.webp" width="560" height="315" alt="Four students waving and giving salam" fetchpriority="low"><h3>Meet other players</h3><p><kbd>Enter</kbd> chat · <kbd>G</kbd> wave, salam, dance</p></li>
+      <li><img src="./data/guide/cat.webp" width="560" height="315" alt="A student kneeling to pet a cat" fetchpriority="low"><h3>Pet the campus cats</h3><p><kbd>E</kbd> next to one, or next to a bench to sit</p></li>
+    </ul>
+    <div class="foot">
+      <p><kbd>W A S D</kbd> move · <kbd>Mouse</kbd> look · <kbd>Shift</kbd> run · <kbd>Esc</kbd> menu<br><i></i>marks the games on your minimap</p>
+      <button class="primary" id="btnGuideGo">Start exploring</button><button class="primary" id="btnGuideClose" data-close>Done</button>
+    </div>
   </div>
 </div>
 
@@ -228,7 +257,6 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
       <kbd>Shift</kbd><span>Run</span>
       <kbd>Space</kbd><span>Jump</span>
       <kbd>E</kbd><span>Get on or off the motorbike (it is marked on the minimap)</span>
-      <kbd>H</kbd><span>On foot: bring your motorbike to you, wherever it is</span>
       <kbd>E</kbd><span>Next to someone who has stopped their motorbike: ride on the back, and get off again once it slows down</span>
       <kbd>E</kbd><span>Next to a bench or a chair: sit down. E again, or moving, gets you up</span>
       <kbd>E</kbd><span>Next to a cat: pet it, and it purrs. E again, or moving, stops</span>

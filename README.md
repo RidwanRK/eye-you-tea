@@ -34,13 +34,14 @@ runs the game server (`server/worker.js`, `docs/SERVER.md`).
 
 The site is not served through GitHub Pages: GitHub Pages would serve the unbuilt source, which browsers cannot run.
 
+The first time someone enters the campus from a browser (or the first time since the pop-up was added), a pop-up shows them what there is to do, with pictures taken in the game (`data/guide/`, 560 x 315 px). It can be opened again from the start screen and the pause menu.
+
 ## Controls
 
 WASD move · Shift run · Space jump · E get on/off the motorbike · Mouse look · Wheel zoom · Enter or / chat · L labels · N mute · Esc menu · F3 performance overlay
 
 On the motorbike: W throttle · S brake · A/D steer · Shift boost (cruise 9 m/s, boost 18 m/s). It waits by the main
 entrance, stays where you leave it (marked on the minimap), and comes back when you respawn.
-H, on foot, brings it to you from wherever it is.
 E next to someone who has stopped theirs gets you on the back; E again gets off once it slows down.
 E next to a bench or a chair sits you down; E again, or moving, gets you up.
 E next to one of the campus cats pets it, and it purrs; E again, or moving, stops.
