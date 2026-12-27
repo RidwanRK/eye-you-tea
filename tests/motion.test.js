@@ -30,6 +30,7 @@ describe('who a player is', () => {
   it('travels with the colour of their shirt', () => {
     expect(LOOKS.length * COLOURS).toBeLessThanOrEqual(256);
     LOOKS.forEach((_, i) => { const { shirt } = decodeState(encodeState({ shirt: dressed(i, 7) })); expect(lookOf(shirt)).toBe(i); expect(shirt % COLOURS).toBe(7); expect(dressed(1, shirt) % COLOURS).toBe(7); });
+    for (const l of LOOKS) { expect(l.outfits.length).toBe(COLOURS); expect(new Set(l.outfits.map(o => o.name)).size).toBe(COLOURS); }
     expect(lookOf(255)).toBeLessThan(LOOKS.length); expect(lookOf(undefined)).toBe(0);
   });
 });

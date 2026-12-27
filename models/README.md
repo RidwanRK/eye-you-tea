@@ -8,6 +8,7 @@ move by its motion capture, which was recorded for the very same skeleton.
 | `student.glb` | `Male_Adult_08` |
 | `tshirt.glb` | `Female_Adult_08` |
 | `faces.webp` | their faces side by side, in the order of `src/looks.js`, for the start screen |
+| `outfits.webp` | the outfits of `src/looks.js` as they look in the game, 80 x 168 px each, a row per person, for the start screen and the pause menu |
 | `motion.bin` | the recordings listed in `scripts/motion.js` |
 
 ## A person
@@ -20,6 +21,12 @@ npx @gltf-transform/cli@4.5.1 meshopt raw.glb models/<name>.glb --level medium
 ```
 
 Add it at the end of `LOOKS` in `src/looks.js`, and its face to `faces.webp` (104 x 120 px each).
+
+## Clothes
+
+Each person has nine outfits, listed in `LOOKS`; `src/outfits.js` makes them in the browser out of the avatar's own texture and
+shape, so they add no downloads but their pictures. A new person needs a line in `SHEETS` there (which part of the texture is what),
+and after a change to an outfit its picture in `outfits.webp` has to be made again.
 
 ## Movement
 

@@ -48,8 +48,27 @@ const LOOKS = {
     ...Array.from({ length: 16 }, (_, i) => paint(flat(new THREE.TorusGeometry(0.022 + (i % 3) * 0.008, 0.0042, 5, 14)).rotateX(Math.PI / 2 + Math.sin(i * 2.1) * 0.5).translate(Math.cos(i * 2.4) * 0.042, 0.053 + (i % 4) * 0.004, Math.sin(i * 2.4) * 0.042), i % 4 ? 0xeec46a : 0xe08a3c)),
     ball(0xc23a1e, 0.018, 0.02, 0.064, 0.01, 1, 0.6, 1), ball(0x4f8a34, 0.01, -0.03, 0.066, -0.02, 1, 0.5, 1)],
 };
+// How many of the parts above are the dish or the paper, which stay when the rest is eaten, and the height the rest goes down to.
+const KEPT = { chaapRice: [2, 0.012], khichuri: [2, 0.012], chicken: [2, 0.012], meatBox: [5, 0.004], pasta: [1, 0.03], roll: [2, 0.07] };
+// What is in the fingers, or on the fork, on its way to the mouth.
+const BITES = { chaapRice: 0xf6f2e6, khichuri: 0xe0a92e, chicken: 0xb5651d, meatBox: 0x7a3a18, pasta: 0xeec46a };
 const made = new Map();
+const join = list => mergeGeometries(list.map(g => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k); return g; }));
+export const FORK = 0.1; // m from the fingertips that hold it to its tines
+const forked = look => look === 'pasta' || look === 'meatBox';
+function shapes(look) {
+  if (made.has(look)) return made.get(look);
+  const all = LOOKS[look](), [n, floor] = KEPT[look] || [all.length, 0], out = { floor, dish: join(all.slice(0, n)), rest: n < all.length ? join(all.slice(n)).translate(0, -floor, 0) : null, bite: null, fork: null };
+  if (BITES[look]) out.bite = join([ball(BITES[look], 0.011, 0, 0, 0, 1.15, 0.8, 1), ball(BITES[look], 0.008, 0.007, 0.004, 0.004), ball(BITES[look], 0.007, -0.007, 0.003, -0.004)]);
+  if (forked(look)) { // along +z from the fingertips
+    const steel = 0xc9ccd0; out.fork = join([slab(steel, 0.007, 0.0025, FORK + 0.04, 0, -0.00125, (FORK - 0.03) / 2 - 0.035), slab(steel, 0.02, 0.0025, 0.012, 0, -0.00125, FORK - 0.036), ...[-0.008, -0.0027, 0.0027, 0.008].map(x => slab(steel, 0.0025, 0.002, 0.034, x, -0.001, FORK - 0.016))]);
+  }
+  made.set(look, out); return out;
+}
+// The food as one object. In its userData: rest (what gets eaten), and for what is eaten off a plate, bite and fork, which src/carry.js puts in the hand.
 export function food(look, material) {
-  if (!made.has(look)) made.set(look, mergeGeometries(LOOKS[look]().map(g => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k); return g; })));
-  const m = new THREE.Mesh(made.get(look), material); m.castShadow = m.receiveShadow = true; return m;
+  const S = shapes(look), mesh = g => { const m = new THREE.Mesh(g, material); m.castShadow = m.receiveShadow = true; return m; }, m = mesh(S.dish), u = m.userData;
+  if (S.rest) { u.rest = mesh(S.rest); u.rest.position.y = S.floor; m.add(u.rest); }
+  for (const k of ['bite', 'fork']) if (S[k]) { u[k] = mesh(S[k]); u[k].visible = false; m.add(u[k]); }
+  return m;
 }

@@ -12,7 +12,7 @@ import { STONE, MENU, REWARDS, wallet } from './coins.js';
 import { PLACES } from '../shared/coins.js';
 import { FISH, worthAll } from '../shared/fish.js';
 import { food } from './food.js';
-import { holdFood } from './carry.js';
+import { holdFood, letGo, lasts } from './carry.js';
 import { paint } from './vehicles.js';
 import { box, cylinder } from './kit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -24,7 +24,7 @@ const FLOOR = 0.6, COUNTER = FLOOR + 1.0;  // heights in the shop (src/cds.js)
 const KEEPER = [3.48, 13.74];              // u, v: in the gap between the glass display and the till
 export const FRONT = [5.05, 13.5]; const REACH = PLACES.shop.r; // where customers stand (u, v), and how near to it (m)
 const SEEN = 45, SHIRT = 4;                // m from which the keeper is drawn; the colour of their shirt (src/others.js)
-const SERVE = 1.4, LASTS = 16; // s: handing it over, eating it all
+const SERVE = 1.4; // s: handing it over
 const ANSWER = 6000;                       // ms to wait for the server's answer
 const ALL = 255;                           // every key of the simulation (shared/sim.js)
 const WALK = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'];
@@ -193,10 +193,11 @@ export class Shop {
     const free = S && !P.riding && !P.carried && !P.emote && (m === freeRoam || m === this || m === this.g.sitting);
     this.holding = 0;
     if (this.held && this.held !== S?.mesh) { this.held.removeFromParent(); this.held = null; }
+    if (!S && !P.riding && !P.carried && !P.emote) letGo(P.char);
     if (!free) { if (this.held) this.held.visible = false; return; }
     if (!this.held) { this.held = S.mesh; this.eating = 0; P.char.root.add(S.mesh); }
     S.mesh.visible = true; if (playing) this.eating += dt;
-    if (this.eating >= LASTS) { this.bag.shift(); this.held = null; S.mesh.removeFromParent(); toast(`You finished your ${S.it.name.toLowerCase().replace('dps', 'DPS')}`, 2500); return; }
+    if (this.eating >= lasts(S.it)) { this.bag.shift(); this.held = null; S.mesh.removeFromParent(); toast(`You finished your ${S.it.name.toLowerCase().replace('dps', 'DPS')}`, 2500); return; }
     holdFood(P.char, S.mesh, S.it, this.eating); this.holding = MENU.indexOf(S.it) + 1;
   }
 }

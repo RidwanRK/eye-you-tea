@@ -12,7 +12,7 @@ import { bikeGround } from '../shared/sim.js';
 import { perform, EMOTES, PET } from './emotes.js';
 import { MENU } from '../shared/coins.js';
 import { food } from './food.js';
-import { holdFood } from './carry.js';
+import { holdFood, letGo } from './carry.js';
 import { lookOf } from './looks.js';
 import { M } from './materials.js';
 
@@ -32,7 +32,7 @@ export class Others {
   constructor(scene, camera, col, character, bike, prepare) {
     Object.assign(this, { camera, col, character, bikeMats: bike.mats, prepare });
     this.group = new THREE.Group(); scene.add(this.group);
-    this.shown = new Map(); this.layer = document.getElementById('tags'); this.v = new THREE.Vector3(); this.shirts = new Map();
+    this.shown = new Map(); this.layer = document.getElementById('tags'); this.v = new THREE.Vector3();
     this.limit = 24; // how many are drawn at most: set from the quality preset
     this.people = []; this.bikes = []; // students and bikes no longer needed, kept for the next to come along
     this.frame = 0; this.slot = 0;
@@ -40,20 +40,14 @@ export class Others {
     this.said = new Map(); this.bubbles = true; // id -> { text, until }: chat lines shown over heads
   }
   say(id, text) { this.said.set(id, { text, until: performance.now() + BUBBLE_FOR }); }
-  // The student's body material with the shirt dyed; made once per colour. null for everyone with clothes of their own.
-  shirt(i) {
-    if (lookOf(i)) return null;
-    const k = i % SHIRTS.length; if (!SHIRTS[k]) return null;
-    if (!this.shirts.has(k)) { const m = dye(this.character.bodyMaterial, SHIRTS[k]); if (!m) return null; this.shirts.set(k, m); }
-    const m = this.shirts.get(k); this.prepare(m); return m;
-  }
+  shirt(i) { return this.character.shirt(i); } // for the people in the games and the shop
   add(p) {
     const look = this.character.has(lookOf(p.s.shirt)) ? lookOf(p.s.shirt) : 0, spare = this.people.findIndex(c => c.look === look);
-    const c = spare < 0 ? this.character.spawn(null, look) : this.people.splice(spare, 1)[0]; c.wear(this.shirt(p.s.shirt));
+    const c = spare < 0 ? this.character.spawn(null, look) : this.people.splice(spare, 1)[0]; this.character.clothe(c, p.s.shirt);
     c.standUp(); c.root.rotation.order = 'YXZ'; c.root.visible = true; this.group.add(c.root);
     const tag = document.createElement('div'); tag.className = 'tag'; tag.style.setProperty('--c', shirtColor(p.s.shirt)); this.layer.appendChild(tag);
     const bub = document.createElement('div'), no = document.createElement('span'), nm = document.createElement('span'); bub.className = 'bub'; no.className = 'no'; tag.append(bub, no, nm);
-    const o = { p, c, tag, bub, no, nm, bike: null, x: p.s.x, y: p.s.y, h: p.s.h, up: 0, a: p.s.a, v: 0, tall: 2, riding: false, shadow: true, slot: this.slot++, acc: 0, fresh: true, food: 0, meal: null, ate: 0 };
+    const o = { p, c, tag, bub, no, nm, bike: null, x: p.s.x, y: p.s.y, h: p.s.h, up: 0, a: p.s.a, v: 0, tall: 2, riding: false, shadow: true, shirt: p.s.shirt, slot: this.slot++, acc: 0, fresh: true, food: 0, meal: null, ate: 0 };
     this.castShadow(o, true); this.shown.set(p.id, o); return o;
   }
   remove(id) {
@@ -67,7 +61,7 @@ export class Others {
       o.meal?.removeFromParent(); o.meal = null; o.food = n; o.ate = 0;
       if (MENU[n - 1]) { o.meal = food(MENU[n - 1].look, M.paint); o.meal.visible = false; o.meal.castShadow = o.shadow; o.c.root.add(o.meal); }
     }
-    if (o.meal && limbs) { o.ate += step; holdFood(o.c, o.meal, MENU[n - 1], o.ate); o.meal.visible = true; }
+    if (o.meal && limbs) { o.ate += step; holdFood(o.c, o.meal, MENU[n - 1], o.ate); o.meal.visible = true; } else if (limbs) letGo(o.c);
   }
   dropBike(o) {
     if (!o.bike) return;
@@ -92,7 +86,7 @@ export class Others {
     list.push(...behind);
     for (const id of [...this.shown.keys()]) if (!keep.has(id)) this.remove(id);
     this.frame++;
-    for (const [, p] of list) { const o = this.shown.get(p.id), want = lookOf(p.s.shirt); if (o && o.c.look !== want && this.character.has(want)) this.remove(p.id); } // their looks have only now arrived
+    for (const [, p] of list) { const o = this.shown.get(p.id), want = lookOf(p.s.shirt); if (!o) continue; if (o.c.look !== want && this.character.has(want)) this.remove(p.id); else if (o.shirt !== p.s.shirt) { o.shirt = p.s.shirt; this.character.clothe(o.c, o.shirt); o.tag.style.setProperty('--c', shirtColor(o.shirt)); } } // their looks have only now arrived, or they have changed
     for (const [, p] of list) this.move(this.shown.get(p.id) || this.add(p), dt, tags);
   }
   move(o, dt, tags) {
@@ -155,21 +149,4 @@ export class Others {
     if (o.bub.textContent !== say) { o.bub.textContent = say; o.bub.classList.toggle('on', !!say); }
     el.style.transform = `translate(${((v.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px, ${((-v.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px) translate(-50%, -100%) scale(${(1 - Math.min(0.35, d / 160)).toFixed(3)})`;
   }
-}
-
-// Recolour only the light blue shirt pixels of the body texture; skin, trousers and shoes stay as they are.
-function dye(base, hex) {
-  const img = base.map && base.map.image; if (!img || !img.width) return null;
-  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
-  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
-  const id = g.getImageData(0, 0, c.width, c.height), d = id.data, n = parseInt(hex.slice(1), 16), R = n >> 16, G = (n >> 8) & 255, B = n & 255;
-  for (let i = 0; i < d.length; i += 4) {
-    const r = d[i], gr = d[i + 1], b = d[i + 2];
-    if (b < 105 || b < r + 6 || b < gr) continue;
-    const w = clamp((b - r - 6) / 14, 0, 1), l = (r * 0.3 + gr * 0.59 + b * 0.11) / 176;
-    d[i] += (Math.min(255, R * l) - r) * w; d[i + 1] += (Math.min(255, G * l) - gr) * w; d[i + 2] += (Math.min(255, B * l) - b) * w;
-  }
-  g.putImageData(id, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = base.map.colorSpace; t.flipY = base.map.flipY; t.wrapS = base.map.wrapS; t.wrapT = base.map.wrapT; t.anisotropy = base.map.anisotropy; t.channel = base.map.channel;
-  const m = base.clone(); m.map = t; m.name = 'body-dyed'; return m;
 }

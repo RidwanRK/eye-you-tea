@@ -8,7 +8,7 @@
 //   of the game is picked up on the next visit.
 // - When a new version is installed, files of older versions are deleted.
 
-const START = f => f === 'index.html' || /\.(js|css)$/.test(f) || f.startsWith('assets/data/') || /^assets\/models\/(student|motion|faces)-/.test(f) || f.startsWith('assets/tex/1k/');
+const START = f => f === 'index.html' || /\.(js|css)$/.test(f) || f.startsWith('assets/data/') || /^assets\/models\/(student|motion|faces|outfits)-/.test(f) || f.startsWith('assets/tex/1k/');
 
 export function serviceWorker() {
   return {

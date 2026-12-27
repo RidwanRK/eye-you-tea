@@ -18,9 +18,9 @@ export const EMOTES = [
     const s = Math.sin(t * TAU * 1.5);
     return { ...BASE, rhand: [-0.4 - 0.07 * s, 1.6, 0.16], ralong: [-0.4 * s, 1, 0.05], rpalm: [0, 0, 1], relbow: [-0.8, -0.6, -0.1], rcurl: 0.05, head: [0, -0.05, -0.06] };
   } },
-  { name: 'Salam', secs: 2.8, right: true, pose(t) { // the right hand on the heart, and a small bow
-    const b = ease(t / 0.7) * ease((2.6 - t) / 0.7);
-    return { ...BASE, rhand: [-0.09, 1.27 - 0.03 * b, 0.19 + 0.06 * b], ralong: [0.95, 0.3, 0], rpalm: [0, 0, -1], relbow: [-0.9, -0.5, 0.1], rcurl: 0.08, bend: 0.24 * b, head: [0.3 * b, 0, 0] };
+  { name: 'Salam', secs: 2.6, right: true, pose(t) { // the right hand raised to the forehead, with a small nod
+    const b = ease((t - 0.35) / 0.5) * ease((2.3 - t) / 0.6);
+    return { ...BASE, rhand: [-0.2, 1.54 - 0.03 * b, 0.17 + 0.03 * b], ralong: [0.5, 0.8, -0.25], rpalm: [0.55, -0.45, -0.3], relbow: [-0.9, -0.55, 0.15], rcurl: 0.05, bend: 0.06 * b, head: [0.16 * b, 0, 0] };
   } },
   { name: 'Clap', secs: 4, clip: 'clap', pose(t) {
     const x = 0.035 + 0.13 * (0.5 + 0.5 * Math.cos(t * TAU / 0.36)), y = 1.22;

@@ -8,7 +8,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clamp, lerp } from './util.js';
 import { gait, Idle } from './motion.js';
-import { LOOKS } from './looks.js';
+import { LOOKS, COLOURS, lookOf } from './looks.js';
+import { outfit, tuck } from './outfits.js';
 import { asset } from './assets.js';
 
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
@@ -49,17 +50,23 @@ async function loadPerson(look) {
 // My own character, who can also make everybody else (spawn). prepare(material): called for every material that comes later.
 export async function loadCharacter(motion) {
   const people = [await loadPerson(0)], coming = [], me = new Animator(new THREE.Group(), clone(people[0].model), motion);
-  me.prepare = null; me.bodyMaterial = people[0].body;
+  me.prepare = null;
   me.materials = () => people.flatMap(p => [...(p?.materials || [])]);
   // Has a look been loaded? If not, it is from now on.
   me.has = look => { if (!people[look]) me.fetch(look); return !!people[look]; };
   me.fetch = look => (coming[look] ??= loadPerson(look).then(p => { people[look] = p; if (me.prepare) p.materials.forEach(me.prepare); }, e => { console.warn(`${LOOKS[look].file} did not load:`, e); setTimeout(() => { coming[look] = undefined; }, 20000); }));
   me.become = async look => { me.wanted = look; if (!people[look]) await me.fetch(look); if (people[look] && me.wanted === look && me.look !== look) me.fit(clone(people[look].model), look); };
-  // shirt: a material for the body, or null for their own; the student stands in for a look not loaded yet
+  // The clothes of an outfit, ready to be worn. shirt: a player's choice (src/looks.js). Clothes are made for the body someone
+  // has: the student stands in for a look not loaded yet.
+  const clothes = (look, shirt) => { const p = people[look], o = outfit(p, (shirt || 0) % COLOURS); if (me.prepare) p.materials.forEach(me.prepare); return o; };
+  me.shirt = i => clothes(0, i).body; // the student's body material in that outfit, without what is worn on top; null: their own
+  me.clothe = (A, shirt) => A.dress(clothes(A.look, shirt));
+  // shirt: a material for the body, or null for their own
   me.spawn = (shirt, look = 0) => {
     const p = people[look] || people[0], A = new Animator(new THREE.Group(), clone(p.model), motion, p.look); A.body = p.body;
     A.wear(shirt); return A;
   };
+  me.spawnAs = shirt => { const A = me.spawn(null, lookOf(shirt)); me.clothe(A, shirt); return A; }; // someone as they chose to be
   me.body = people[0].body; const fit = me.fit; me.fit = function (model, look) { fit.call(this, model, look); this.body = people[look].body; };
   return me;
 }
@@ -100,7 +107,7 @@ class Animator {
   }
   // Put this body on: everything about it is measured afresh, in its rest pose.
   fit(model, look) {
-    this.model?.removeFromParent(); this.model = model; this.look = look; model.updateMatrixWorld(true);
+    this.model?.removeFromParent(); this.worn = []; this.model = model; this.look = look; model.updateMatrixWorld(true);
     this.bones = {};
     const rootInv = new THREE.Quaternion().copy(model.getWorldQuaternion(new THREE.Quaternion())).invert();
     model.traverse(o => {
@@ -112,6 +119,7 @@ class Animator {
     // which arm is on which side (character's left = +x or -x?)
     const la = this.bones.lupperarm, ra = this.bones.rupperarm;
     this.leftSign = la && ra ? Math.sign(la.wp.x - ra.wp.x) || 1 : 1;
+    this.fed = null; // food in their hands (src/carry.js)
     this.act = null; // what they are doing besides walking (src/emotes.js perform)
     this.phase = 0; this.walkW = 0; this.air = 0; this.t = 0;
     this.push = this.bank = this.sink = this.dip = this.dipV = this.lastSpeed = this.lastYaw = 0; this.wasAir = false;
@@ -136,7 +144,19 @@ class Animator {
     this.root.add(model);
   }
   // Another material for the body (a dyed shirt), or null for its own.
-  wear(mat) { this.model.traverse(o => { if (o.isMesh && o.material.name.startsWith('body')) o.material = mat || this.body; }); }
+  wear(mat) { this.model.traverse(o => { if (o.isMesh && !this.worn.includes(o) && o.material.name.startsWith('body')) o.material = mat || this.body; }); }
+  // A whole outfit (src/outfits.js), in place of what they had on.
+  dress({ body, bald, parts }) {
+    for (const m of this.worn) m.removeFromParent();
+    this.wear(body); let skin;
+    this.model.traverse(o => { if (!o.isSkinnedMesh) return; if (o.material.name.startsWith('body')) skin = o; if (o.material.name === 'hair') o.visible = !bald; });
+    this.worn = parts.map(({ geometry, material }) => {
+      const m = new THREE.SkinnedMesh(geometry, material); m.name = 'worn'; m.castShadow = skin.castShadow; m.receiveShadow = true; m.boundingSphere = skin.boundingSphere.clone();
+      m.position.copy(skin.position); m.quaternion.copy(skin.quaternion); m.scale.copy(skin.scale); skin.parent.add(m); m.updateMatrixWorld(true); m.bind(skin.skeleton, skin.bindMatrix);
+      if (m.morphTargetInfluences) { m.userData.thighs = [this.bones.lthigh.b, this.bones.rthigh.b]; m.onBeforeRender = m.onBeforeShadow = tuck; }
+      return m;
+    });
+  }
   // Rest directions, lengths and hinge of a two-bone limb.
   measureLimb(up, low, end, hinge) {
     const A = this.bones[up], B = this.bones[low], C = this.bones[end];
@@ -209,6 +229,7 @@ class Animator {
   }
   // The eyes shut for a moment every few seconds.
   blink() {
+    if (this.chewing) { this.chewing = false; this.pose('mjaw', []); } // the mouth is shut unless src/carry.js opens it
     if (this.t > this.blinkAt + 0.22) this.blinkAt = this.t + (Math.random() < 0.15 ? 0.12 : 1.5 + Math.random() * 4.5);
     const k = clamp(1 - Math.abs(this.t - this.blinkAt - 0.09) / 0.08, 0, 1);
     if (!k && !this.shut) return;

@@ -19,7 +19,7 @@ import { Shop } from './shop.js';
 import { Collision } from '../shared/collision.js';
 import { loadCharacter } from './character.js';
 import { loadMotion } from './motion.js';
-import { LOOKS, lookOf, dressed } from './looks.js';
+import { LOOKS, COLOURS, lookOf, dressed } from './looks.js';
 import { Motorbike } from './motorbike.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
@@ -166,8 +166,7 @@ function setupQuality() {
   csm = createSun(scene, camera, preset);
   for (const m of Object.values(M)) useSun(m);
   for (const r of [character.root, bike.group, others.group, games?.glass.group, games?.sports.group, shop?.group].filter(Boolean)) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) useSun(m); });
-  for (const m of character.materials()) useSun(m); // people not on screen just now
-  for (const m of others.shirts.values()) useSun(m); // dyed shirts not being worn just now
+  for (const m of character.materials()) useSun(m); // people not on screen just now, and clothes nobody is wearing
   if (water) { scene.remove(water); water.material.uniforms?.mirrorSampler?.value.renderTarget?.dispose(); water.geometry.dispose(); water.material.dispose(); }
   water = buildWater(data, preset, M); water.userData.noAO = true; scene.add(water);
   if (grass) { scene.remove(grass.mesh); grass.mesh.geometry.dispose(); grass.mesh.dispose(); grass.mat.dispose(); grass = null; }
@@ -209,7 +208,7 @@ const sunOf = new WeakMap(); // not in userData: cloning a material copies that 
 function setMode(m) { if (m === mode) return; mode.exit(); mode = m; mode.enter(); }
 
 // My character as chosen on the start screen.
-async function dress() { await character.become(lookOf(settings.shirt)); character.wear(others.shirt(settings.shirt)); }
+async function dress() { await character.become(lookOf(settings.shirt)); character.clothe(character, settings.shirt); }
 
 function useSun(m) {
   if (sunOf.get(m) === csm) return;
@@ -373,6 +372,7 @@ function showLookHint() { $('look').textContent = 'Drag with the mouse to look a
 function pause() {
   if (state !== 'play' && state !== 'enter') return;
   chat.close(); emotes.close(); state = 'pause'; player.enabled = false; player.keys.clear(); audio.suspend();
+  show('wardrobe', mode === freeRoam || mode === sitting); // not in a game, whose gloves and pads are fitted to who you are
   show('pause'); $('btnResume').focus();
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -389,15 +389,24 @@ function wake() {
 }
 function closePanels() { for (const id of ['settings', 'controls', 'credits']) show(id, false); }
 
+// Who to be, a face each, and under them the outfits of that one: on the start screen, and in the pause menu.
+const pickers = []; // each puts itself in step with settings.shirt
+function picker(box) {
+  const choice = (into, name, title, image, at, shirt) => {
+    const el = document.createElement('label'), r = Object.assign(document.createElement('input'), { type: 'radio', name: `${box.id}-${name}` }), pic = document.createElement('span');
+    r.setAttribute('aria-label', title); el.title = title; pic.style.backgroundImage = `url("${asset(image)}")`; pic.style.backgroundPosition = at;
+    r.onchange = () => { settings.shirt = shirt(); saveSettings(); dress(); for (const show of pickers) show(); };
+    el.append(r, pic); into.append(el); return r;
+  };
+  const across = (i, n) => `${i / (n - 1) * 100}%`, faces = LOOKS.map((l, i) => choice(box, 'look', l.name, 'models/faces.webp', `${across(i, LOOKS.length)} 0`, () => dressed(i, settings.shirt)));
+  const rows = LOOKS.map((l, i) => { const row = document.createElement('div'); row.className = 'outfits'; box.append(row); return { row, all: l.outfits.map((o, k) => choice(row, `outfit${i}`, o.name, 'models/outfits.webp', `${across(k, COLOURS)} ${across(i, LOOKS.length)}`, () => dressed(i, k))) }; });
+  const step = () => { const look = lookOf(settings.shirt); faces[look].checked = true; rows.forEach(({ row, all }, i) => { row.style.display = i === look ? '' : 'none'; all[settings.shirt % COLOURS].checked = true; }); };
+  step(); return step;
+}
+
 function wireUI() {
   $('name').value = settings.name;
-  // who to be: a face each
-  LOOKS.forEach((l, i) => {
-    const el = document.createElement('label'), r = Object.assign(document.createElement('input'), { type: 'radio', name: 'look', checked: i === lookOf(settings.shirt) }), face = document.createElement('span');
-    r.setAttribute('aria-label', l.name); el.title = l.name; face.style.backgroundImage = `url("${asset('models/faces.webp')}")`; face.style.backgroundPosition = `${i / (LOOKS.length - 1) * 100}% 0`;
-    r.onchange = () => { settings.shirt = dressed(i, settings.shirt); saveSettings(); dress(); };
-    el.append(r, face); $('looks').append(el);
-  });
+  pickers.push(picker($('looks')), picker($('wardrobe')));
   $('startForm').onsubmit = e => { e.preventDefault(); if (state === 'start') startGame(); };
   if (room !== 'main') { $('roomTxt').textContent = `Room: ${room}`; show('roomTxt'); }
   $('btnResume').onclick = resume;

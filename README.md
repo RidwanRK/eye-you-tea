@@ -57,7 +57,7 @@ as well lofts the shot.
 
 ## Multiplayer
 
-Everyone who has the page open is online together: enter a name, pick who you are, and you see other players walking and riding, with name tags
+Everyone who has the page open is online together: enter a name, pick who you are and one of nine outfits (the pause menu changes them later), and you see other players walking and riding, with name tags
 and dots on the minimap, and can chat with them (Enter). Add `?room=anything` to the address for a separate room with friends.
 
 **The glass bridge.** Walk into the pink circle at the booth by the cafeteria (it is on the minimap too) and press E
@@ -103,7 +103,7 @@ The fish are in `shared/fish.js`, the fight in `src/games/angling.js`.
 **Coins and the shop.** Each goal wins 5 coins, each run in the nets 1, and each panel of the glass bridge that holds under
 you 5. A shopkeeper behind the West Shop counter in the CDS sells food and tea for them: rong cha 5, dudh cha 10, DPS (dim-porota-sausage, a paratha roll) 35,
 chicken fry 50, chaap rice 60, pasta 65, khichuri chaap 70, meat box 90, and a stone for the glass bridge 80. The food you carry in your hand and eat or
-drink as you go, and others see it. Prices and winnings are together in `shared/coins.js`. The game server keeps the coins
+drink as you go, with the right hand, and others see it. Prices and winnings are together in `shared/coins.js`. The game server keeps the coins
 and does the selling (`server/purse.js`), so they need it: with `npm run dev` alone there are none (`npm run serve` has
 it). They belong to a key in your browser: clearing the site's data loses them.
 

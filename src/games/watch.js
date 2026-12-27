@@ -6,7 +6,6 @@
 // the ball met and what came of it are never worked out here, so nobody sees a goal where the player saw a save.
 import * as THREE from 'three';
 import { Sfx } from './sfx.js';
-import { lookOf } from '../looks.js';
 import { wellFormed } from '../../shared/games/solo.js';
 export { EVENTS } from '../../shared/games/solo.js';
 
@@ -26,7 +25,7 @@ export class Stage {
   constructor(Game, g, peer, T) {
     this.id = peer.id; this.clock = T - DELAY; this.heard = T; this.queue = []; this.over = false;
     this.group = new THREE.Group(); g.scene.add(this.group);
-    this.actor = g.character.spawn(g.others.shirt(peer.s.shirt), lookOf(peer.s.shirt)); this.group.add(this.actor.root);
+    this.actor = g.character.spawnAs(peer.s.shirt); this.group.add(this.actor.root);
     // sounds go through a volume of their own, quieter with distance
     const far = this.far = { gain: null, get ctx() { return g.audio.ctx; }, get master() { if (!this.gain && g.audio.ctx) { this.gain = g.audio.ctx.createGain(); this.gain.gain.value = 0; this.gain.connect(g.audio.master); } return this.gain; } };
     const nothing = () => {};

@@ -32,14 +32,17 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #startForm{display:flex;flex-direction:column;gap:12px;width:min(400px,92vw);margin-top:10px;padding:18px;border-radius:16px;background:rgba(28,22,19,.82);border:1px solid rgba(255,255,255,.16);text-align:left;box-shadow:0 14px 44px rgba(0,0,0,.35)}
 #startForm label{font-size:14px;font-weight:600}
 #startForm .go{display:flex;gap:10px}
-#looks{border:0;margin:12px 0 4px;padding:0;display:flex;flex-wrap:wrap;gap:8px}
-#looks legend{padding:0;margin-bottom:6px}
-#looks label{position:relative;cursor:pointer}
-#looks input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
-#looks span{display:block;width:52px;height:60px;border-radius:10px;background-size:200% 100%;border:2px solid rgba(255,255,255,.3)}
-#looks label:hover span{border-color:rgba(255,255,255,.75)}
-#looks input:checked+span{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
-#looks input:focus-visible+span{outline:3px solid #fff;outline-offset:3px}
+.looks{border:0;margin:12px 0 4px;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.looks legend{padding:0;margin-bottom:6px}
+.looks label{position:relative;cursor:pointer}
+.looks input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.looks span{display:block;width:52px;height:60px;border-radius:10px;background-size:200% 100%;border:2px solid rgba(255,255,255,.3)}
+.looks label:hover span{border-color:rgba(255,255,255,.75)}
+.looks input:checked+span{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.looks input:focus-visible+span{outline:3px solid #fff;outline-offset:3px}
+.looks .outfits{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;flex-basis:100%}
+.looks .outfits span{box-sizing:border-box;width:100%;height:auto;aspect-ratio:80/168;border-radius:7px;background-size:900% 200%;background-color:rgba(255,255,255,.16)}
+#pause .looks{max-width:320px;margin:14px 0 0}
 #name{flex:1;font:inherit;font-size:16px;min-height:46px;padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:#fff;color:#22201d}
 #startForm small{color:var(--ink2);font-size:12.5px}
 #online{display:inline-flex;align-items:center;gap:8px;align-self:center;padding:6px 14px;border-radius:99px;background:rgba(28,22,19,.82);border:1px solid rgba(255,255,255,.16);font-size:14px;font-weight:600}
@@ -181,7 +184,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
   <form id="startForm" autocomplete="off">
     <label for="name">Your name</label>
     <div class="go"><input id="name" maxlength="18" placeholder="" spellcheck="false"><button class="primary" id="btnStart" type="submit">Enter campus</button></div>
-    <fieldset id="looks"><legend>Who you are</legend></fieldset>
+    <fieldset id="looks" class="looks"><legend>Who you are, and what you wear</legend></fieldset>
     <small>Everyone on campus sees your name and where you are. Use a nickname if you like.</small>
   </form>
   <div class="menu">
@@ -200,6 +203,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
       <button id="btnControls2">Controls</button>
       <button id="btnCredits2">Credits</button>
     </div>
+    <fieldset id="wardrobe" class="looks"><legend>Change clothes</legend></fieldset>
   </div>
 </div>
 
