@@ -22,7 +22,7 @@ function face(e, { batch, col }) {
     at, slab, tone, ring: pts => pts.map(p => at(...p)),
     picture: (mat, w, h, x, y, z) => batch.add(mat, new THREE.PlaneGeometry(w, h).translate(x, y, z), e.m),
     grille: (w, h, x, y, z) => batch.add('foldGate', metricUV(new THREE.PlaneGeometry(w, h).toNonIndexed().translate(x, y, z)), e.m),
-    stop: (x0, z0, x1, z1, r = 0.12, bike = 0) => col.addWall(...at(x0, z0), ...at(x1, z1), r, bike), m: () => e.m.clone(),
+    stop: (x0, z0, x1, z1, r = 0.12, bike = 0, top = null) => col.addWall(...at(x0, z0), ...at(x1, z1), r, bike, top), m: () => e.m.clone(),
   };
 }
 
@@ -87,7 +87,7 @@ export function medical(poly, ctx) {
   // ---- entrance: four tiled steps beside a brick cheek, a folding steel gate standing half open, a ramp on the right
   const [d0, d1] = bay(ENTRANCE), mid = (d0 + d1) / 2, FL = 0.6, IN = -4.2, open = [mid - 0.5, mid + 0.65];
   for (let i = 0; i < 4; i++) { slab('stepTile', d0, d1, 0, FL - i * 0.15, i ? 0.05 + i * 0.3 : -0.6, 0.35 + i * 0.3); slab('acadTrim', d0, d1, FL - i * 0.15 - 0.025, FL - i * 0.15 - 0.012, 0.3, 0.354 + i * 0.3); }
-  { const x = d0 - 0.45; slab('brick', x, x + 0.45, 0, 0.8, 0, 1.2); slab('band', x - 0.02, x + 0.47, 0.8, 0.87, -0.02, 1.23); stop(x + 0.22, 0.1, x + 0.22, 1.0, 0.24); }
+  { const x = d0 - 0.45; slab('brick', x, x + 0.45, 0, 0.8, 0, 1.2); slab('band', x - 0.02, x + 0.47, 0.8, 0.87, -0.02, 1.23); stop(x + 0.22, 0.1, x + 0.22, 1.0, 0.24, 0, 0.87); }
   for (const [a, b] of [[d0, open[0]], [open[1], d1]]) { grille(b - a, 2.3, (a + b) / 2, FL + 1.15, -0.12); slab('metal', (a === d0 ? b : a) - 0.03, (a === d0 ? b : a) + 0.03, FL, FL + 2.3, -0.15, -0.09); stop(a, -0.12, b, -0.12, 0.06); }
   grille(d1 - d0, 0.58, mid, 3.22, -0.12); slab('metal', d0, d1, 2.88, 2.95, -0.16, -0.08);
   for (const [x, y, h] of [[d0 + 0.2, 2.0, 0.28], [d0 + 0.75, 1.9, 0.38], [d1 - 0.62, 1.95, 0.28], [d1 - 0.35, 1.93, 0.3]]) slab('plainWhite', x - 0.1, x + 0.1, y - h / 2, y + h / 2, -0.11, -0.105); // notices

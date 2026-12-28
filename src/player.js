@@ -1,22 +1,25 @@
 // Your own player: turns keys and mouse into steps of the shared simulation (sim.js), draws the result
-// smoothly between steps, and moves the camera. WASD relative to the camera, Shift to run, Space to jump,
+// smoothly between steps, and moves the camera. WASD relative to the camera, Shift to run, Space to jump, twice to climb,
 // E for the motorbike, H to have it come to you, mouse orbit with pointer lock (drag-to-look fallback), scroll zoom, wall-aware camera.
 import * as THREE from 'three';
 import { clamp, lerp, angleTo } from '../shared/math.js';
 import { settings } from './settings.js';
-import { perform } from './emotes.js';
+import { perform, ledge, CLIMB } from './emotes.js';
 import { TICK, KEY, step, newPlayer, copyState, nearBike, RAD, REAR, NOSE, BODY } from '../shared/sim.js';
 
 const HELD = [[KEY.FWD, 'KeyW', 'ArrowUp'], [KEY.BACK, 'KeyS', 'ArrowDown'], [KEY.LEFT, 'KeyA', 'ArrowLeft'], [KEY.RIGHT, 'KeyD', 'ArrowRight'], [KEY.RUN, 'ShiftLeft', 'ShiftRight'], [KEY.JUMP, 'Space', 'Space']];
 
 const EYE = 1.55, SEAT_EYE = 1.2, LOW_EYE = 0.95; // m: what the camera turns round, standing, on a seat and on the ground
+const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; // the camera stays level
+const DOUBLE = 350; // ms between two presses of Space that count as one double press
 
 export class Player {
   constructor(camera, world, character, dom, bike) {
     this.camera = camera; this.world = world; this.col = world.col; this.char = character; this.dom = dom; this.bike = bike;
     this.char.root.rotation.order = 'YXZ';
     this.sim = newPlayer(world); this.prev = copyState(this.sim); this.acc = 0;
-    this.press = 0; this.onEvent = null;
+    this.onBump = null; this.shake = 0; // (how hard, 0 .. 1): over a speed bump; how much of it the camera feels, m
+    this.press = 0; this.tapped = -1e9; this.onEvent = null;
     this.crowd = null; // () -> the other explorers near by, to bump into (main.js)
     this.mask = 0; // keys a mini-game takes away (shared/sim.js KEY bits): on the glass bridge, all but walking
     this.bound = null; // (sim) -> keeps me on a mini-game's floor, after every step
@@ -46,6 +49,8 @@ export class Player {
   }
   get nearBike() { return nearBike(this.sim); }
   use() { this.press |= KEY.USE; }
+  // Space pressed: the second of two quick ones climbs the low wall ahead (the first is a jump, as always).
+  space() { const now = performance.now(); if (now - this.tapped < DOUBLE) { this.press |= KEY.CLIMB; this.tapped = -1e9; } else this.tapped = now; }
   respawn() { this.press |= KEY.RESPAWN; }
   faceSpawn() { this.yaw = this.sim.heading + Math.PI; this.eye.set(0, 0, 0); this.prev = copyState(this.sim); this.camDist = this.zoom; }
 
@@ -78,7 +83,7 @@ export class Player {
     if (!this.carried) { this.carried = true; this.eye.set(this.x - B.x, this.y - B.y, 0); }
     this.moveTo(B.x, B.y, B.h, B.heading, Math.abs(B.v));
     this.char.root.position.copy(B.group.position); this.char.root.rotation.copy(B.group.rotation); this.char.pillion(dt, B);
-    this.turnWith(h0, B.v, dt); this.updateCamera(dt);
+    this.felt(B); this.turnWith(h0, B.v, dt); this.updateCamera(dt);
   }
   // On a seat (Collision.seats) with my feet at height h, instead of update() (src/modes/sitting.js).
   sitOn(seat, h, dt) {
@@ -102,7 +107,7 @@ export class Player {
     this.char.standUp(); this.show(0);
   }
   moveTo(x, y, h, heading, speed) {
-    Object.assign(this.sim, { x, y, h, vx: 0, vy: 0, vz: 0, heading, speed }); this.prev = copyState(this.sim); this.acc = 0;
+    Object.assign(this.sim, { climb: null, x, y, h, vx: 0, vy: 0, vz: 0, heading, speed }); this.prev = copyState(this.sim); this.acc = 0;
     this.x = x; this.y = y; this.h = h; this.heading = heading; this.speed = speed;
   }
   happened(e) {
@@ -121,6 +126,7 @@ export class Player {
   // each, a person a circle and a motorbike a capsule, and lose the speed that
   // went into them.
   makeRoom(list) {
+    if (this.sim.climb) return;
     const s = this.sim, me = shape(s.x, s.y, s.heading, s.ride);
     for (const q of list) {
       if (Math.abs(q.x - s.x) > 4 || Math.abs(q.y - s.y) > 4) continue;
@@ -143,20 +149,24 @@ export class Player {
     this.x = q.x; this.y = q.y; this.h = q.h; this.heading = q.a; this.speed = q.v;
     B.ridden = s.ride; for (const k of ['v', 'steer', 'lean', 'throttle', 'footDown', 'pitch']) B[k] = s.bike[k];
     if (s.ride) {
-      B.x = this.x; B.y = this.y; B.h = this.h; B.heading = this.heading; B.roll(dt); B.sync();
+      B.x = this.x; B.y = this.y; B.h = this.h; B.heading = this.heading; B.roll(dt); B.sync(); this.felt(B);
       root.position.copy(B.group.position); root.rotation.copy(B.group.rotation); this.char.ride(dt, B);
     } else {
       B.x = s.bike.x; B.y = s.bike.y; B.h = s.bike.h; B.heading = s.bike.heading; B.sync();
       if (this.riding) this.char.standUp();
       root.position.set(this.x, this.h, -this.y); root.rotation.set(0, this.heading, 0);
       this.char.gaze = [angleTo(this.heading, this.yaw + Math.PI) * 0.8, (this.pitch - 0.2) * 0.6]; // towards what the camera shows
-      this.char.update(dt, this.speed, this.h > this.col.floor(this.x, this.y, this.h) + 0.05); perform(this.char, dt, this.emote);
+      this.char.update(dt, this.speed, this.h > this.col.floor(this.x, this.y, this.h) + 0.05);
+      if (s.climb) perform(this.char, dt, CLIMB, null, ledge(this.col, this.x, this.y, this.h, this.heading)); else perform(this.char, dt, this.emote);
     }
     this.riding = s.ride;
   }
+  // What the motorbike I am on makes of the road.
+  felt(B) { this.shake = CALM ? 0 : B.lift * 0.5; if (B.hit > 0.15) this.onBump?.(B.hit); B.hit = 0; }
   updateCamera(dt) {
+    if (!this.riding && !this.carried) this.shake = 0;
     this.eye.multiplyScalar(Math.exp(-dt * 7)); // glide, not jump, when getting on or off
-    const hx = this.x + this.eye.x, hy = this.y + this.eye.y, hh = this.h + (this.eyeH = lerp(this.eyeH, this.seated ? SEAT_EYE : this.low ? LOW_EYE : EYE, 1 - Math.exp(-dt * 6)));
+    const hx = this.x + this.eye.x, hy = this.y + this.eye.y, hh = this.h + this.shake + (this.eyeH = lerp(this.eyeH, this.seated ? SEAT_EYE : this.low ? LOW_EYE : EYE, 1 - Math.exp(-dt * 6)));
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const dx = Math.sin(this.yaw) * cp, dz = Math.cos(this.yaw) * cp; // offset in three.js space
     this.zoom = lerp(this.zoom, this.dist + (this.riding || this.carried ? 0.9 : 0), 1 - Math.exp(-dt * 8)); // a little further back to fit the bike
@@ -166,7 +176,7 @@ export class Player {
     const d = Math.max(0.6, clear * want - (clear < 1 ? 0.35 : 0));
     this.camDist = d < this.camDist ? d : lerp(this.camDist, d, 1 - Math.exp(-dt * 4));
     const D = this.camDist;
-    this.camera.position.set(hx + dx * D, Math.max(0.35 + this.col.floor(hx + dx * D, hy - dz * D, this.h), hh + sp * D), -(hy) + dz * D);
+    this.camera.position.set(hx + dx * D, Math.max(0.35 + this.col.ground(hx + dx * D, hy - dz * D, this.h)[0], hh + sp * D), -(hy) + dz * D);
     this.camera.lookAt(hx, hh - 0.1, -hy);
   }
 }

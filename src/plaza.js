@@ -18,7 +18,7 @@ export function frame([sw, se, ne, nw], W, D, { batch, col }) {
     flat: (mat, y, ...r) => batch.add(mat, flatGeometry([shapeFromRing(ring(...r))], y)),
     slab: (mat, y0, y1, ...r) => batch.add(mat, new THREE.ExtrudeGeometry(shapeFromRing(ring(...r)), { depth: y1 - y0, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y0, 0)),
     level: (h, u0, u1, v0, v1) => col.addFloor(...at(u0, (v0 + v1) / 2), ...at(u1, (v0 + v1) / 2), (v1 - v0) / 2, h),
-    stop: (u0, v0, u1, v1, r = 0.12, bike = 0) => col.addWall(...at(u0, v0), ...at(u1, v1), r, bike),
+    stop: (u0, v0, u1, v1, r = 0.12, bike = 0, top = null) => col.addWall(...at(u0, v0), ...at(u1, v1), r, bike, top),
   };
 }
 const move = (m, x, y, z, r = 0) => m.clone().multiply(new THREE.Matrix4().makeRotationY(r).setPosition(x, y, z));
@@ -50,7 +50,7 @@ function cafeteria(poly, ctx) {
     const p = (x1 - x0) / n, ops = [...extra];
     for (let i = 0; i < n; i++) {
       const x = x0 + (i + 0.5) * p, y = open ? 0 : FL + 1;
-      const way = i === n - 1 ? gap : 0; ops.push({ x: x - w / 2, y, w, h: 9.4 - y, type: 'pointed', k: 0.95, glass: false, gap: way || undefined });
+      const way = i === n - 1 ? gap : 0; ops.push({ x: x - w / 2, y, w, h: 9.4 - y, type: 'pointed', k: 0.95, glass: false, sill: !open, gap: way || undefined });
       if (!open) ops.push({ x: x - w / 2 + 0.15, y: FL + 0.12, w: way ? way - x + w / 2 - 0.5 : w - 0.3, h: 0.55, type: 'segment', rise: way ? 0.4 : 0.5, glass: false });
       put(batch, 'brick', e.m, w + 0.3, 1.6, 0.4, x, F1 + 0.525, -0.55);                 // balcony front, down over the edge of the floor
       const bow = new THREE.Shape(); bow.absarc(0, -w, Math.hypot(w, w / 2 + 0.2), Math.PI / 2 - 0.5, Math.PI / 2 + 0.5); bow.absarc(0, -w - 0.3, Math.hypot(w, w / 2 + 0.2), Math.PI / 2 + 0.5, Math.PI / 2 - 0.5, true);
@@ -66,7 +66,7 @@ function cafeteria(poly, ctx) {
   arches(side(0, 0, 32.5, 0), SCREEN_U, 32.3, 4, 4.2, false, [{ x: 1.05, y: 0, w: 4.6, h: 4.6, type: 'quarter', glass: false }]);
   // over the terrace two big quarter arches meet at the inner corner and swing down to the outer ones
   for (const [e, x, w, flip] of [[side(32.5, 0, 32.5, 5.5), 0.5, 4.5, false], [side(32.5, 5.5, 39, 5.5), 0.5, 5.4, true]]) { wall(ctx, e, top, [{ x, y: 0, w, h: 5.3, type: 'quarter', flip, glass: false }], { t: 0.5, back: true }); coping(batch, e, top, 0.5); }
-  for (const e of [side(32.5, 0, 39, 0), side(39, 0, 39, 5.5)]) { wall(ctx, e, FL + 1, [{ x: 0.7, y: FL + 0.12, w: e.L - 1.4, h: 0.55, type: 'segment', rise: 0.5, glass: false }], { t: 0.4, back: true }); coping(batch, e, FL + 1, 0.4); } // terrace parapet
+  for (const e of [side(32.5, 0, 39, 0), side(39, 0, 39, 5.5)]) { wall(ctx, e, FL + 1, [{ x: 0.7, y: FL + 0.12, w: e.L - 1.4, h: 0.55, type: 'segment', rise: 0.5, glass: false }], { t: 0.4, back: true, low: FL + 1.11 }); coping(batch, e, FL + 1, 0.4); } // terrace parapet
   arches(side(39, 5.5, 39, D), 0.4, 20, 4, 4.2, false, [], ST.v0 - 5.5);
   { // north: a long strip of fins under the roof, two small boxes, a tall narrow window in the corner block
     const e = side(39, D, 9.5, D); wall(ctx, e, top, [{ x: 1.4, y: 7.7, w: 20, h: 1.7, type: 'rect', dim: true }], { t: 0.6, glassZ: -0.35 }); coping(batch, e, top, 0.6);
@@ -92,7 +92,7 @@ function cafeteria(poly, ctx) {
     const { v0, v1 } = ST, n = 4, run = 0.34, u1 = 39 + n * run, mid = (v0 + v1) / 2, half = (v1 - v0) / 2; slab('pavers', 0, FL, 38.2, 39.02, v0, v1); level(FL, 38.2, 39.02, v0 - 0.1, v1 + 0.1);
     for (let i = 0; i < n; i++) slab('band', 0, FL * (n - i) / (n + 1), 39 + i * run, 39 + (i + 1) * run, v0, v1);
     { const [a, b] = [at(u1 + 0.05, mid), at(39, mid)]; col.addFloor(...a, ...b, half, 0, FL); } stop(u1 + 0.1, v0, u1 + 0.1, v1, 0.1, 1);
-    for (const [a, b] of [[v0 - 0.3, v0], [v1, v1 + 0.3]]) { slab('brick', 0, FL * 0.72, 39, u1 + 0.06, a, b); slab('band', FL * 0.72, FL * 0.72 + 0.08, 38.98, u1 + 0.1, a - 0.03, b + 0.03); stop(39.1, (a + b) / 2, u1, (a + b) / 2, 0.16); }
+    for (const [a, b] of [[v0 - 0.3, v0], [v1, v1 + 0.3]]) { slab('brick', 0, FL * 0.72, 39, u1 + 0.06, a, b); slab('band', FL * 0.72, FL * 0.72 + 0.08, 38.98, u1 + 0.1, a - 0.03, b + 0.03); stop(39.1, (a + b) / 2, u1, (a + b) / 2, 0.16, 0, FL * 0.72 + 0.08); }
   }
   stop(2.4, 0.55, 5.8, 0.55); stop(2.0, 0.6, 2.0, 23.2, 0.1, 1); // the platform seen through the half arch; no bicycles on the steps
   // the walkway along the south wall is shut at its west end, in line with the dining hall's west wall, up to the floor above

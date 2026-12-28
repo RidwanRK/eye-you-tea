@@ -26,7 +26,7 @@ export const FRONT = [5.05, 13.5]; const REACH = PLACES.shop.r; // where custome
 const SEEN = 45, SHIRT = 4;                // m from which the keeper is drawn; the colour of their shirt (src/others.js)
 const SERVE = 1.4; // s: handing it over
 const ANSWER = 6000;                       // ms to wait for the server's answer
-const ALL = 255;                           // every key of the simulation (shared/sim.js)
+const ALL = 511;                           // every key of the simulation (shared/sim.js)
 const WALK = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'];
 const FULL = `You have ${STONE.max} stones already, and that is all you can carry. Use them on the glass bridge.`;
 const ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };

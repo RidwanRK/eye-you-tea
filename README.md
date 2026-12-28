@@ -38,7 +38,7 @@ The first time someone enters the campus from a browser (or the first time since
 
 ## Controls
 
-WASD move · Shift run · Space jump · E get on/off the motorbike · Mouse look · Wheel zoom · Enter or / chat · L labels · N mute · Esc menu · F3 performance overlay
+WASD move · Shift run · Space jump · Space twice vault or climb a low wall · E get on/off the motorbike · Mouse look · Wheel zoom · Enter or / chat · L labels · N mute · Esc menu · F3 performance overlay
 
 On the motorbike: W throttle · S brake · A/D steer · Shift boost (cruise 9 m/s, boost 18 m/s). It waits by the main
 entrance, stays where you leave it (marked on the minimap), and comes back when you respawn.
@@ -58,7 +58,7 @@ as well lofts the shot.
 
 ## Multiplayer
 
-Everyone who has the page open is online together: enter a name, pick who you are and one of nine outfits (the pause menu changes them later), and you see other players walking and riding, with name tags
+Everyone who has the page open is online together: enter a name, pick who you are and one of nine outfits (on the start screen only: to change, reload the page), and you see other players walking and riding, with name tags
 and dots on the minimap, and can chat with them (Enter). Add `?room=anything` to the address for a separate room with friends.
 
 **The glass bridge.** Walk into the pink circle at the booth by the cafeteria (it is on the minimap too) and press E

@@ -35,7 +35,7 @@ export class Solo {
   // put the player's student here (map x, y, facing `heading`): the rest of the game (network, map) sees it too
   place(x, y, heading, speed = 0, h = 0) {
     const P = this.g.player, s = P.sim;
-    Object.assign(s, { x, y, h, vx: 0, vy: 0, vz: 0, heading, speed });
+    Object.assign(s, { climb: null, x, y, h, vx: 0, vy: 0, vz: 0, heading, speed });
     P.x = x; P.y = y; P.h = h; P.heading = heading; P.speed = speed;
     const r = P.char.root; r.position.set(x, h, -y); r.rotation.set(0, heading, 0);
   }

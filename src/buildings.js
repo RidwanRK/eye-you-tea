@@ -73,15 +73,25 @@ export const put = (batch, mat, m, w, h, d, x, y, z) => batch.add(mat, box(w, h,
 const slabBox = (poly, y, t) => new THREE.ExtrudeGeometry(shapeFromRing(poly), { depth: t, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y - t, 0);
 const shift = (m, x, y, z, r = 0) => m.clone().multiply(new THREE.Matrix4().makeRotationY(r).setPosition(x, y, z));
 
-function solid(col, e, s0, s1, t) {
+function solid(col, e, s0, s1, t, top = null) {
   const dx = -e.ny, dy = e.nx, off = -t / 2;
-  col.addWall(e.ax + dx * s0 + e.nx * off, e.ay + dy * s0 + e.ny * off, e.ax + dx * s1 + e.nx * off, e.ay + dy * s1 + e.ny * off, t / 2);
+  col.addWall(e.ax + dx * s0 + e.nx * off, e.ay + dy * s0 + e.ny * off, e.ax + dx * s1 + e.nx * off, e.ay + dy * s1 + e.ny * off, t / 2, 0, top);
 }
-// A brick wall with openings; those not marked glass:false get glass set back inside (dim = unlit).
-export function wall({ batch, col }, e, top, ops = [], { t = T, glassZ = -0.3, back = false } = {}) {
+// A brick wall with openings; those not marked glass:false get glass set back inside (dim = unlit). low: how high it is, for
+// a wall one can climb onto; an opening marked sill can be climbed into, onto the wall below it.
+export function wall({ batch, col }, e, top, ops = [], { t = T, glassZ = -0.3, back = false, low = null } = {}) {
   batch.add('brick', wallGeometry(e.L, top, t, ops, { back }), e.m);
   for (const dim of [true, false]) { const g = ops.filter(o => o.glass !== false && !!o.dim === dim); if (g.length) batch.add(dim ? 'glassDim' : 'glass', glassGeometry(g, glassZ), e.m); }
-  for (const [a, b] of groundSolids(e.L, ops)) solid(col, e, a, b, t);
+  const sills = ops.filter(o => o.sill), r = t / 2;
+  for (const [a, b] of groundSolids(e.L, ops)) {
+    let s = a; // the ends of these are round, and reach r further: the piers are kept clear of the sills
+    for (const o of sills) {
+      const x0 = Math.max(a, o.x), x1 = Math.min(b, o.x + o.w); if (x1 - x0 < 2 * r) continue;
+      const p0 = s > a ? s + r : s, p1 = x0 - r, m = (s + x0) / 2; p1 > p0 ? solid(col, e, p0, p1, t, low) : solid(col, e, m, m + 0.01, t, low);
+      solid(col, e, x0, x1 < b ? x1 : x1 - r, t, o.y); s = x1;
+    }
+    if (s === a) solid(col, e, a, b, t, low); else if (b - s > 0.05) solid(col, e, Math.min(s + r, b - 0.01), b, t, low);
+  }
 }
 export const coping = (batch, e, top, t = T) => put(batch, 'band', e.m, e.L + 0.04, 0.12, t + 0.06, e.L / 2, top + 0.05, -t / 2 + 0.02);
 
@@ -285,7 +295,7 @@ function loggia(poly, S, ctx) {
     const k = A.n || Math.max(1, Math.round(W / A.bay)), p = W / k, w = Math.min(A.w, p - 0.7), ops = [];
     for (let i = 0; i < k; i++) {
       const x = x0 + (i + 0.5) * p, sill = A.open && (tall || i % 2 === (A.odd || 0)) ? 0 : 1.12;
-      ops.push({ x: x - w / 2, y: sill, w, h: A.h - sill, type: 'pointed', k: tall ? 0.95 : 0.8, glass: false });
+      ops.push({ x: x - w / 2, y: sill, w, h: A.h - sill, type: 'pointed', k: tall ? 0.95 : 0.8, glass: false, sill: sill > 0 });
       if (sill) ops.push({ x: x - w / 2 + 0.15, y: 0.4, w: w - 0.3, h: 0.45, type: 'segment', rise: 0.45, glass: false });
     }
     if (A.end) { // solid end of the auditorium front: a row of small fins, a tall slot, a projecting box

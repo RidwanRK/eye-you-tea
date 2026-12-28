@@ -81,7 +81,7 @@ export function buildCDS(poly, ctx) {
 function outside(k, ctx) {
   const { batch, at, line, stop, hide } = k;
   const arch = (x, w, open) => (open ? [{ x, y: 0, w, h: 4.2, type: 'pointed', k: 0.8, glass: false }]
-    : [{ x, y: 1.54, w, h: 2.66, type: 'pointed', k: 0.8, glass: false }, { x: x + 0.02, y: 0.74, w: w - 0.04, h: 0.33, type: 'segment', rise: 0.33, glass: false }]);
+    : [{ x, y: 1.54, w, h: 2.66, type: 'pointed', k: 0.8, glass: false, sill: true }, { x: x + 0.02, y: 0.74, w: w - 0.04, h: 0.33, type: 'segment', rise: 0.33, glass: false }]);
   const front = [0, 1, 2].flatMap(i => arch(ENTRY + (i - 2) * 2.99 - 1.25, 2.5, i === 2)), south = [0, 1, 2, 3, 4].flatMap(i => arch((i + 0.5) * W / 5 - 1.25, 2.5, false));
   const west = [...arch(D - 2.75, 2, false), ...[12.6, 14.6, 16.6].map(v => ({ x: D - v - 0.5, y: 2.3, w: 1, h: 0.9, type: 'rect', dim: true }))];
   const north = [{ x: W - GATE.u - GATE.w / 2, y: FL, w: GATE.w, h: GATE.h, type: 'rect', glass: false }, ...SLOTS.map(u => ({ x: W - u - 0.5, y: 1.75, w: 1, h: 1.5, type: 'rect', glass: false }))];

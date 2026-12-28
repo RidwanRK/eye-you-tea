@@ -15,6 +15,7 @@ import { Pillion } from './modes/pillion.js';
 import { Sitting } from './modes/sitting.js';
 import { Petting } from './modes/petting.js';
 import { Emotes } from './emote-wheel.js';
+import { CLIMB } from './emotes.js';
 import { Shop } from './shop.js';
 import { Collision } from '../shared/collision.js';
 import { loadCharacter } from './character.js';
@@ -133,6 +134,7 @@ async function boot() {
   // other explorers to bump into: those near, on the same level, and not in a game alone (it is theirs, and the next to
   // play it stands where they do)
   player.crowd = () => { if (games.packed()) return []; const out = []; for (const p of net.peers.values()) if (p.play && p.s && !p.s.solo && !pillion.isPassenger(p.id) && Math.abs(p.s.h - player.sim.h) < 1.2) out.push(p.s); return out; };
+  player.onBump = hit => audio.bump(hit);
   character.onStep = speed => audio.step(surfaceAt(player.x, player.y), speed);
   wireUI();
   progress(0.95, 'Preparing graphics…');
@@ -330,7 +332,7 @@ const onCampusNow = () => ['enter', 'play', 'pause'].includes(state);
 function myState() {
   if (!onCampusNow()) return null;
   const b = bike, still = state === 'pause';
-  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, solo: !!games?.sports.playing(), steer: b.steer, lean: b.lean, thr: still ? 0 : b.throttle, foot: b.footDown, shirt: settings.shirt, aboard: !!pillion?.aboard, sit: !!sitting?.on, emote: player.emote, food: shop?.holding || 0 };
+  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, solo: !!games?.sports.playing(), steer: b.steer, lean: b.lean, thr: still ? 0 : b.throttle, foot: b.footDown, shirt: settings.shirt, aboard: !!pillion?.aboard, sit: !!sitting?.on, emote: player.sim.climb ? CLIMB : player.emote, food: shop?.holding || 0 };
 }
 function startNet() {
   net = new Net(myState); hud.peers = net.peers;
@@ -381,7 +383,6 @@ function showLookHint() { $('look').textContent = 'Drag with the mouse to look a
 function pause() {
   if (state !== 'play' && state !== 'enter') return;
   chat.close(); emotes.close(); state = 'pause'; player.enabled = false; player.keys.clear(); audio.suspend();
-  show('wardrobe', mode === freeRoam || mode === sitting); // not in a game, whose gloves and pads are fitted to who you are
   show('pause'); $('btnResume').focus();
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -399,24 +400,23 @@ function wake() {
 const PANELS = ['guide', 'settings', 'controls', 'credits'];
 function closePanels() { for (const id of PANELS) show(id, false); }
 
-// Who to be, a face each, and under them the outfits of that one: on the start screen, and in the pause menu.
-const pickers = []; // each puts itself in step with settings.shirt
+// Who to be, a face each, and under them the outfits of that one: on the start screen only, not once you are on campus.
 function picker(box) {
   const choice = (into, name, title, image, at, shirt) => {
     const el = document.createElement('label'), r = Object.assign(document.createElement('input'), { type: 'radio', name: `${box.id}-${name}` }), pic = document.createElement('span');
     r.setAttribute('aria-label', title); el.title = title; pic.style.backgroundImage = `url("${asset(image)}")`; pic.style.backgroundPosition = at;
-    r.onchange = () => { settings.shirt = shirt(); saveSettings(); dress(); for (const show of pickers) show(); };
+    r.onchange = () => { settings.shirt = shirt(); saveSettings(); dress(); step(); };
     el.append(r, pic); into.append(el); return r;
   };
   const across = (i, n) => `${i / (n - 1) * 100}%`, faces = LOOKS.map((l, i) => choice(box, 'look', l.name, 'models/faces.webp', `${across(i, LOOKS.length)} 0`, () => dressed(i, settings.shirt)));
   const rows = LOOKS.map((l, i) => { const row = document.createElement('div'); row.className = 'outfits'; box.append(row); return { row, all: l.outfits.map((o, k) => choice(row, `outfit${i}`, o.name, 'models/outfits.webp', `${across(k, COLOURS)} ${across(i, LOOKS.length)}`, () => dressed(i, k))) }; });
   const step = () => { const look = lookOf(settings.shirt); faces[look].checked = true; rows.forEach(({ row, all }, i) => { row.style.display = i === look ? '' : 'none'; all[settings.shirt % COLOURS].checked = true; }); };
-  step(); return step;
+  step();
 }
 
 function wireUI() {
   $('name').value = settings.name;
-  pickers.push(picker($('looks')), picker($('wardrobe')));
+  picker($('looks'));
   $('startForm').onsubmit = e => { e.preventDefault(); if (state !== 'start') return; if (settings.guided) startGame(); else openGuide(true); };
   $('btnGuideGo').onclick = () => { if (state === 'start') startGame(); };
   $('btnGuide').onclick = $('btnGuide2').onclick = () => openGuide(false);
@@ -447,6 +447,7 @@ function wireUI() {
     if (['Enter', 'NumpadEnter', 'Slash'].includes(e.code) && !e.repeat) { e.preventDefault(); chat.open(); return; } // kept out of the box: it opens empty
     if (shop.key(e) || emotes.key(e) || pillion.key(e) || petting.key(e) || sitting.key(e) || games.key(e)) return;
     if (e.code === 'KeyE' && !e.repeat) player.use();
+    if (e.code === 'Space' && !e.repeat) player.space();
     if (e.code === 'KeyL') { settings.labels = !settings.labels; saveSettings(); hud.setLabels(settings.labels); toast(settings.labels ? 'Labels on' : 'Labels off', 1500); }
     if (e.code === 'KeyN') { settings.muted = !settings.muted; saveSettings(); audio.applyVolume(); toast(settings.muted ? 'Sound off' : 'Sound on', 1500); }
   });
@@ -537,7 +538,7 @@ function benchGame() {
 
 // small hook used for automated screenshots during development
 window.EYT = {
-  warp(x, y, heading) { Object.assign(player.sim, { x, y, h: 0, vx: 0, vy: 0, vz: 0, heading: heading ?? player.sim.heading }); player.prev = copyState(player.sim); },
+  warp(x, y, heading) { Object.assign(player.sim, { climb: null, x, y, h: 0, vx: 0, vy: 0, vz: 0, heading: heading ?? player.sim.heading }); player.prev = copyState(player.sim); },
   go(x, y, yaw, pitch = 0.3, dist = 5) { this.warp(x, y, yaw + Math.PI); player.yaw = yaw; player.pitch = pitch; player.dist = player.zoom = player.camDist = dist; state = 'play'; player.enabled = true; show('start', false); show('hud'); player.update(0.016); },
   view(px, py, ph, tx, ty, th) { state = 'shot'; show('start', false); show('hud', false); camera.position.set(px, ph, -py); camera.lookAt(tx, th, -ty); },
   quality: n => applyPreset(n), info: () => ({ preset: presetName, calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),

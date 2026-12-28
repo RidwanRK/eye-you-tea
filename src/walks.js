@@ -4,6 +4,7 @@
 // palms in grass rings between those in brick, the danger board on the pond wall, the herringbone roads and the IUT bed.
 import * as THREE from 'three';
 import { wallGeometry, glassGeometry, archRing, edgeMatrix, box, cylinder, metricUV } from './kit.js';
+import { addBump } from './bumps.js';
 import { groundAt, wallBase } from './terraces.js';
 import { boardPicture } from './details-art.js';
 import { ccw, flatGeometry, shapeFromRing } from './util.js';
@@ -126,11 +127,11 @@ function planter(x, y, r, base, batch, col) {
   batch.add('band', new THREE.RingGeometry(r - t, r + 0.03, 24).rotateX(-Math.PI / 2).translate(0, h, 0), m);
   batch.add('band', cylinder(r + 0.03, 0.09, 24).translate(0, h - 0.09, 0), m);
   batch.add('soil', new THREE.CircleGeometry(r - t + 0.02, 20).rotateX(-Math.PI / 2).translate(0, h - 0.07, 0), m);
-  col.addCircle(x, y, r);
+  col.addCircle(x, y, r, base + h); // its tree has a trunk of its own
 }
 
 export function speedBump({ a, b }, batch) {
-  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), m = edgeMatrix(...a, ...b), n = Math.round(L / 0.55);
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), m = edgeMatrix(...a, ...b), n = Math.round(L / 0.55); addBump(a, b);
   for (let i = 0; i < n; i++) put(batch, i % 2 ? 'dark' : 'yellow', m, L / n, 0.05, 0.4, (i + 0.5) * L / n, 0.045, 0);
 }
 

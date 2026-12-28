@@ -186,7 +186,7 @@ export class Games {
     if (up && this.g.getMode() === this.glassMode && this.glassMode.up()) { this.g.net.sayWhere(); return; } // told again, but there already
     if (up) leaveBike(s, G.BIKE, this.g.col); else dismount(s); // the motorbike waits in front of the cafeteria for when I come down
     if (this.g.getMode() !== this.g.freeRoam && this.g.getMode() !== this.glassMode) this.g.setMode(this.g.freeRoam); // out of a sports game
-    Object.assign(s, { x: m.x, y: m.y, h: m.h, vx: 0, vy: 0, vz: 0, heading: m.a ?? s.heading, speed: 0 });
+    Object.assign(s, { climb: null, x: m.x, y: m.y, h: m.h, vx: 0, vy: 0, vz: 0, heading: m.a ?? s.heading, speed: 0 });
     P.prev = copyState(s); P.acc = 0; P.yaw = s.heading + Math.PI;
     if (up) {
       if (this.g.getMode() === this.glassMode) this.glassMode.enter(); else this.g.setMode(this.glassMode);

@@ -99,6 +99,16 @@ export class Ambience {
       o.connect(g); g.connect(out); o.start(st); o.stop(st + len + 0.02);
     }
   }
+  // A wheel over a speed bump: a dull thump, and a little rattle. hit: how hard, 0 .. 1.
+  bump(hit) {
+    if (!this.started) return;
+    const ctx = this.ctx, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(95, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.32 * hit, t + 0.008); g.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.2);
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), n = ctx.createGain(); s.buffer = this.white; f.type = 'bandpass'; f.frequency.value = 1500;
+    n.gain.setValueAtTime(0.09 * hit, t); n.gain.exponentialRampToValueAtTime(0.001, t + 0.08); s.connect(f); f.connect(n); n.connect(this.master); s.start(t, Math.random() * 2, 0.1);
+  }
   step(surface, speed) {
     if (!this.started) return;
     const ctx = this.ctx, t = ctx.currentTime;

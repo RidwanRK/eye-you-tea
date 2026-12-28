@@ -7,13 +7,16 @@ import { clamp, lerp, angleTo } from './math.js';
 /** @typedef {import('./collision.js').Collision} Collision */
 /** h: height of its middle above the map, pitch: nose up < 0 (three.js rotation.x), both from the ground under its tyres
  * @typedef {{ x: number, y: number, h: number, pitch: number, heading: number, v: number, steer: number, lean: number, throttle: number, footDown: number }} BikeState */
-/** @typedef {{ x: number, y: number, h: number, vx: number, vy: number, vz: number, heading: number, speed: number, ride: boolean, bike: BikeState }} PlayerState */
+/** @typedef {{ x: number, y: number, h: number, vx: number, vy: number, vz: number, heading: number, speed: number, ride: boolean, climb: Climb | null, bike: BikeState }} PlayerState */
+/** Getting over a low wall, or up onto it: seconds so far, from where (x, y, h) to where (tx, ty, at the height of the top), the
+ * speed kept at the end (over it), and whether it is over. Never changed, only replaced: copies of a state share it.
+ * @typedef {{ t: number, x: number, y: number, h: number, tx: number, ty: number, top: number, v: number, over: boolean }} Climb */
 /** @typedef {{ col: Collision, spawn: { x: number, y: number, heading: number } }} World spawn.heading is a map angle, as in campus.json */
 /** @typedef {'on' | 'off' | 'fast' | 'blocked' | 'respawn' | null} StepEvent */
 
 export const TICK = 1 / 60;
-// What a player can ask for in one step. USE and RESPAWN are set for a single step per key press.
-export const KEY = { FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, RUN: 16, JUMP: 32, USE: 64, RESPAWN: 128 };
+// What a player can ask for in one step. USE, RESPAWN and CLIMB are set for a single step per key press.
+export const KEY = { FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, RUN: 16, JUMP: 32, USE: 64, RESPAWN: 128, CLIMB: 256 };
 
 const WALK = 1.45, RUN = 5.0, GRAV = 9.8, JUMP_V = Math.sqrt(2 * GRAV * 0.5);
 export const RAD = 0.33; // a person on foot
@@ -29,12 +32,15 @@ export const REAR = 0.55, NOSE = 0.78, BODY = 0.34;
 // DROP. Its tyres touch the ground TYRE_R behind and TYRE_F ahead of its middle (motorbike.js: REAR, FRONT), and meet a
 // step LEAD before that, at the front of the tyre.
 export const KERB = 0.08, RAMP = 0.2, DROP = 0.6;
+// Low walls (Collision tops): climbing (Space twice, so mostly in the middle of a jump) goes up to the top of one and over it, if it is no thicker than THICK and there
+// is room to land behind it, else ends up standing on it. LOW, HIGH: how far above the ground one stands on such a top can be; ARM: how far ahead.
+const LOW = 0.3, HIGH = 1.6, THICK = 0.95, ARM = 0.75, FALL = 2.2;
 const TYRE_R = 0.6, TYRE_F = BASE - TYRE_R, LEAD = 0.3;
 
 /** @param {World} world @returns {PlayerState} */
 export function newPlayer(world) {
   /** @type {PlayerState} */
-  const s = { x: 0, y: 0, h: 0, vx: 0, vy: 0, vz: 0, heading: 0, speed: 0, ride: false, bike: { x: 0, y: 0, h: 0, pitch: 0, heading: 0, v: 0, steer: 0, lean: 0, throttle: 0, footDown: 0 } };
+  const s = { x: 0, y: 0, h: 0, vx: 0, vy: 0, vz: 0, heading: 0, speed: 0, ride: false, climb: null, bike: { x: 0, y: 0, h: 0, pitch: 0, heading: 0, v: 0, steer: 0, lean: 0, throttle: 0, footDown: 0 } };
   toSpawn(s, world); return s;
 }
 /** @param {PlayerState} s @returns {PlayerState} */
@@ -43,7 +49,7 @@ export function copyState(s) { return { ...s, bike: { ...s.bike } }; }
 /** @param {PlayerState} s @param {World} world */
 function toSpawn(s, { spawn, col }) {
   const dx = Math.cos(spawn.heading), dy = Math.sin(spawn.heading), a = Math.atan2(dx, -dy);
-  Object.assign(s, { x: spawn.x, y: spawn.y, h: 0, vx: 0, vy: 0, vz: 0, heading: a, speed: 0, ride: false });
+  Object.assign(s, { x: spawn.x, y: spawn.y, h: 0, vx: 0, vy: 0, vz: 0, heading: a, speed: 0, ride: false, climb: null });
   // the bike waits a few steps ahead of the main entrance, to the right of the path
   park(s.bike, spawn.x + dx * 2.6 + dy * 1.3, spawn.y + dy * 2.6 - dx * 1.3, a + 0.5);
   s.bike.h = 0; settle(s.bike, col);
@@ -62,7 +68,7 @@ export function leaveBike(s, at, col) { dismount(s); park(s.bike, at.x, at.y, at
 export function mount(s, x, y, heading, col) {
   Object.assign(s.bike, { x, y, h: 0, pitch: 0, heading, v: 0, steer: 0, lean: 0, throttle: 0, footDown: 1 });
   if (col) settle(s.bike, col);
-  Object.assign(s, { ride: true, x, y, h: s.bike.h, vx: 0, vy: 0, vz: 0, heading, speed: 0 });
+  Object.assign(s, { ride: true, climb: null, x, y, h: s.bike.h, vx: 0, vy: 0, vz: 0, heading, speed: 0 });
 }
 
 // forward direction on the map
@@ -70,7 +76,7 @@ export function mount(s, x, y, heading, col) {
 const ahead = a => [Math.sin(a), -Math.cos(a)];
 // Close enough to get on: standing (not in mid-jump), within a step of the ground the bike stands on.
 /** @type {(s: PlayerState) => boolean} */
-export const nearBike = s => !s.ride && s.vz === 0 && Math.abs(s.h - s.bike.h) < 0.4 && Math.hypot(s.x - s.bike.x, s.y - s.bike.y) < REACH;
+export const nearBike = s => !s.ride && !s.climb && s.vz === 0 && Math.abs(s.h - s.bike.h) < 0.4 && Math.hypot(s.x - s.bike.x, s.y - s.bike.y) < REACH;
 
 // One step. Returns what happened, if anything.
 /** @param {PlayerState} s changed in place @param {number} keys KEY bits @param {number} yaw the camera's turn (walking is relative to it) @param {World} world @returns {StepEvent} */
@@ -78,9 +84,10 @@ export function step(s, keys, yaw, world) {
   /** @type {StepEvent} */
   let event = null;
   if (keys & KEY.RESPAWN) { toSpawn(s, world); return 'respawn'; }
+  if (s.climb) { climbOn(s, s.climb); return null; }
   if (keys & KEY.USE) event = useBike(s, world.col);
   const f = (keys & KEY.FWD ? 1 : 0) - (keys & KEY.BACK ? 1 : 0), r = (keys & KEY.RIGHT ? 1 : 0) - (keys & KEY.LEFT ? 1 : 0), fast = !!(keys & KEY.RUN);
-  if (s.ride) ride(s, f, -r, fast, world.col); else walk(s, f, r, yaw, fast, !!(keys & KEY.JUMP), world.col);
+  if (s.ride) ride(s, f, -r, fast, world.col); else walk(s, f, r, yaw, fast, !!(keys & KEY.JUMP), !!(keys & KEY.CLIMB), world.col);
   return event;
 }
 
@@ -119,24 +126,62 @@ const E_GROUND = EASE(10), E_RUN = EASE(5.5), E_AIR = EASE(2.5), E_SPEED = EASE(
 /** @type {(s: PlayerState, col: Collision) => boolean} */
 const onGround = (s, col) => s.h <= col.floor(s.x, s.y, s.h) + 1e-4;
 
-/** @param {PlayerState} s @param {number} f @param {number} r @param {number} yaw @param {boolean} running @param {boolean} jump @param {Collision} col */
-function walk(s, f, r, yaw, running, jump, col) {
+/** @param {PlayerState} s @param {number} f @param {number} r @param {number} yaw @param {boolean} running @param {boolean} jump @param {boolean} climb @param {Collision} col */
+function walk(s, f, r, yaw, running, jump, climb, col) {
   // camera forward on the map (map y = north = -z)
   const fx = -Math.sin(yaw), fy = Math.cos(yaw);
   let mx = fx * f + fy * r, my = fy * f - fx * r;
   const ml = Math.hypot(mx, my), target = ml > 0 ? (running ? RUN : WALK) : 0;
   if (ml > 0) { mx /= ml; my /= ml; }
-  const grounded = onGround(s, col), e = !grounded ? E_AIR : target === RUN ? E_RUN : E_GROUND; // a run builds up, a stop is quick
+  const grounded = onGround(s, col);
+  if (climb && (s.climb = lowWall(s, ml > 0 ? mx : Math.sin(s.heading), ml > 0 ? my : -Math.cos(s.heading), col))) return;
+  const e = !grounded ? E_AIR : target === RUN ? E_RUN : E_GROUND; // a run builds up, a stop is quick
   s.vx = lerp(s.vx, mx * target, e); s.vy = lerp(s.vy, my * target, e);
-  const [nx, ny] = col.resolve(...keepOut(s.bike, s.x + s.vx * TICK, s.y + s.vy * TICK), RAD, false, s.h);
+  const [wx, wy] = keepOut(s.bike, s.x + s.vx * TICK, s.y + s.vy * TICK); let [nx, ny] = col.resolve(wx, wy, RAD, false, s.h);
+  // coming down beside the low wall one stood on: out of its way in a few steps, not in one
+  const off = Math.hypot(nx - wx, ny - wy); if (!grounded && off > ASIDE) { nx = wx + ((nx - wx) / off) * ASIDE; ny = wy + ((ny - wy) / off) * ASIDE; }
   s.speed = lerp(s.speed, Math.hypot(nx - s.x, ny - s.y) / TICK, E_SPEED);
   s.x = nx; s.y = ny;
   if (ml > 0) s.heading += angleTo(s.heading, Math.atan2(mx, -my)) * E_TURN;
   const floor = col.floor(nx, ny, s.h);
-  if (grounded && !jump) { s.h = floor; s.vz = 0; return; } // feet stay on the ground up and down steps
-  if (grounded) s.vz = JUMP_V;
+  if (grounded && !jump && s.h - floor < EDGE) { s.h = floor; s.vz = 0; return; } // feet stay on the ground up and down steps
+  if (grounded) s.vz = jump ? JUMP_V : 0; // or off the edge of a low wall
   s.vz -= GRAV * TICK; s.h = Math.max(floor, s.h + s.vz * TICK);
   if (s.h === floor && s.vz < 0) s.vz = 0;
+}
+const ASIDE = 0.1, EDGE = 0.4; // m: a push in one step; a drop that is a fall and not a step down
+
+// The low wall right ahead (dx, dy) and how to get over it or onto it; null if there is none, or no room for either.
+/** @param {PlayerState} s @param {number} dx @param {number} dy @param {Collision} col @returns {Climb | null} */
+function lowWall(s, dx, dy, col) {
+  const from = col.floor(s.x, s.y, s.h); if (s.h - from > 0.6) return null; // falling from somewhere, not jumping
+  const D = 0.05, at = (/** @type {number} */ d) => { const t = col.topAt(s.x + dx * d, s.y + dy * d, from + HIGH); return t !== null && t > from + LOW ? t : null; };
+  let d0 = 0, top = null; for (; d0 <= ARM && (top = at(d0)) === null; d0 += D);
+  if (top === null) return null;
+  let d1 = d0; while (d1 - d0 <= THICK && at(d1) === top) d1 += D;
+  const free = (/** @type {number} */ d, /** @type {number} */ h, /** @type {number} */ r) => !col.blocked(s.x + dx * d, s.y + dy * d, r, h);
+  const way = (/** @type {number} */ to) => { for (let d = 0; d < to; d += 0.1) if (!free(d, top, 0.25)) return false; return true; };
+  /** @type {(d: number, over: boolean) => Climb} */
+  const go = (d, over) => ({ t: 0, x: s.x, y: s.y, h: s.h, tx: s.x + dx * d, ty: s.y + dy * d, top, v: over ? Math.max(1.2, Math.min(RUN, s.vx * dx + s.vy * dy)) : 0, over });
+  if (d1 - d0 <= THICK) {
+    const d = d1 + RAD + 0.05, h = col.floor(s.x + dx * d, s.y + dy * d, top - LOW);
+    if (h <= top && top - h <= FALL && free(d, h, RAD) && free(d + 0.25, h, RAD) && way(d)) return go(d, true);
+  }
+  // onto it: as near its middle as there is room
+  for (const k of [Math.min(0.45, (d1 - d0) / 2), 0.3, 0.2, 0.12]) { const d = d0 + k; if (at(d) === top && free(d, top, RAD) && way(d)) return go(d, false); }
+  return null;
+}
+// How long the two parts take: up, as long as the wall is high; then across.
+/** @param {Climb} c @returns {[number, number]} */
+const climbTimes = c => [0.24 + 0.24 * (c.top - c.h), Math.max(c.over ? 0.3 : 0.38, Math.hypot(c.tx - c.x, c.ty - c.y) / Math.max(3, c.v))];
+/** @param {PlayerState} s @param {Climb} was */
+function climbOn(s, was) {
+  const c = { ...was, t: was.t + TICK }, [up, across] = climbTimes(c), smooth = (/** @type {number} */ u) => u * u * (3 - 2 * u);
+  const u = clamp(c.t / up, 0, 1), a = clamp((c.t - up) / across, 0, 1), k = c.over ? a : smooth(a), L = Math.hypot(c.tx - c.x, c.ty - c.y) || 1, dx = (c.tx - c.x) / L, dy = (c.ty - c.y) / L;
+  s.x = lerp(c.x, c.tx, k); s.y = lerp(c.y, c.ty, k); s.h = lerp(c.h, c.top, smooth(u)) + (c.over ? 0.1 * Math.sin(a * Math.PI) : 0);
+  s.heading += angleTo(s.heading, Math.atan2(dx, -dy)) * E_TURN; s.speed = lerp(s.speed, 0, E_SPEED); s.vx = s.vy = s.vz = 0; s.climb = c;
+  if (a < 1) return;
+  Object.assign(s, { climb: null, x: c.tx, y: c.ty, h: c.top, vx: dx * c.v, vy: dy * c.v });
 }
 // Someone on foot cannot walk through their parked bike.
 /** @param {BikeState} b @param {number} x @param {number} y @returns {[number, number]} */
@@ -182,7 +227,7 @@ function clear(x, y, dx, dy, h, col) {
 // far above that are a ceiling, as for feet).
 /** @param {Collision} col @param {number} x @param {number} y @param {number} heading @param {number} at @returns {[number, number]} */
 export function bikeGround(col, x, y, heading, at) {
-  const [dx, dy] = ahead(heading), r = col.floor(x - dx * TYRE_R, y - dy * TYRE_R, at), f = col.floor(x + dx * TYRE_F, y + dy * TYRE_F, at);
+  const [dx, dy] = ahead(heading), r = col.ground(x - dx * TYRE_R, y - dy * TYRE_R, at)[0], f = col.ground(x + dx * TYRE_F, y + dy * TYRE_F, at)[0];
   return [r + ((f - r) * TYRE_R) / BASE, Math.atan2(r - f, BASE)];
 }
 /** @param {BikeState} b @param {Collision} col */
@@ -223,8 +268,8 @@ function stuck(a, b) {
 // where it is level.
 /** @param {Collision} col @param {number} x @param {number} y @param {number} at @returns {[number, number] | null} */
 function uphill(col, x, y, at) {
-  const c = col.floor(x, y, at); let gx = 0, gy = 0;
-  for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4, ux = Math.cos(a), uy = Math.sin(a), g = col.floor(x + ux * 0.5, y + uy * 0.5, at) - c; gx += ux * g; gy += uy * g; }
+  const c = col.ground(x, y, at)[0]; let gx = 0, gy = 0;
+  for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4, ux = Math.cos(a), uy = Math.sin(a), g = col.ground(x + ux * 0.5, y + uy * 0.5, at)[0] - c; gx += ux * g; gy += uy * g; }
   const L = Math.hypot(gx, gy);
   return L > 1e-3 ? [gx / L, gy / L] : null;
 }

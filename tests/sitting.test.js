@@ -11,7 +11,7 @@ const campus = () => Collision.fromJSON(JSON.parse(readFileSync(new URL('../data
 
 describe('seats and emotes on the wire', () => {
   it('has petting a cat as an emote that is not on the wheel, with the hand on the cat however high it lies', () => {
-    const e = EMOTES[PET - 1]; expect(e).toMatchObject({ name: 'Pet a cat', hidden: true }); expect(EMOTES.filter(x => x.hidden)).toHaveLength(1);
+    const e = EMOTES[PET - 1]; expect(e).toMatchObject({ name: 'Pet a cat', hidden: true }); expect(EMOTES.filter(x => x.hidden)).toHaveLength(2); // this and climbing
     for (const y of [0.15, 0.5, 0.95]) for (let t = 0.6; t < 5; t += 0.1) {
       const p = e.pose(t, 0.95, [[-0.1, y + 0.05, 0.5], [0, y, 0.55], [0.1, y, 0.6]]);
       expect(p.rhand[1]).toBeGreaterThan(y); expect(p.rhand[1]).toBeLessThan(y + 0.2); expect(Object.values(p).flat().every(Number.isFinite)).toBe(true);

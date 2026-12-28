@@ -44,8 +44,26 @@ export const EMOTES = [
       lhand: [0.27, 0.34, 0.2], rhand: [-0.27, 0.34, 0.2], lpalm: [0, -1, 0], rpalm: [0, -1, 0], lalong: [0.25, -0.15, 1], ralong: [-0.25, -0.15, 1], lelbow: [0.8, 0, -0.7], relbow: [-0.8, 0, -0.7] };
   } },
   { name: 'Pet a cat', secs: 0, standing: true, low: true, hidden: true, pose: petting },
+  { name: 'Climb', secs: 0, standing: true, hidden: true, pose: climbing },
 ];
-export const DANCE = 5, SIT = 6, PET = 7; // their numbers
+export const DANCE = 5, SIT = 6, PET = 7, CLIMB = 8; // their numbers
+
+// Getting over a low wall or up onto it (shared/sim.js): both hands on its edge, then the feet drawn up under the hips and
+// over it. The pose follows from where the edge is, so it needs no clock. edge: [how high it is above the feet, how far ahead].
+function climbing(t, hip, edge) {
+  const [up, far] = edge || [0, -0.3], tuck = 1 - ease(up / 0.75), past = ease((0.25 - far) / 0.55), hold = 1 - ease((0.05 - far) / 0.3), y = up + 0.07, z = Math.max(0.16, far + 0.12), c = 0.4 * tuck * (1 - 0.35 * past);
+  const free = { lhand: [0.42, 0.95, 0.22], rhand: [-0.42, 0.95, 0.22], lpalm: [0, -1, 0.1], rpalm: [0, -1, 0.1], lalong: [0.4, -0.3, 1], ralong: [-0.4, -0.3, 1], lelbow: [0.7, -0.3, -0.7], relbow: [-0.7, -0.3, -0.7], lcurl: 0.25, rcurl: 0.25 };
+  const on = { ...free, lhand: [0.24, y, z], rhand: [-0.24, y, z], lalong: [-0.1, 0, 1], ralong: [0.1, 0, 1], lcurl: 0.1, rcurl: 0.1 };
+  return { ...BASE, ...mix(free, on, hold), hip: [0, -c, -0.12 * tuck], lean: 0.12 + 0.2 * tuck, bend: 0.3 + 0.35 * tuck * hold, head: [-0.2 - 0.15 * tuck, 0, 0],
+    lfoot: [0.13, 0.12 + 0.1 * tuck * past, 0.06 + 0.22 * tuck, 0.35 * (1 - past), 0], rfoot: [-0.13, 0.12 + 0.05 * tuck, -0.04 - 0.16 * tuck, 0.35 + 0.4 * tuck, 0] };
+}
+// The edge of the low wall ahead of someone climbing it, for that pose: ahead, or behind them once they are on it.
+export function ledge(col, x, y, h, a) {
+  const dx = Math.sin(a), dy = -Math.cos(a), at = d => { const t = col.topAt(x + dx * d, y + dy * d, h + 1.4); return t !== null && t > h - 0.25 ? t : null; };
+  let d = at(0) === null ? 0 : -1; if (d < 0) { d = 0; while (d > -0.6 && at(d) !== null) d -= 0.05; const t = at(d + 0.05); return [Math.max(0, t - h), d]; }
+  for (; d < 0.9; d += 0.05) { const t = at(d); if (t !== null) return [Math.max(0, t - h), d]; }
+  return null;
+}
 
 // Stroking a cat with the right hand, from its head along its back, on one knee; the higher it is, the more upright.
 // line: three points of its fur, from its head to its hips, in my own space (Cats.stroked in src/cats.js).

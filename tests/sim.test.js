@@ -44,6 +44,41 @@ describe('walking', () => {
   });
 });
 
+describe('low walls', () => {
+  // a wall across the way, 1 m high, its near face at y = 2; the student right in front of it, facing north
+  const at = (thick, more = () => {}) => { const w = open(); w.col.addWall(-5, 2 + thick / 2, 5, 2 + thick / 2, thick / 2, 0, 1); more(w.col); const s = newPlayer(w); s.y = 2 - RAD - 0.02; return [w, s]; };
+
+  // Space pressed twice, a quarter of a second apart
+  const twice = (s, w) => { run(s, w, KEY.JUMP, 0.1); run(s, w, 0, 0.15); run(s, w, KEY.JUMP | KEY.CLIMB, TICK); };
+
+  it('stops people, jumping or not, until Space is pressed twice: then over it, when there is room behind', () => {
+    const [w, s] = at(0.4);
+    run(s, w, KEY.FWD | KEY.RUN, 1); expect(s.y).toBeLessThan(2 - RAD + 1e-3); expect(s.h).toBe(0);
+    run(s, w, KEY.FWD | KEY.JUMP, 2); expect(s.climb).toBe(null); expect(s.y).toBeLessThan(2 - RAD + 1e-3);
+    run(s, w, 0, 1); twice(s, w); expect(s.climb?.over).toBe(true);
+    run(s, w, 0, 2); expect(s.climb).toBe(null); expect(s.y).toBeGreaterThan(2.4 + RAD - 0.01); expect(s.h).toBe(0);
+  });
+
+  it('is got onto when there is no room behind it, or it is thick, and walked off again', () => {
+    for (const [thick, more] of [[0.6, c => c.addWall(-5, 3.3, 5, 3.3, 0.3)], [3, () => {}]]) {
+      const [w, s] = at(thick, more); twice(s, w); expect(s.climb?.over).toBe(false);
+      run(s, w, 0, 2); expect(s.h).toBe(1); expect(w.col.topAt(s.x, s.y)).toBe(1);
+      let most = 0; for (let i = 0; i < 90; i++) { const { x, y, h } = s; step(s, KEY.BACK, 0, w); most = Math.max(most, h - s.h, Math.hypot(s.x - x, s.y - y)); }
+      expect(s.h).toBe(0); expect(s.y).toBeLessThan(2 - RAD + 1e-3); expect(most).toBeLessThan(0.15); // falls, without a jolt
+    }
+  });
+
+  it('an ordinary jump it is, at a wall that is too high, or facing away', () => {
+    const w = open(); w.col.addWall(-5, 2, 5, 2, 0.2, 0, 1.8); const s = newPlayer(w); s.y = 1.45;
+    twice(s, w); expect(s.climb).toBe(null); expect(s.h).toBeGreaterThan(0.1);
+    const [v, q] = at(0.4); q.heading = 0; twice(q, v); expect(q.climb).toBe(null);
+  });
+
+  it('stops a motorbike as before', () => {
+    const [w, s] = at(0.4); mount(s, 0, -8, Math.PI, w.col); run(s, w, KEY.FWD, 5); expect(s.y).toBeLessThan(2); expect(s.h).toBe(0);
+  });
+});
+
 describe('the motorbike', () => {
   it('gets on, rides at cruising speed, will not get off at speed, then gets off', () => {
     const w = open(), s = newPlayer(w);

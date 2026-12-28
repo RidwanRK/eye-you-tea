@@ -42,7 +42,6 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 .looks input:focus-visible+span{outline:3px solid #fff;outline-offset:3px}
 .looks .outfits{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;flex-basis:100%}
 .looks .outfits span{box-sizing:border-box;width:100%;height:auto;aspect-ratio:80/168;border-radius:7px;background-size:900% 200%;background-color:rgba(255,255,255,.16)}
-#pause .looks{max-width:320px;margin:14px 0 0}
 #name{flex:1;font:inherit;font-size:16px;min-height:46px;padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:#fff;color:#22201d}
 #startForm small{color:var(--ink2);font-size:12.5px}
 #online{display:inline-flex;align-items:center;gap:8px;align-self:center;padding:6px 14px;border-radius:99px;background:rgba(28,22,19,.82);border:1px solid rgba(255,255,255,.16);font-size:14px;font-weight:600}
@@ -165,7 +164,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
   <div id="coins" aria-label="Coins"><span id="coinCount">0</span><span id="stoneCount"></span><span id="fishCount"></span><span id="coinChange"></span></div>
   <div id="shop" class="hidden" role="group" aria-label="West Shop menu"><h3>West Shop</h3><div id="shopSay" role="status" aria-live="polite"></div><button type="button" id="shopSell" class="hidden" tabindex="-1"><kbd>F</kbd><span></span><b class="coin"></b></button><div id="shopList"></div><small><kbd>1</kbd>to <kbd style="margin-left:7px">9</kbd>buy · <kbd>Q</kbd>or walk away to leave</small><small id="shopEarn"></small></div>
   <canvas id="mm" width="460" height="460" aria-label="Minimap"></canvas>
-  <div id="hint">WASD move · Shift run · Space jump · E motorbike, sit · G emotes · Mouse look · Enter chat · L labels · N mute · Esc menu</div>
+  <div id="hint">WASD move · Shift run · Space jump, twice to climb · E motorbike, sit · G emotes · Mouse look · Enter chat · L labels · N mute · Esc menu</div>
   <div id="prompt"><kbd>E</kbd><span id="promptTxt">Ride the motorbike</span></div>
   <div id="gamePrompt" aria-live="polite"></div>
   <div id="gameBox" class="hidden" role="status" aria-live="polite"><div id="gameLine"></div><div id="gameFeed"></div></div>
@@ -213,7 +212,6 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
       <button id="btnControls2">Controls</button>
       <button id="btnCredits2">Credits</button>
     </div>
-    <fieldset id="wardrobe" class="looks"><legend>Change clothes</legend></fieldset>
   </div>
 </div>
 
@@ -255,7 +253,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
     <div class="keys">
       <kbd>W A S D</kbd><span>Move (arrow keys work too)</span>
       <kbd>Shift</kbd><span>Run</span>
-      <kbd>Space</kbd><span>Jump</span>
+      <kbd>Space</kbd><span>Jump. Twice quickly at a low wall: over it, or up onto it if there is no room behind</span>
       <kbd>E</kbd><span>Get on or off the motorbike (it is marked on the minimap)</span>
       <kbd>E</kbd><span>Next to someone who has stopped their motorbike: ride on the back, and get off again once it slows down</span>
       <kbd>E</kbd><span>Next to a bench or a chair: sit down. E again, or moving, gets you up</span>

@@ -5,8 +5,9 @@ import { clamp, pointInPoly } from './math.js';
 
 /** @typedef {import('./math.js').Point} Point */
 /** A wall: a capsule from a to b of radius r. bike: stops bicycles only. lo, hi: the heights of feet it stops. s: search stamp.
- * @typedef {{ w: 1, ax: number, ay: number, bx: number, by: number, r: number, bike: number, lo: number, hi: number, s: number }} Wall */
-/** @typedef {{ w: 0, x: number, y: number, r: number, lo: number, hi: number, s: number, bike?: undefined }} Circle */
+ * top: how high its top is above the map, where it is low enough to climb onto (sim.js); null: it cannot be stood on.
+ * @typedef {{ w: 1, ax: number, ay: number, bx: number, by: number, r: number, bike: number, lo: number, hi: number, top: number | null, s: number }} Wall */
+/** @typedef {{ w: 0, x: number, y: number, r: number, lo: number, hi: number, top: number | null, s: number, bike?: undefined }} Circle */
 /** @typedef {Wall | Circle} Item */
 /** A strip of raised ground: [ax, ay, bx, by, half width, height at a, height at b] @typedef {number[]} Floor */
 /** @typedef {{ ring: Point[], h: number, x0: number, x1: number, y0: number, y1: number }} Flat */
@@ -16,9 +17,11 @@ import { clamp, pointInPoly } from './math.js';
 /** Somewhere to sit: the middle of it, how high its top is above the map, and which way it faces (three.js yaw)
  * @typedef {{ x: number, y: number, top: number, a: number }} Seat */
 /** What stops people, as a file (data/collision.json): no camera occluders. Heights of ±Infinity are written as null.
+ * A wall or circle with a top has it as one number more.
  * @typedef {{ cell: number, walls: (number | null)[][], circles: (number | null)[][], floors: number[][], flats: { ring: Point[], h: number }[], seats?: number[][] }} CollisionData */
 
 const STEP = 0.95;
+const REST = 0.03; // feet this little under a top are on it: heights are rounded on their way between computers
 /** @type {[number, number]} */
 const GROUND = [0, 0];
 const num = (/** @type {number | null} */ v, /** @type {number} */ inf) => (v === null ? inf : v);
@@ -29,6 +32,8 @@ export class Collision {
     this.cell = cell; this.stamp = 0; this.lo = -Infinity; this.hi = Infinity;
     /** @type {Map<number, Item[]>} */
     this.grid = new Map();
+    /** those of them with a top, in the same grid @type {Map<number, Item[]>} */
+    this.tops = new Map();
     /** every wall and circle, in the order they were added (toJSON) @type {Item[]} */
     this.items = [];
     /** @type {Box[]} */
@@ -54,12 +59,14 @@ export class Collision {
   _put(item, minx, miny, maxx, maxy) {
     this.items.push(item);
     this._cells(minx, miny, maxx, maxy, k => { let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(item); });
+    if (item.top !== null) this._cells(minx, miny, maxx, maxy, k => { let a = this.tops.get(k); if (!a) this.tops.set(k, a = []); a.push(item); });
   }
-  // bike: stops bicycles only (put across the foot of steps)
-  /** @param {number} ax @param {number} ay @param {number} bx @param {number} by @param {number} r @param {number} [bike] */
-  addWall(ax, ay, bx, by, r, bike = 0) {
+  // bike: stops bicycles only (put across the foot of steps). top: how high its top is, if one can climb onto it: it then
+  // stops nobody whose feet are up there, and carries them.
+  /** @param {number} ax @param {number} ay @param {number} bx @param {number} by @param {number} r @param {number} [bike] @param {number | null} [top] */
+  addWall(ax, ay, bx, by, r, bike = 0, top = null) {
     /** @type {Wall} */
-    const it = { w: 1, ax, ay, bx, by, r, bike, lo: this.lo, hi: this.hi, s: 0 };
+    const it = { w: 1, ax, ay, bx, by, r, bike, lo: this.lo, hi: top === null ? this.hi : top - REST, top, s: 0 };
     this._put(it, Math.min(ax, bx) - r, Math.min(ay, by) - r, Math.max(ax, bx) + r, Math.max(ay, by) + r);
   }
   // Raised ground: a strip from a to b, `half` metres to each side, rising from h0 to h1 (equal for a level floor).
@@ -78,9 +85,18 @@ export class Collision {
   removeFlat(ring) { const i = this.flats.findIndex(f => f.ring === ring); if (i >= 0) this.flats.splice(i, 1); }
   // height of the ground under a point, for someone whose feet are at height `at`: floors more than a big step above
   // them are a ceiling, not ground (the library lies over the cafeteria)
+  // Low walls count for those whose feet are up on them already; everyone else has to climb (sim.js).
   /** @param {number} x @param {number} y @param {number} [at] @returns {number} */
-  floor(x, y, at = Infinity) { return this.ground(x, y, at)[0]; }
-  // The same, and how steep that ground is: [height, rise per metre]. The slope is 0 on level floors and a strip's own
+  floor(x, y, at = Infinity) { const h = this.ground(x, y, at)[0], top = at === Infinity ? null : this.topAt(x, y, at + REST); return top !== null && top > h ? top : h; }
+  // The highest top of a low wall over this point that is no higher than `most`, or null.
+  /** @param {number} x @param {number} y @param {number} [most] @returns {number | null} */
+  topAt(x, y, most = Infinity) {
+    /** @type {number | null} */
+    let top = null; const list = this.tops.get(Math.floor(x / this.cell) * 100003 + Math.floor(y / this.cell));
+    if (list) for (const it of list) if (it.top !== null && it.top <= most && (top === null || it.top > top) && apart(it, x, y) < it.r) top = it.top;
+    return top;
+  }
+  // The ground itself, without low walls, and how steep it is: [height, rise per metre]. The slope is 0 on level floors and a strip's own
   // on one that rises (a ramp, or a flight of steps, which are ramps here too). The array is reused by the next call.
   /** @param {number} x @param {number} y @param {number} [at] @returns {[number, number]} */
   ground(x, y, at = Infinity) {
@@ -92,10 +108,10 @@ export class Collision {
     }
     GROUND[0] = h; GROUND[1] = s; return GROUND;
   }
-  /** @param {number} x @param {number} y @param {number} r */
-  addCircle(x, y, r) {
+  /** @param {number} x @param {number} y @param {number} r @param {number | null} [top] as for addWall */
+  addCircle(x, y, r, top = null) {
     /** @type {Circle} */
-    const it = { w: 0, x, y, r, lo: this.lo, hi: this.hi, s: 0 };
+    const it = { w: 0, x, y, r, lo: this.lo, hi: top === null ? this.hi : top - REST, top, s: 0 };
     this._put(it, x - r, y - r, x + r, y + r);
   }
   // What the camera cannot see through: { poly, h, from } (two points make a single wall; `from` = open below that
@@ -173,16 +189,16 @@ export class Collision {
   toJSON() {
     const walls = [], circles = [];
     for (const it of this.items) {
-      if (it.w) walls.push([it.ax, it.ay, it.bx, it.by, it.r, it.bike, it.lo, it.hi].map(out));
-      else circles.push([it.x, it.y, it.r, it.lo, it.hi].map(out));
+      if (it.w) walls.push([it.ax, it.ay, it.bx, it.by, it.r, it.bike, it.lo, it.hi, ...(it.top === null ? [] : [it.top])].map(out));
+      else circles.push([it.x, it.y, it.r, it.lo, it.hi, ...(it.top === null ? [] : [it.top])].map(out));
     }
     return { cell: this.cell, walls, circles, floors: this.floors.map(f => [...f]), flats: this.flats.map(({ ring, h }) => ({ ring, h })), seats: this.seats.map(s => [s.x, s.y, s.top, s.a]) };
   }
   /** @param {CollisionData} d @returns {Collision} */
   static fromJSON(d) {
     const c = new Collision(d.cell);
-    for (const [ax, ay, bx, by, r, bike, lo, hi] of d.walls) { c.storey(num(lo, -Infinity), num(hi, Infinity)); c.addWall(num(ax, 0), num(ay, 0), num(bx, 0), num(by, 0), num(r, 0), num(bike, 0)); }
-    for (const [x, y, r, lo, hi] of d.circles) { c.storey(num(lo, -Infinity), num(hi, Infinity)); c.addCircle(num(x, 0), num(y, 0), num(r, 0)); }
+    for (const [ax, ay, bx, by, r, bike, lo, hi, top = null] of d.walls) { c.storey(num(lo, -Infinity), num(hi, Infinity)); c.addWall(num(ax, 0), num(ay, 0), num(bx, 0), num(by, 0), num(r, 0), num(bike, 0), top); }
+    for (const [x, y, r, lo, hi, top = null] of d.circles) { c.storey(num(lo, -Infinity), num(hi, Infinity)); c.addCircle(num(x, 0), num(y, 0), num(r, 0), top); }
     c.storey();
     for (const f of d.floors) c.floors.push([...f]);
     for (const { ring, h } of d.flats) c.addFlat(ring, h);
@@ -191,6 +207,13 @@ export class Collision {
   }
 }
 
+// How far a point is from the middle of a wall or circle.
+/** @param {Item} it @param {number} x @param {number} y @returns {number} */
+function apart(it, x, y) {
+  if (!it.w) return Math.hypot(x - it.x, y - it.y);
+  const dx = it.bx - it.ax, dy = it.by - it.ay, t = clamp(((x - it.ax) * dx + (y - it.ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+  return Math.hypot(x - (it.ax + dx * t), y - (it.ay + dy * t));
+}
 /** @param {number} px @param {number} py @param {number} qx @param {number} qy @param {number} ax @param {number} ay @param {number} bx @param {number} by @returns {number | null} */
 function segT(px, py, qx, qy, ax, ay, bx, by) {
   const rx = qx - px, ry = qy - py, sx = bx - ax, sy = by - ay;

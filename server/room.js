@@ -249,7 +249,7 @@ export class Room {
     const game = this.games.vouch(p, s, now); // a mini-game moving people (onto the glass bridge, off it, down from it)
     if (game !== null) return game;
     const floor = this.col.floor(s.x, s.y, s.h);
-    if (s.h > floor + 1.5) return false; // a jump is half a metre
+    if (s.h > floor + 2.6) return false; // a jump is half a metre, and low walls stand up to 2 m above the ground behind them
     if (this.col.blocked(s.x, s.y, 0.12, s.h) && !(s.sit && !s.ride && this.col.seatAt(s.x, s.y, s.h))) return false; // inside a wall, a trunk or a post, and not on a seat
     if (!p.s || this.near(p, s, now, MAX_SPEED)) return true;
     if (Math.hypot(s.x - this.spawn.x, s.y - this.spawn.y) >= 4) return false;

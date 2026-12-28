@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { box, cylinder, edgeMatrix, metricUV } from './kit.js';
 import { flatGeometry, shapeFromRing, ccw } from './util.js';
+import { addBump } from './bumps.js';
 import { vehicle, paint } from './vehicles.js';
 
 const toM = (x, y, rot = 0) => new THREE.Matrix4().makeRotationY(rot).setPosition(x, 0, -y);
@@ -80,6 +81,7 @@ function workshops(poly, batch, col) {
   for (const x of [10.1, 30.2, 50.4, 70.5]) {
     batch.add('pavers', new THREE.PlaneGeometry(3.4, 3.6).rotateX(-UP).translate(x, 0.035, 1.8), S);
     for (let i = 0; i < 6; i++) tone(batch, i % 2 ? 0xe9e2c8 : 0xc79b2a, S, 0.55, 0.05, 0.9, x - 1.4 + i * 0.56, 0.05, 4.0);
+    addBump(at(S, x - 1.67, 4.0), at(S, x + 1.67, 4.0), 0.45);
     for (const s of [-1, 1]) {
       const d = x + s * 1.42; put(batch, 'greenDoor', S, 0.06, 3.0, 1.45, d, 1.55, 0.75); for (const y of [0.5, 1.5, 2.5]) put(batch, 'greenDoor', S, 0.1, 0.08, 1.4, d, y, 0.75);
       col.addWall(...at(S, d, 0.05), ...at(S, d, 1.4), 0.07);
@@ -118,7 +120,7 @@ function site(ring, batch, col) {
   // yellow container, brick stacks, rubble, a red sheet over cement
   const c = toM(-131.5, 122.5, 0.1); tone(batch, 0xd49a1c, c, 6.1, 2.5, 2.4, 0, 1.3, 0); for (let i = 0; i < 20; i++) tone(batch, 0xb9851a, c, 0.08, 2.3, 0.04, -2.85 + i * 0.3, 1.3, 1.22);
   col.addWall(...at(c, -1.9, 0), ...at(c, 1.9, 0), 1.25);
-  for (const [x, y, r] of [[-127.5, 84.5, 0.3], [-129.8, 87, 1.2], [-150, 118, 0.7]]) { const b = toM(x, y, r); put(batch, 'brick', b, 2.6, 1.15, 1.3, 0, 0.57, 0); col.addWall(...at(b, -0.6, 0), ...at(b, 0.6, 0), 0.7); }
+  for (const [x, y, r] of [[-127.5, 84.5, 0.3], [-129.8, 87, 1.2], [-150, 118, 0.7]]) { const b = toM(x, y, r); put(batch, 'brick', b, 2.6, 1.15, 1.3, 0, 0.57, 0); col.addWall(...at(b, -0.6, 0), ...at(b, 0.6, 0), 0.7, 0, 1.145); }
   [[-136, 82.5, 1.9, 0x8b857b], [-146, 84, 2.4, 0x9a948a], [-133, 116, 2.2, 0x8a4a38], [-158, 108, 2.6, 0x8b857b]].forEach(([x, y, r, hex], i) => heap(batch, col, x, y, r, r * 0.55, hex, i));
   heap(batch, col, -138.5, 87.5, 1.5, 1.7, 0xc0241f, 9);
   // the old whitewashed store by the end of the middle workshop, with a tin roof

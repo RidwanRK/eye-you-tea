@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { Motorbike } from './motorbike.js';
 import { clamp } from './util.js';
 import { bikeGround } from '../shared/sim.js';
-import { perform, EMOTES, PET } from './emotes.js';
+import { perform, ledge, EMOTES, PET, CLIMB } from './emotes.js';
 import { MENU } from '../shared/coins.js';
 import { food } from './food.js';
 import { holdFood, letGo } from './carry.js';
@@ -128,7 +128,7 @@ export class Others {
       if (seat) { o.x = seat.x; o.y = seat.y; o.a = seat.a; o.h = this.col.floor(seat.x, seat.y, seat.top); o.v = o.up = 0; }
       o.tall += ((seat ? 1.6 : EMOTES[s.emote - 1]?.low ? 1.25 : 2) - o.tall) * ease(6);
       root.position.set(o.x, o.h, -o.y); root.rotation.set(0, o.a, 0);
-      if (limbs) { o.c.update(step, o.v < 0.05 ? 0 : o.v, o.up > 0.02); perform(o.c, step, s.emote, seat ? seat.top - o.h : null, s.emote === PET ? this.cats?.stroked(o.x, o.y, o.h, o.a) : null); }
+      if (limbs) { o.c.update(step, o.v < 0.05 ? 0 : o.v, o.up > 0.02); perform(o.c, step, s.emote, seat ? seat.top - o.h : null, s.emote === PET ? this.cats?.stroked(o.x, o.y, o.h, o.a) : s.emote === CLIMB ? ledge(this.col, o.x, o.y, o.h, o.a) : null); }
       this.carry(o, s.food || 0, step, limbs);
     }
     const at = this.staged?.(p.id); if (at) { root.visible = false; o.x = at.x; o.y = at.y; o.h = at.h || 0; } // their game draws them (src/games/watch.js); the name stays here
