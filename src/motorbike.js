@@ -1,11 +1,10 @@
-// The motorbike everyone rides: a small road bike made in code, red tank and black seat. How it moves is in sim.js.
+// The motorbike players ride, alone or two together: a small road bike made in code, red tank and black seat. How it moves is in sim.js.
 // It has what the bicycle (bike.js) offers the rider (character.js ride) and the other players (others.js): the seat,
 // the grips, a place for each foot (the pegs; the cranks stay still), roll() and sync(). One material, every vertex
 // carrying its own finish, as for the bicycle: 6 meshes (body, two wheels, bars, side stand, the front wheel's upright).
 // Bike space: origin on the ground between the wheels, +x = left, +z = forward.
 import * as THREE from 'three';
 import { Bike, V, tube, boxAt, curve, ring, flat } from './bike.js';
-import { Wheel, bumpAt } from './bumps.js';
 import { PARK_LEAN } from '../shared/sim.js';
 
 const RW = 0.31; // wheel radius
@@ -18,7 +17,9 @@ const blob = (sx, sy, sz, p, n = 16) => flat(new THREE.SphereGeometry(1, n, Math
 const disc = (r, h, p, n = 20) => flat(new THREE.CylinderGeometry(r, r, h, n).rotateZ(Math.PI / 2).translate(p.x, p.y, p.z));
 
 export class Motorbike extends Bike {
+  get kind() { return 'motorbike'; }
   build() {
+    this.wheel = RW; this.axles = [REAR.z, FRONT.z];
     this.seat = V(0, 0.93, -0.3); // where the rider's hips go
     this.seat2 = V(0, 0.99, -0.64); // and the passenger's
     this.crank = 0; this.pedalling = 0; this.throttle = 0; // the rider's legs read the crank: it never turns
@@ -86,22 +87,12 @@ export class Motorbike extends Bike {
     this.cranks = new THREE.Group(); this.pedals = []; // nothing to turn
   }
 
-  // Where a wheel meets the road, z ahead of the middle, on the map.
-  under(z) { return [this.x + Math.sin(this.heading) * z, this.y - Math.cos(this.heading) * z]; }
-  // hit: how hard the last speed bump was, 0 .. 1, until someone has heard it (player.js)
-  roll(dt) {
-    this.spin += (this.v * dt) / RW;
-    for (const [k, z] of [['back', REAR.z], ['fore', FRONT.z]]) { const w = (this[k] ??= new Wheel()), [x, y] = this.under(z); this.hit = Math.max(this.hit || 0, w.roll(x, y, dt)); }
-  }
+  turnCranks() {} // it has none
   sync() {
-    // the wheels lifted by speed bumps
-    const r = this.ridden ? this.back?.y ?? 0 : bumpAt(...this.under(REAR.z)), f = this.ridden ? this.fore?.y ?? 0 : bumpAt(...this.under(FRONT.z)), base = FRONT.z - REAR.z;
-    this.lift = r + ((f - r) * -REAR.z) / base;
-    this.group.position.set(this.x, this.h + this.lift - (this.sag || 0), -this.y);
-    this.group.rotation.set(this.pitch + Math.atan2(r - f, base), this.heading, this.lean);
+    this.settle();
     this.bars.rotation.y = this.steer;
     this.front.rotation.x = this.rear.rotation.x = this.spin;
-    const up = this.fold ?? (this.ridden ? 1 : 0); this.stand.rotation.set(1.45 * up, 0, -0.4 * up); // folded up while riding; fold: how far, as someone gets on or off (src/mount.js)
+    this.stand.rotation.set(1.45 * this.folded, 0, -0.4 * this.folded);
   }
   // Where a foot goes, in bike space (sign +1 = left): on its peg.
   pedal(sign, out) { return out.set(sign * PEG.x, PEG.y + 0.02, PEG.z); }

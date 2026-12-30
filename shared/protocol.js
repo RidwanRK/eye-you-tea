@@ -10,8 +10,8 @@
 //   4-5    h       0 .. 40 m              0.6 mm     height of the feet
 //   6-7    a       0 .. 2 pi              0.006 deg  heading (three.js yaw)
 //   8      v       0 .. 25.5 m/s          10 cm/s    speed
-//   9      flags   bit 0: on the motorbike; bit 1: in a game played alone (src/games/sports.js), where nobody else is;
-//                 bit 2: on a seat (Collision.seats); bits 3-6: the emote being done, 0 for none (src/emotes.js), or with
+//   9      flags   bit 0: on the motorbike or the bicycle; bit 1: in a game played alone (src/games/sports.js), where nobody else is;
+//                 bit 2: on a seat (Collision.seats), or with bit 0 that it is the bicycle; bits 3-6: the emote being done, 0 for none (src/emotes.js), or with
 //                 bit 7 the food in their hand (MENU in shared/coins.js): nobody does both at once
 //   10     steer   -0.7 .. 0.7 rad        0.3 deg
 //   11     lean    -0.8 .. 0.8 rad        0.4 deg
@@ -21,13 +21,14 @@
 //   15     fight   bits 0-2: the weapon in their hand, 0 for none (ARMS in shared/fight.js); bit 3: on the ground; bits 4-7: life,
 //                 15 for all of it, 0 for knocked out (written by the server, server/fights.js)
 
-/** @typedef {{ x: number, y: number, h: number, a: number, v: number, ride: boolean, solo?: boolean, sit?: boolean, emote?: number, food?: number, arm?: number, down?: boolean, life?: number, steer: number, lean: number, thr: number, foot: number, shirt: number }} WireState */
+/** @typedef {{ x: number, y: number, h: number, a: number, v: number, ride: boolean, cycle?: boolean, solo?: boolean, sit?: boolean, emote?: number, food?: number, arm?: number, down?: boolean, life?: number, steer: number, lean: number, thr: number, foot: number, shirt: number }} WireState */
 
 // Bumped whenever a message changes shape: the server sends away a game of another version (an old copy kept by the
 // browser), asking for a reload, rather than misread it. 2: the motorbike. 3: races taken out. 4: states say when they
 // were true (the sender's clock in, the age of each state out), so others are drawn moving at an even pace. 5: plaza
-// games have lines, one per game. 6: food from the shop, and coins. 7: weapons and life.
-export const PROTOCOL = 7;
+// games have lines, one per game. 6: food from the shop, and coins. 7: weapons and life. 8: the bicycle
+// to choose beside the motorbike.
+export const PROTOCOL = 8;
 export const STATE_BYTES = 16;
 export const RANGE = { x: 400, y: 400, h: 40, v: 25.5, steer: 0.7, lean: 0.8 };
 const TAU = Math.PI * 2;
@@ -50,7 +51,7 @@ export function writeState(view, at, s) {
   view.setUint16(at + 6, Math.round(((a < 0 ? a + TAU : a) / TAU) * 65536) % 65536);
   view.setUint8(at + 8, toU(s.v, 0, RANGE.v, 255));
   const emote = toU(s.emote, 0, 15, 15), food = emote ? 0 : toU(s.food, 0, 15, 15);
-  view.setUint8(at + 9, (s.ride ? 1 : 0) | (s.solo ? 2 : 0) | (s.sit ? 4 : 0) | ((emote || food) << 3) | (food ? 128 : 0));
+  view.setUint8(at + 9, (s.ride ? 1 : 0) | (s.solo ? 2 : 0) | ((s.ride ? s.cycle : s.sit) ? 4 : 0) | ((emote || food) << 3) | (food ? 128 : 0));
   view.setInt8(at + 10, toI8(s.steer, RANGE.steer));
   view.setInt8(at + 11, toI8(s.lean, RANGE.lean));
   view.setUint8(at + 12, toU(s.thr, 0, 1, 255));
@@ -69,7 +70,8 @@ export function readState(view, at) {
     v: fromU(view.getUint8(at + 8), 0, RANGE.v, 255),
     ride: (view.getUint8(at + 9) & 1) === 1,
     solo: (view.getUint8(at + 9) & 2) === 2,
-    sit: (view.getUint8(at + 9) & 4) === 4,
+    cycle: (view.getUint8(at + 9) & 5) === 5,
+    sit: (view.getUint8(at + 9) & 5) === 4,
     emote: view.getUint8(at + 9) & 128 ? 0 : (view.getUint8(at + 9) >> 3) & 15,
     food: view.getUint8(at + 9) & 128 ? (view.getUint8(at + 9) >> 3) & 15 : 0,
     steer: fromI8(view.getInt8(at + 10), RANGE.steer),

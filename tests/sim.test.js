@@ -1,7 +1,7 @@
 // The movement rules (shared/sim.js): the game and, from Phase 3, the server run them, and must agree to the step.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { newPlayer, step, copyState, mount, leaveBike, nearBike, KEY, TICK, RAD, CRUISE, SPRINT } from '../shared/sim.js';
+import { newPlayer, step, copyState, mount, leaveBike, nearBike, KEY, TICK, RAD, CRUISE, SPRINT, RIDES } from '../shared/sim.js';
 import { Collision } from '../shared/collision.js';
 import { BIKE, BOOTH, ZONE } from '../shared/games/glass.js';
 
@@ -111,6 +111,42 @@ describe('the motorbike', () => {
   });
 });
 
+describe('the choice of a motorbike or a bicycle', () => {
+  const campus = JSON.parse(readFileSync(new URL('../data/campus.json', import.meta.url), 'utf8'));
+  const real = () => ({ col: Collision.fromJSON(JSON.parse(readFileSync(new URL('../data/collision.json', import.meta.url), 'utf8'))), spawn: campus.spawn, rides: campus.rides });
+  const to = (s, b) => Object.assign(s, { x: b.x - 0.3, y: b.y, h: b.h, vz: 0 });
+
+  it('has both waiting where the campus says, with room round them, and either can be ridden off', () => {
+    const w = real();
+    for (const kind of ['motorbike', 'cycle']) {
+      const s = newPlayer(w), b = [s.bike, s.other].find(b => b.kind === kind), at = campus.rides[kind];
+      expect(b).toMatchObject({ x: at.x, y: at.y }); expect(w.col.blocked(b.x, b.y, 0.6)).toBe(false);
+      to(s, b); expect(nearBike(s)).toBe(b); expect(step(s, KEY.USE, 0, w)).toBe('on'); expect(s.bike.kind).toBe(kind); expect(s.other.kind).not.toBe(kind);
+      const from = { ...s.other }; run(s, w, KEY.FWD, 1.2);
+      expect(Math.hypot(s.x - at.x, s.y - at.y)).toBeGreaterThan(2); expect(s.other).toEqual(from); // the other stays where it is
+    }
+  });
+
+  it('rides the bicycle faster than one runs and slower than the motorbike', () => {
+    const w = open(), s = newPlayer(w); to(s, s.other); step(s, KEY.USE, 0, w); expect(s.bike.kind).toBe('cycle');
+    run(s, w, KEY.FWD, 9); expect(s.speed).toBeCloseTo(RIDES.cycle.cruise, 0); expect(s.speed).toBeGreaterThan(5);
+    run(s, w, KEY.FWD | KEY.RUN, 9); expect(s.speed).toBeCloseTo(RIDES.cycle.sprint, 0); expect(s.speed).toBeLessThan(SPRINT);
+  });
+
+  it('puts both back on a respawn, whichever was ridden, and copies share neither', () => {
+    const w = real(), s = newPlayer(w); to(s, s.other); step(s, KEY.USE, 0, w); run(s, w, KEY.FWD, 3);
+    const c = copyState(s); run(s, w, KEY.RESPAWN, TICK);
+    expect(s.ride).toBe(false); expect(s.bike).toMatchObject({ kind: 'motorbike', x: campus.rides.motorbike.x }); expect(s.other).toMatchObject({ kind: 'cycle', x: campus.rides.cycle.x });
+    expect(c.bike.kind).toBe('cycle'); expect(c.bike.y).not.toBe(s.other.y);
+  });
+
+  it('does not ride one through the other, nor leave one on top of the other', () => {
+    const w = open(), s = newPlayer(w); mount(s, 0, -8, Math.PI, w.col); Object.assign(s.other, { x: 0, y: 0, heading: Math.PI / 2 });
+    run(s, w, KEY.FWD, 4); expect(s.y).toBeLessThan(-0.9);
+    const at = { x: 0.2, y: 0, a: 1 }; leaveBike(s, at, w.col); expect(Math.hypot(s.bike.x - s.other.x, s.bike.y - s.other.y)).toBeGreaterThan(1.3);
+  });
+});
+
 describe('the motorbike on raised ground', () => {
   // A raised lawn behind a 30 cm step, its edge along y = -6, south of a bike facing south at the origin.
   const lawn = () => { const w = open(); w.col.addFlat([[-20, -6], [20, -6], [20, -30], [-20, -30]], 0.3); return w; };
@@ -204,7 +240,7 @@ describe("a contestant's motorbike", () => {
       const s = newPlayer(w); mount(s, 100, -100, 1, col); s.bike.v = 12; // riding somewhere else
       leaveBike(s, { ...BIKE, a: BIKE.a + turn }, col);
       expect(s.ride).toBe(false); expect(s.bike).toMatchObject({ x: BIKE.x, y: BIKE.y, v: 0 });
-      Object.assign(s, { x: BIKE.x - 1, y: BIKE.y, h: 0, vz: 0 }); expect(nearBike(s)).toBe(true);
+      Object.assign(s, { x: BIKE.x - 1, y: BIKE.y, h: 0, vz: 0 }); expect(nearBike(s)).toBe(s.bike);
       step(s, KEY.USE, 0, w); expect(s.ride).toBe(true);
       run(s, w, KEY.FWD, 3); expect(Math.hypot(s.x - BIKE.x, s.y - BIKE.y)).toBeGreaterThan(10);
     }

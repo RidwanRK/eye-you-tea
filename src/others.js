@@ -1,4 +1,4 @@
-// The other players: a student (and a bike when they ride) per person, smoothed between messages,
+// The other players: a student (and a motorbike or bicycle when they ride) per person, smoothed between messages,
 // with a name tag above the head, and what they last said in chat as a bubble over it (for BUBBLE_FOR ms, within
 // BUBBLE_RANGE metres). In a mini-game, contestants have their number by their name, greyed once out (badge: set by
 // src/games/plaza-games.js). Some are left out while they play a game alone, or while you do, or
@@ -8,6 +8,7 @@
 // src/modes/pillion.js).
 import * as THREE from 'three';
 import { Motorbike } from './motorbike.js';
+import { Bike } from './bike.js';
 import { clamp } from './util.js';
 import { bikeGround, PARK_LEAN } from '../shared/sim.js';
 import { perform, ledge, EMOTES, PET, CLIMB } from './emotes.js';
@@ -120,7 +121,8 @@ export class Others {
       if (!this.mounting(o, dt, true)) { root.position.copy(on.group.position); root.rotation.copy(on.group.rotation); if (limbs) o.c.pillion(step, on); }
     } else if (s.ride) {
       this.carry(o, 0);
-      if (!o.bike) { o.bike = this.bikes.pop() || new Motorbike(this.bikeMats); o.bike.group.visible = drawn; o.bike.group.traverse(m => { if (m.isMesh) m.castShadow = o.shadow; }); this.group.add(o.bike.group); }
+      const kind = s.cycle ? 'cycle' : 'motorbike'; if (o.bike && o.bike.kind !== kind) { this.dropBike(o); o.mount = null; }
+      if (!o.bike) { const i = this.bikes.findIndex(b => b.kind === kind); o.bike = i < 0 ? new (s.cycle ? Bike : Motorbike)(this.bikeMats) : this.bikes.splice(i, 1)[0]; o.bike.group.visible = drawn; o.bike.group.traverse(m => { if (m.isMesh) m.castShadow = o.shadow; }); this.group.add(o.bike.group); }
       const b = o.bike; b.ridden = true; b.x = o.x; b.y = o.y; b.heading = o.a; b.v = o.v;
       const [gh, pitch] = bikeGround(this.col, o.x, o.y, o.a, s.h); b.h = o.h = gh; b.pitch = pitch; // on the ground under its tyres, as their own computer has it
       b.steer += (s.steer - b.steer) * ease(9); b.lean += (s.lean - b.lean) * ease(9); b.throttle += (s.thr - b.throttle) * ease(8); b.footDown += (s.foot - b.footDown) * ease(8);

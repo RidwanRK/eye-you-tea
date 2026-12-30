@@ -10,7 +10,7 @@ const ANSWER = 3000; // ms to wait for the server's answer
 const LOST = 1.5;    // s without the driver before getting off by myself
 
 export class Pillion {
-  // g: { net, player, bike, others, hud, audio, audioEnv, toast, $, col, games, setMode, getMode, freeRoam }
+  // g: { net, player, others, hud, audio, audioEnv, toast, $, col, games, setMode, getMode, freeRoam }
   constructor(g) {
     this.g = g;
     this.rides = new Map(); // passenger's id -> driver's id, everyone here
@@ -19,7 +19,7 @@ export class Pillion {
     this.asked = 0; this.lost = 0; this.hint = 0;
     g.net.onRide = m => this.on(m);
     g.others.driverOf = id => this.rides.get(id) || 0;
-    g.others.myBike = id => (id === g.net.id && g.player.riding ? g.bike : null);
+    g.others.myBike = id => (id === g.net.id && g.player.riding ? g.player.bike : null);
   }
   get aboard() { return this.driver !== 0; }
   name(id) { return this.g.net.peers.get(id)?.name || 'The driver'; }
@@ -29,13 +29,13 @@ export class Pillion {
   isPassenger(id) { return this.rides.has(id) || performance.now() - (this.offAt.get(id) ?? -Infinity) < 1000; }
 
   // Whose motorbike E would put me on the back of, or null: someone who has stopped within reach, with a free seat, and
-  // nearer than my own motorbike.
+  // nearer than my own motorbike or bicycle. A bicycle carries only its rider.
   near() {
     const { net, player, games, getMode, freeRoam } = this.g, s = player.sim;
     if (!net.canChat || getMode() !== freeRoam || player.riding || s.vz !== 0 || games.inCircle() || games.sports.near()) return null;
-    let best = null, d = player.nearBike ? Math.min(PILLION.reach, Math.hypot(s.bike.x - s.x, s.bike.y - s.y)) : PILLION.reach;
+    const own = player.nearBike; let best = null, d = own ? Math.min(PILLION.reach, Math.hypot(own.x - s.x, own.y - s.y)) : PILLION.reach;
     for (const p of net.peers.values()) {
-      if (!p.play || !p.s?.ride || p.s.v > PILLION.slow || Math.abs(p.s.h - s.h) > 0.5 || this.taken(p.id)) continue;
+      if (!p.play || !p.s?.ride || p.s.cycle || p.s.v > PILLION.slow || Math.abs(p.s.h - s.h) > 0.5 || this.taken(p.id)) continue;
       const k = Math.hypot(p.s.x - s.x, p.s.y - s.y); if (k < d) { d = k; best = p; }
     }
     return best;
@@ -67,7 +67,7 @@ export class Pillion {
     }
     if (m.no) {
       this.asked = 0;
-      const say = { taken: 'Someone is on the back already.', moving: 'They have to stop first.', far: 'Go closer to get on.', gone: 'They have got off.' }[m.no];
+      const say = { taken: 'Someone is on the back already.', cycle: 'A bicycle carries only one.', moving: 'They have to stop first.', far: 'Go closer to get on.', gone: 'They have got off.' }[m.no];
       if (say) toast(say, 2500); return;
     }
     if (m.on) {

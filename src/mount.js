@@ -1,4 +1,4 @@
-// Getting on a motorbike and off it again, as the rider or on the back: a few steps up to it, hands to the bars, the far leg
+// Getting on a motorbike or a bicycle and off it again, as the rider or on the back: a few steps up to it, hands to the bars, the far leg
 // over the tail, down onto the seat, and the stand up; the same backwards to get off. Only a picture: the simulation has someone on
 // or off at once (shared/sim.js), and each computer works this out for everybody it draws (src/player.js, src/others.js).
 //
@@ -21,7 +21,7 @@ const along = (t, keys) => V().fromArray(sample(clip(keys.map(([t, ...p]) => ({ 
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 
 export class Mount {
-  /** A: the character; bike: what it is drawn on (src/motorbike.js); spot: where they stand, { x, y, h, a } on the map; on: getting on, else
+  /** A: the character; bike: what it is drawn on (src/motorbike.js, src/bike.js); spot: where they stand, { x, y, h, a } on the map; on: getting on, else
    * off (then they must still be in their pose on it); back: as the passenger. null if they are not next to it. */
   static start(A, bike, spot, on, back = false) { return Math.hypot(spot.x - bike.x, spot.y - bike.y) > REACH ? null : new Mount(A, bike, spot, on, back); }
   constructor(A, bike, spot, on, back) {

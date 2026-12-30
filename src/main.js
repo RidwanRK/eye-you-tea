@@ -24,6 +24,7 @@ import { loadCharacter } from './character.js';
 import { loadMotion } from './motion.js';
 import { LOOKS, COLOURS, lookOf, dressed } from './looks.js';
 import { Motorbike } from './motorbike.js';
+import { Bike } from './bike.js';
 import { Player } from './player.js';
 import { HUD } from './hud.js';
 import { Net, cleanName, room } from './net.js';
@@ -46,7 +47,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SHORT = { ab1: 'Acad 1', ab2: 'Acad 2', ab3: 'Acad 3', north_hall: 'North Hall', south_hall: 'South Hall', ub_hall: 'UB Hall', mosque: 'Mosque', cafeteria: 'Cafeteria', auditorium: 'Auditorium', admin: 'Admin', students_centre: 'Gym', cds: 'CDS', rocket: 'Rocket', female_hall: 'Female Hall', east_field: 'Field', gate5: 'Five Gates', main_gate: 'Main Gate', courts: 'Courts', tree_park: 'Tree Park' };
 
 let grass = null, fans, rooms = [], cats, fish;
-let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, net, others, chat, freeRoam, games, pillion, sitting, emotes, shop, petting, fights;
+let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, cycle, net, others, chat, freeRoam, games, pillion, sitting, emotes, shop, petting, fights;
 let presetName, preset, state = 'loading', flyT = 0, trans = null, mode = null, perf, benching = false, frameNo = 0, compiling = 0;
 const audio = new Ambience();
 const clock = new THREE.Timer();
@@ -105,7 +106,7 @@ async function boot() {
   character = await loadCharacter(await loadMotion(asset('models/motion.bin')));
   character.prepare = useSun;
   scene.add(character.root);
-  bike = new Motorbike(); scene.add(bike.group);
+  bike = new Motorbike(); cycle = new Bike(bike.mats); scene.add(bike.group, cycle.group); // mine, to choose from
 
   others = new Others(scene, camera, col, character, bike, useSun);
 
@@ -115,14 +116,14 @@ async function boot() {
   await dress();
   hud = new HUD(landmarks, camera, col);
   startNet();
-  player = new Player(camera, { col, spawn: data.spawn }, character, renderer.domElement, bike);
+  player = new Player(camera, { col, spawn: data.spawn, rides: data.rides }, character, renderer.domElement, { motorbike: bike, cycle });
   mode = new FreeRoam({ player, hud, audio, toast, $, audioEnv }); // what happens while you play: see src/modes/
   chat = new Chat({ net, others, player, $ });
   freeRoam = mode;
   // the mini-games: the glass bridge over the plaza, penalties, cricket nets and fishing (src/games/)
   games = new Games({ fish, scene, camera, net, player, others, hud, audio, audioEnv, toast, $, col, character, setMode, freeRoam, getMode: () => mode, useSun, wake });
   // riding on the back of someone else's motorbike
-  pillion = new Pillion({ net, player, bike, others, hud, audio, audioEnv, toast, $, col, games, setMode, getMode: () => mode, freeRoam });
+  pillion = new Pillion({ net, player, others, hud, audio, audioEnv, toast, $, col, games, setMode, getMode: () => mode, freeRoam });
   freeRoam.g.pillion = games.g.pillion = pillion;
   sitting = new Sitting({ net, player, hud, audio, audioEnv, toast, $, col, games, pillion, setMode, getMode: () => mode, freeRoam });
   freeRoam.g.sitting = games.g.sitting = sitting;
@@ -173,7 +174,7 @@ function setupQuality() {
   if (csm) { csm.remove(); for (const l of csm.lights) l.dispose(); csm.dispose(); }
   csm = createSun(scene, camera, preset);
   for (const m of Object.values(M)) useSun(m);
-  for (const r of [character.root, bike.group, others.group, games?.glass.group, games?.sports.group, shop?.group].filter(Boolean)) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) useSun(m); });
+  for (const r of [character.root, bike.group, cycle.group, others.group, games?.glass.group, games?.sports.group, shop?.group].filter(Boolean)) r.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) useSun(m); });
   for (const m of character.materials()) useSun(m); // people not on screen just now, and clothes nobody is wearing
   if (water) { scene.remove(water); water.material.uniforms?.mirrorSampler?.value.renderTarget?.dispose(); water.geometry.dispose(); water.material.dispose(); }
   water = buildWater(data, preset, M); water.userData.noAO = true; scene.add(water);
@@ -338,8 +339,8 @@ function openSpotNear(id) {
 const onCampusNow = () => ['enter', 'play', 'pause'].includes(state);
 function myState() {
   if (!onCampusNow()) return null;
-  const b = bike, still = state === 'pause';
-  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, solo: !!games?.sports.playing(), steer: b.steer, lean: b.lean, thr: still ? 0 : b.throttle, foot: b.footDown, shirt: settings.shirt, aboard: !!pillion?.aboard, sit: !!sitting?.on, emote: player.sim.climb ? CLIMB : player.emote, food: shop?.holding || 0, arm: fights?.inHand || 0, down: !!fights?.down };
+  const b = player.bike, still = state === 'pause';
+  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, cycle: player.riding && b.kind === 'cycle', solo: !!games?.sports.playing(), steer: b.steer, lean: b.lean, thr: still ? 0 : b.throttle, foot: b.footDown, shirt: settings.shirt, aboard: !!pillion?.aboard, sit: !!sitting?.on, emote: player.sim.climb ? CLIMB : player.emote, food: shop?.holding || 0, arm: fights?.inHand || 0, down: !!fights?.down };
 }
 function startNet() {
   net = new Net(myState); hud.peers = net.peers;
@@ -387,6 +388,7 @@ function startGame() {
   trans = { t: 0, from: camera.position.clone(), fromQ: camera.quaternion.clone() };
   lockPointer();
   mode.enter();
+  toast('Your motorbike and bicycle are parked by the campus map, down the road', 7000);
 }
 
 // Asks the browser for the mouse. Browsers turn that down for a second or so after Esc has let go of it, and without a
@@ -594,7 +596,7 @@ window.EYT = {
   },
   walk(code, on = true) { on ? player.keys.add(code) : player.keys.delete(code); player.enabled = true; },
   get games() { return games; }, get pillion() { return pillion; }, get sitting() { return sitting; }, get emotes() { return emotes; }, get shop() { return shop; }, get petting() { return petting; }, get fights() { return fights; }, get mode() { return mode; }, get cats() { return cats; }, get audio() { return audio; }, get col() { return col; },
-  get player() { return player; }, get bike() { return bike; }, get character() { return character; }, get net() { return net; }, get others() { return others; }, get state() { return state; },
+  get player() { return player; }, get bike() { return player.bike; }, get character() { return character; }, get net() { return net; }, get others() { return others; }, get state() { return state; },
 };
 
 boot().catch(e => { console.error(e); message('Something went wrong while building the campus. Please reload the page.'); });

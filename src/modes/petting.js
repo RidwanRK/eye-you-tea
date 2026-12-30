@@ -12,11 +12,11 @@ export class Petting {
   // g: { cats, player, hud, audio, audioEnv, toast, col, games, pillion, sitting, setMode, getMode, freeRoam }
   constructor(g) { this.g = g; this.cat = null; this.spot = null; this.ready = false; }
   get on() { return this.cat !== null; }
-  // The cat E would have me pet, or null: the nearest within reach, not through a wall, and nearer than a seat or my motorbike.
+  // The cat E would have me pet, or null: the nearest within reach, not through a wall, and nearer than a seat, my motorbike or my bicycle.
   near() {
     const { cats, player, games, pillion, sitting, getMode, freeRoam } = this.g, s = player.sim, away = q => Math.hypot(q.x - s.x, q.y - s.y);
     if (getMode() !== freeRoam || player.riding || s.vz !== 0 || games.inCircle() || games.sports.near()) return null;
-    let best = null, d = player.nearBike ? Math.min(REACH, away(s.bike)) : REACH;
+    const own = player.nearBike; let best = null, d = own ? Math.min(REACH, away(own)) : REACH;
     for (const c of cats.list) {
       const q = c.at; if (!q || q.kind === 'walk' || q.h - s.h < -0.5 || q.h - s.h > 1.2) continue;
       const k = away(q); if (k < d && this.sees(c, s.x, s.y, s.h)) { d = k; best = c; }

@@ -38,11 +38,13 @@ The first time someone enters the campus from a browser (or the first time since
 
 ## Controls
 
-WASD move · Shift run · Space jump · Space twice vault or climb a low wall · E get on/off the motorbike · Mouse look · Left click strike · Wheel change weapon · Enter or / chat · L labels · N mute · Esc menu · F3 performance overlay
+WASD move · Shift run · Space jump · Space twice vault or climb a low wall · E get on/off the motorbike or bicycle · Mouse look · Left click strike · Wheel change weapon · Enter or / chat · L labels · N mute · Esc menu · F3 performance overlay
 
-On the motorbike: W throttle · S brake · A/D steer · Shift boost (cruise 9 m/s, boost 18 m/s). It waits by the main
-entrance, stays where you leave it (marked on the minimap), and comes back when you respawn.
-E next to someone who has stopped theirs gets you on the back; E again gets off once it slows down.
+On the motorbike: W throttle · S brake · A/D steer · Shift boost (cruise 9 m/s, boost 18 m/s).
+On the bicycle: W pedal · S brake · A/D steer · Shift faster (6 m/s, 10 m/s with Shift). It carries one person only.
+Both wait side by side by the campus map, down the road from the main gate (`rides` in `data/campus.json`): E gets you on the one
+you stand next to. Each stays where you leave it (marked on the minimap, the motorbike red, the bicycle blue-green), and both come back when you respawn.
+E next to someone who has stopped their motorbike gets you on the back; E again gets off once it slows down.
 E next to a bench or a chair sits you down; E again, or moving, gets you up.
 E next to one of the campus cats pets it, and it purrs; E again, or moving, stops.
 
@@ -147,9 +149,9 @@ Bare fists take 4. The shops sell weapons to carry in the hand, dear, and yours 
 | CDS | Cricket bat | 600 | 20, and knocks them down as it takes them below half |
 | CDS | Hockey stick | 900 | 26, likewise |
 
-On the motorbike, running into a wall, a tree or another player at 7 m/s or more throws you off and costs life, more the faster it
+On the motorbike or the bicycle, running into a wall, a tree or another player at 7 m/s or more throws you off and costs life, more the faster it
 was (an eighth of it at a cruise, a third at full boost); a passenger falls too, and so does someone on foot who is run into. With no life
-left you lie there, and wake up at the Medical Centre with all of it and your motorbike beside you; it costs no coins. Nobody can be
+left you lie there, and wake up at the Medical Centre with all of it and what you rode last beside you; it costs no coins. Nobody can be
 hurt by others in a mini-game or on the glass bridge, for 8 seconds after coming in or waking up (unless they strike first), or until 2.5 seconds
 after getting up. The numbers are in `shared/fight.js`. Without the game server there is nobody to hit, but walls are as hard.
 

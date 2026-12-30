@@ -178,7 +178,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
   <div id="coins" aria-label="Coins"><span id="coinCount">0</span><span id="stoneCount"></span><span id="fishCount"></span><span id="coinChange"></span></div>
   <div id="shop" class="hidden" role="group" aria-label="Shop menu"><h3 id="shopName">West Shop</h3><div id="shopSay" role="status" aria-live="polite"></div><button type="button" id="shopSell" class="hidden" tabindex="-1"><kbd>F</kbd><span></span><b class="coin"></b></button><div id="shopList"></div><button type="button" id="shopTurn" tabindex="-1"><kbd>R</kbd><span>Weapons</span></button><small><kbd>1</kbd>to <kbd style="margin-left:7px">9</kbd>buy · <kbd>Q</kbd>or walk away to leave</small><small id="shopEarn"></small></div>
   <canvas id="mm" width="460" height="460" aria-label="Minimap"></canvas>
-  <div id="hint">WASD move · Shift run · Space jump, twice to climb · E motorbike, sit · G emotes · Mouse look · Enter chat · L labels · N mute · Esc menu</div>
+  <div id="hint">WASD move · Shift run · Space jump, twice to climb · E ride, sit · G emotes · Mouse look · Enter chat · L labels · N mute · Esc menu</div>
   <div id="prompt"><kbd>E</kbd><span id="promptTxt">Ride the motorbike</span></div>
   <div id="gamePrompt" aria-live="polite"></div>
   <div id="gameBox" class="hidden" role="status" aria-live="polite"><div id="gameLine"></div><div id="gameFeed"></div></div>
@@ -233,7 +233,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
   <div class="book"><div class="box"><h2 id="guideTitle">What you can do on campus</h2>
     <div class="pages">
     <ul>
-      <li><img src="./data/guide/bike.webp" width="560" height="315" alt="Two students on a red motorbike, one driving and one on the back" fetchpriority="low"><h3>Ride alone or with a friend</h3><p><kbd>E</kbd> gets you on your motorbike, or on the back of theirs. Crashing hurts</p></li>
+      <li><img src="./data/guide/bike.webp" width="560" height="315" alt="Two students on a red motorbike, one driving and one on the back" fetchpriority="low"><h3>Ride alone or with a friend</h3><p><kbd>E</kbd> gets you on your motorbike or bicycle, parked by the campus map, or on the back of a friend's motorbike</p></li>
       <li><div class="pics"><img src="./data/guide/mosque.webp" width="280" height="474" alt="The mosque and its minaret" fetchpriority="low"><img src="./data/guide/auditorium.webp" width="280" height="474" alt="The stage of the auditorium" fetchpriority="low"><img src="./data/guide/cafeteria.webp" width="280" height="474" alt="Green tables in the cafeteria" fetchpriority="low"></div><h3>Visit the buildings</h3><p>Walk into the mosque, the auditorium and the cafeteria</p></li>
       <li><img src="./data/guide/glass.webp" width="560" height="315" alt="Two players on glass panels high above the plaza" fetchpriority="low"><h3>Cross the glass bridge</h3><p>Booth by the cafeteria, 2 or more players</p></li>
       <li><div class="pics"><img src="./data/guide/penalties.webp" width="560" height="315" alt="A student kicking a football at the goal" style="object-position:50% 0" fetchpriority="low"><img src="./data/guide/nets.webp" width="560" height="315" alt="A student batting in the cricket nets" style="object-position:45% 0" fetchpriority="low"></div><h3>Play football and cricket</h3><p>Penalties on the central field, cricket nets next to the courts</p></li>
@@ -275,7 +275,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
       <kbd>W A S D</kbd><span>Move (arrow keys work too)</span>
       <kbd>Shift</kbd><span>Run</span>
       <kbd>Space</kbd><span>Jump. Twice quickly at a low wall: over it, or up onto it if there is no room behind</span>
-      <kbd>E</kbd><span>Get on or off the motorbike (it is marked on the minimap)</span>
+      <kbd>E</kbd><span>Get on or off the motorbike or the bicycle, whichever you stand next to. Both wait by the campus map near the main gate, and are marked on the minimap, red and blue. The bicycle is for one</span>
       <kbd>E</kbd><span>Next to someone who has stopped their motorbike: ride on the back, and get off again once it slows down</span>
       <kbd>E</kbd><span>Next to a bench or a chair: sit down. E again, or moving, gets you up</span>
       <kbd>E</kbd><span>Next to a cat: pet it, and it purrs. E again, or moving, stops</span>
@@ -284,6 +284,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
       <kbd>Scroll</kbd><span>Change what is in your hand: bare fists, or a weapon you own: umbrella, T-square and steel scale from the Rocket, lathi, cricket bat and hockey stick from the CDS. A bat or a hockey stick knocks people down once they are below half their life</span>
       <kbd>G</kbd><span>Emotes: hold it, move the mouse towards one and let go. 1 to 6 do them straight away: wave, salam, clap, cheer, dance, sit on the ground</span>
       <kbd>On the motorbike</kbd><span>W throttle, S brake, A D steer, Shift boost. Hitting a wall or another player hard throws you off and costs life, the more the faster you were</span>
+      <kbd>On the bicycle</kbd><span>W pedal, S brake, A D steer, Shift faster. Slower than the motorbike, and nobody can ride on the back</span>
       <kbd>Mouse</kbd><span>Look around (click the view first)</span>
       <kbd>Enter or /</kbd><span>Chat with everyone on campus (Enter sends, Esc closes)</span>
       <kbd>E</kbd><span>At the booth by the cafeteria: register for the glass bridge, then go anywhere: you are taken to it when your match starts. At a penalty spot, in the cricket net or at the fishing corner of the cafeteria: play</span>

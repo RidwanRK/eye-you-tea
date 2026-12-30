@@ -1,6 +1,7 @@
 // What the single-player sports games share (src/games/penalties.js, src/games/nets.js, src/games/fishing.js): the student is moved by the
 // game instead of the keys, the camera is placed by it and eased, Q leaves, and the balls.
 import * as THREE from 'three';
+import { copyState } from '../../shared/sim.js';
 
 export const v3 = (x, h, y) => new THREE.Vector3(x, h, -y); // map x, y and a height to three.js
 export const G = 9.81;
@@ -23,7 +24,7 @@ export class Solo {
     for (const k of ['keydown', 'keyup', 'mousemove', 'mousedown', 'mouseup']) removeEventListener(k, this.input);
     this.end();
     // the student is the player's again: back to the walking cycle, where the game left them
-    P.char.standUp(); P.prev = { ...P.sim, bike: { ...P.sim.bike } }; P.acc = 0; P.yaw = P.sim.heading + Math.PI;
+    P.char.standUp(); P.prev = copyState(P.sim); P.acc = 0; P.yaw = P.sim.heading + Math.PI;
     const c = this.g.camera; c.fov = 60; c.updateProjectionMatrix();
   }
   // Tell those near by what happened, with the numbers they need to show it (EVENTS in src/games/watch.js).

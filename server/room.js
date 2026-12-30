@@ -188,6 +188,7 @@ export class Room {
     if (!p.name || !p.s || p.on || p.s.ride || p.s.down || p.warp && now < p.warp.until || this.games.featured().has(p.id)) return no('busy');
     if (now - p.boarded < PILLION.gap) return no('soon');
     if (!d || d === p || !d.name || !d.s?.ride) return no('gone');
+    if (d.s.cycle) return no('cycle'); // a bicycle carries one
     if (d.pillion) return no('taken');
     if (d.s.v > PILLION.slow + PILLION.slowSlack) return no('moving');
     if (Math.hypot(d.s.x - p.s.x, d.s.y - p.s.y) > PILLION.reach + PILLION.reachSlack || Math.abs(d.s.h - p.s.h) > 1) return no('far');
@@ -205,7 +206,7 @@ export class Room {
   /** The driver has moved: their passenger with them, or off if the driver has got off. @param {Player} d @param {number} now */
   carry(d, now) {
     const p = d.pillion ? this.players.get(d.pillion) : undefined; if (!p || !p.s || !d.s) return;
-    if (!d.s.ride) { this.alight(p, d.s.down ? 'fell' : 'stopped'); return; }
+    if (!d.s.ride || d.s.cycle) { this.alight(p, d.s.down ? 'fell' : 'stopped'); return; }
     p.s = { ...p.s, x: d.s.x, y: d.s.y, h: d.s.h, a: d.s.a, v: 0, ride: false, solo: false, sit: false, emote: 0, food: 0, arm: 0, down: false };
     p.at = now; p.t = Math.max(p.t + 1, d.t); p.bytes = encodeState(p.s);
   }

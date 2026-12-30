@@ -29,7 +29,7 @@ the site (`wrangler.jsonc`): pushing to `main` publishes both.
   seconds. A faster line is refused with `{ t: 'chat-no', why: 'slow' }` and counts as a strike, like a refused move.
   The last 30 lines are kept in memory (not stored) and given to each newcomer in `welcome`.
 - **Riding on the back** of someone's motorbike (`shared/pillion.js`, `src/modes/pillion.js`). A player asks with
-  `{ t: 'ride', on: id }`; the server checks that the driver is on a motorbike, has (almost) stopped, is within reach and
+  `{ t: 'ride', on: id }`; the server checks that the driver is on a motorbike (a bicycle carries one, and is told apart by the seat bit of the state's flags), has (almost) stopped, is within reach and
   has nobody on the back, and tells everyone `{ t: 'ride', id, on }`, or only the one who asked `{ t: 'ride', no: why }`.
   From then on it moves the passenger along with their driver and takes no notice of the passenger's own states, which
   drop to one a second. It ends with `{ t: 'ride', off: 1 }`, when the driver gets off, when either of them leaves, or when

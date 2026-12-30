@@ -1,10 +1,11 @@
-// The campus bicycle: the model of a city bike, made in code. Since Phase 4 players ride a motorbike (motorbike.js),
-// which builds on this; bicycles stay as scenery, parked by the Medical Centre (medical.js).
+// The campus bicycle: a city bike for one, made in code. Players choose between it and the motorbike (motorbike.js), which
+// builds on this; more of them are parked by the Medical Centre, as scenery (medical.js). How it moves is in sim.js.
 // Bike space matches the student's: origin on the ground between the wheels, +x = left, +z = forward.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp } from '../shared/math.js';
 import { PARK_LEAN } from '../shared/sim.js';
+import { Wheel, bumpAt } from './bumps.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
@@ -46,14 +47,16 @@ export function finishMaterial() {
 }
 
 export class Bike {
+  get kind() { return 'cycle'; }
   // mats: leave out for a bike that is drawn. The parked bikes frozen into the campus (medical.js) pass one stand-in per
   // finish instead, and get one mesh per finish, which they sort into the campus's own materials.
   constructor(mats) {
     this.mats = mats || { finish: finishMaterial() };
     this.group = new THREE.Group(); this.group.rotation.order = 'YXZ'; this.group.name = 'bike';
     this.x = 0; this.y = 0; this.h = 0; this.pitch = 0; this.heading = 0; this.v = 0; this.steer = 0; this.lean = -PARK_LEAN; // h, pitch: on the ground (sim.js bikeGround)
-    this.crank = 0.9; this.spin = 0; this.pedalling = 0; this.footDown = 0; this.ridden = false;
+    this.crank = 0.9; this.spin = 0; this.pedalling = 0; this.throttle = 0; this.footDown = 0; this.ridden = false;
     this.seat = V(0, 0.955, -0.25); // where the rider's hips go
+    this.wheel = WHEEL; this.axles = [REAR.z, FRONT.z]; // the radius of its wheels, and where they are: behind and ahead of the middle
     this.build();
     this.sync();
   }
@@ -147,18 +150,32 @@ export class Bike {
     this.add(this.stand, { chrome: [tube(V(0, 0, 0), foot, 0.007), tube(foot, foot.clone().add(V(0.03, 0.003, 0.01)), 0.007)] });
   }
 
+  // Where a wheel meets the road, z ahead of the middle, on the map.
+  under(z) { return [this.x + Math.sin(this.heading) * z, this.y - Math.cos(this.heading) * z]; }
+  // hit: how hard the last speed bump was, 0 .. 1, until someone has heard it (player.js)
   roll(dt) {
-    this.spin += (this.v * dt) / WHEEL;
-    this.crank += ((Math.max(0, this.v) * dt) / WHEEL / GEAR) * this.pedalling;
+    this.spin += (this.v * dt) / this.wheel;
+    ['back', 'fore'].forEach((k, i) => { const w = (this[k] ??= new Wheel()), [x, y] = this.under(this.axles[i]); this.hit = Math.max(this.hit || 0, w.roll(x, y, dt)); });
+    this.turnCranks(dt);
   }
+  // They turn while the rider pedals, and rest while it rolls by itself.
+  turnCranks(dt) { this.pedalling = clamp(this.throttle * 2, 0, 1); this.crank += ((Math.max(0, this.v) * dt) / WHEEL / GEAR) * this.pedalling; }
+  // Puts it where it is on the campus, its wheels lifted by speed bumps.
+  settle() {
+    const [zr, zf] = this.axles, base = zf - zr, r = this.ridden ? this.back?.y ?? 0 : bumpAt(...this.under(zr)), f = this.ridden ? this.fore?.y ?? 0 : bumpAt(...this.under(zf));
+    this.lift = r + ((f - r) * -zr) / base;
+    this.group.position.set(this.x, this.h + this.lift - (this.sag || 0), -this.y);
+    this.group.rotation.set(this.pitch + Math.atan2(r - f, base), this.heading, this.lean);
+  }
+  // How far the stand is folded up: while riding; or as someone gets on or off (src/mount.js).
+  get folded() { return this.fold ?? (this.ridden ? 1 : 0); }
   sync() {
-    this.group.position.set(this.x, this.h, -this.y);
-    this.group.rotation.set(this.pitch, this.heading, this.lean);
+    this.settle();
     this.bars.rotation.y = this.steer;
     this.front.rotation.x = this.rear.rotation.x = this.spin;
     this.cranks.rotation.x = this.crank;
     for (const p of this.pedals) p.rotation.x = -this.crank;
-    this.stand.rotation.set(this.ridden ? 1.5 : 0, 0, this.ridden ? -0.53 : 0); // folded back while riding
+    this.stand.rotation.set(1.5 * this.folded, 0, -0.53 * this.folded);
   }
   // Top of a pedal in bike space; sign +1 = left.
   pedal(sign, out) {

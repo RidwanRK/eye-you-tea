@@ -13,11 +13,11 @@ export class Sitting {
     for (const p of this.g.net.peers.values()) if (p.play && p.s?.sit && Math.hypot(p.s.x - seat.x, p.s.y - seat.y) < 0.25 && Math.abs(p.s.h + 0.45 - seat.top) < 0.5) return p;
     return null;
   }
-  // The free seat E would put me on, or null: the nearest within reach, not through a wall, and nearer than my motorbike.
+  // The free seat E would put me on, or null: the nearest within reach, not through a wall, and nearer than my motorbike or bicycle.
   near() {
     const { player, games, pillion, col, getMode, freeRoam } = this.g, s = player.sim;
     if (getMode() !== freeRoam || player.riding || s.vz !== 0 || games.inCircle() || games.sports.near() || pillion.near()) return null;
-    let best = null, d = player.nearBike ? Math.min(REACH, Math.hypot(s.bike.x - s.x, s.bike.y - s.y)) : REACH;
+    const own = player.nearBike; let best = null, d = own ? Math.min(REACH, Math.hypot(own.x - s.x, own.y - s.y)) : REACH;
     for (const q of col.seats) {
       const up = q.top - s.h; if (up < 0.25 || up > 0.75 || Math.abs(q.x - s.x) > d || Math.abs(q.y - s.y) > d) continue;
       const k = Math.hypot(q.x - s.x, q.y - s.y);

@@ -111,7 +111,7 @@ export class Smoother {
     const A = b[i - 1], C = b[i], k = (rt - A.t) / (C.t - A.t);
     if (jump(A, C)) return { ...(k < 0.5 ? A.s : C.s) }; // not slid through the walls in between
     const a = A.s, c = C.s, l = (/** @type {number} */ u, /** @type {number} */ w) => u + (w - u) * k;
-    return { x: l(a.x, c.x), y: l(a.y, c.y), h: l(a.h, c.h), a: a.a + angleTo(a.a, c.a) * k, v: l(a.v, c.v), ride: k < 0.5 ? a.ride : c.ride, solo: k < 0.5 ? a.solo : c.solo, sit: k < 0.5 ? a.sit : c.sit, emote: k < 0.5 ? a.emote : c.emote, food: k < 0.5 ? a.food : c.food, arm: k < 0.5 ? a.arm : c.arm, down: k < 0.5 ? a.down : c.down, life: c.life, steer: l(a.steer, c.steer), lean: l(a.lean, c.lean), thr: l(a.thr, c.thr), foot: l(a.foot, c.foot), shirt: c.shirt };
+    return { x: l(a.x, c.x), y: l(a.y, c.y), h: l(a.h, c.h), a: a.a + angleTo(a.a, c.a) * k, v: l(a.v, c.v), ride: k < 0.5 ? a.ride : c.ride, cycle: k < 0.5 ? a.cycle : c.cycle, solo: k < 0.5 ? a.solo : c.solo, sit: k < 0.5 ? a.sit : c.sit, emote: k < 0.5 ? a.emote : c.emote, food: k < 0.5 ? a.food : c.food, arm: k < 0.5 ? a.arm : c.arm, down: k < 0.5 ? a.down : c.down, life: c.life, steer: l(a.steer, c.steer), lean: l(a.lean, c.lean), thr: l(a.thr, c.thr), foot: l(a.foot, c.foot), shirt: c.shirt };
   }
 }
 

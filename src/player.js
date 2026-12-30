@@ -1,6 +1,6 @@
 // Your own player: turns keys and mouse into steps of the shared simulation (sim.js), draws the result
 // smoothly between steps, and moves the camera. WASD relative to the camera, Shift to run, Space to jump, twice to climb,
-// E for the motorbike, H to have it come to you, mouse orbit with pointer lock (drag-to-look fallback), wall-aware camera at a fixed distance.
+// E for the motorbike or the bicycle, mouse orbit with pointer lock (drag-to-look fallback), wall-aware camera at a fixed distance.
 import * as THREE from 'three';
 import { clamp, lerp, angleTo } from '../shared/math.js';
 import { settings } from './settings.js';
@@ -17,8 +17,8 @@ const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-mo
 const DOUBLE = 350; // ms between two presses of Space that count as one double press
 
 export class Player {
-  constructor(camera, world, character, dom, bike) {
-    this.camera = camera; this.world = world; this.col = world.col; this.char = character; this.dom = dom; this.bike = bike;
+  constructor(camera, world, character, dom, bikes) {
+    this.camera = camera; this.world = world; this.col = world.col; this.char = character; this.dom = dom; this.bikes = bikes; // bikes: { motorbike, cycle }, as drawn
     this.char.root.rotation.order = 'YXZ';
     this.sim = newPlayer(world); this.prev = copyState(this.sim); this.acc = 0;
     this.onBump = null; this.shake = 0; // (how hard, 0 .. 1): over a speed bump; how much of it the camera feels, m
@@ -51,6 +51,10 @@ export class Player {
     this.yaw -= dx * k;
     this.pitch = clamp(this.pitch + dy * k * (settings.invertY ? -1 : 1), -0.35, 1.15);
   }
+  // The one I am on, or was on last, and those standing about.
+  get bike() { return this.bikes[this.sim.bike.kind]; }
+  get parked() { return Object.values(this.bikes).filter(b => !b.ridden); }
+  /** the state (shared/sim.js) of the one E would get me on, or null */
   get nearBike() { return nearBike(this.sim); }
   use() { this.press |= KEY.USE; }
   // Space pressed: the second of two quick ones climbs the low wall ahead (the first is a jump, as always).
@@ -173,6 +177,9 @@ export class Player {
   show(dt) {
     const q = this.pose(), s = this.sim, B = this.bike, root = this.char.root;
     this.x = q.x; this.y = q.y; this.h = q.h; this.heading = q.a; this.speed = q.v;
+    const O = this.bikes[s.other.kind], o = s.other; O.ridden = false; O.fold = O.sag = undefined; // the other one, where it was left
+    for (const k of ['x', 'y', 'h', 'pitch', 'heading', 'v', 'steer', 'lean', 'throttle', 'footDown']) O[k] = o[k];
+    O.sync();
     B.ridden = s.ride; for (const k of ['v', 'steer', 'lean', 'throttle', 'footDown', 'pitch']) B[k] = s.bike[k];
     if (s.ride) {
       B.x = this.x; B.y = this.y; B.h = this.h; B.heading = this.heading; B.roll(dt); B.fold = B.sag = undefined; if (this.mount?.on) this.mount.tilt(-PARK_LEAN, B.lean); B.sync(); this.felt(B);

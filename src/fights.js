@@ -142,13 +142,13 @@ export class Fights {
     if (mode === fallen) { if (m.out) fallen.fall(this.thrown(m, dx, dy), true); return; } // fallen by myself, a moment ago
     if (mode === freeRoam || breakable.includes(mode)) { this.blow = null; fallen.fall(this.thrown(m, dx, dy), !!m.out); }
   }
-  // On my feet again: at the Medical Centre with my motorbike, or where I am, if a game has taken me elsewhere meanwhile.
+  // On my feet again: at the Medical Centre with what I rode last, or where I am, if a game has taken me elsewhere meanwhile.
   wake(m) {
     const { player: P, setMode, freeRoam, fallen, getMode, net, games, col } = this.g; this.life = LIFE; this.out = 0;
     if (!Number.isFinite(m.x)) return;
     if (getMode() === fallen || this.g.breakable.includes(getMode())) setMode(freeRoam); if (getMode() !== freeRoam) return;
     leaveBike(P.sim, WAKE.bike, col); P.setDown(m.x, m.y, m.h || 0); P.sim.heading = P.prev.heading = m.a || 0; P.faceSpawn(); P.show(0); P.updateCamera(0);
-    net.sayWhere(); games.caption('Back on your feet', 'At the Medical Centre, your motorbike beside you', 3500, 'green');
+    net.sayWhere(); games.caption('Back on your feet', `At the Medical Centre, your ${P.sim.bike.kind === 'cycle' ? 'bicycle' : 'motorbike'} beside you`, 3500, 'green');
   }
 
   // ---------------------------------------------------------------- everyone else

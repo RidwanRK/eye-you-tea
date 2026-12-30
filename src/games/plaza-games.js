@@ -86,7 +86,7 @@ export class Games {
         if ((m.why === 'far' && this.inCircle() || m.why === 'ride' && !this.g.player.riding) && this.asked) return;
         this.asked = null;
         return this.g.toast({
-          far: 'Stand inside the pink circle, on foot, to register for the glass bridge.', ride: 'Get off the motorbike to register.',
+          far: 'Stand inside the pink circle, on foot, to register for the glass bridge.', ride: 'You have to be on foot to register.',
           playing: 'You are still in this match.',
         }[m.why] || 'Not now.', 4000);
       case 'drop':
@@ -184,7 +184,7 @@ export class Games {
     if (![m.x, m.y, m.h].every(Number.isFinite)) return;
     const P = this.g.player, s = P.sim, up = m.h > 2;
     if (up && this.g.getMode() === this.glassMode && this.glassMode.up()) { this.g.net.sayWhere(); return; } // told again, but there already
-    if (up) leaveBike(s, G.BIKE, this.g.col); else dismount(s); // the motorbike waits in front of the cafeteria for when I come down
+    if (up) leaveBike(s, G.BIKE, this.g.col); else dismount(s); // what I rode last waits in front of the cafeteria for when I come down
     if (this.g.getMode() !== this.g.freeRoam && this.g.getMode() !== this.glassMode) this.g.setMode(this.g.freeRoam); // out of a sports game
     Object.assign(s, { climb: null, x: m.x, y: m.y, h: m.h, vx: 0, vy: 0, vz: 0, heading: m.a ?? s.heading, speed: 0 });
     P.prev = copyState(s); P.acc = 0; P.yaw = s.heading + Math.PI;
@@ -296,7 +296,7 @@ export class Games {
     if (!this.inCircle()) return '';
     const L = this.line, at = L.q.indexOf(this.me);
     const btn = text => `<button type="button" data-act>${text}</button>`;
-    if (this.g.player.riding) return 'Get off the motorbike to register';
+    if (this.g.player.riding) return `Get off the ${this.g.player.sim.bike.kind === 'cycle' ? 'bicycle' : 'motorbike'} to register`;
     if (this.asked?.join) return 'Registering…';
     if (this.g.net.via === 'server' && !this.g.net.canChat) return 'Connecting to the game server…';
     if (!this.g.net.canChat) return 'The glass bridge needs the game server, which cannot be reached just now';

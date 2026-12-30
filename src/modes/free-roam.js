@@ -17,9 +17,10 @@ export class FreeRoam {
     const { player, hud, audio, $ } = this.g;
     player.update(real); if (!this.on) return; // that was a crash: another mode has taken over (src/modes/fallen.js)
     hud.update(player);
-    const rider = this.g.pillion?.near(), cat = this.g.petting?.near(), text = this.g.shop?.here()?.offer() || (rider ? `Ride with ${rider.name}` : cat ? 'Pet the cat' : this.g.sitting?.near() ? 'Sit down' : player.nearBike ? 'Ride the motorbike' : '');
+    const rider = this.g.pillion?.near(), cat = this.g.petting?.near(), near = player.nearBike, text = this.g.shop?.here()?.offer() || (rider ? `Ride with ${rider.name}` : cat ? 'Pet the cat' : this.g.sitting?.near() ? 'Sit down' : near ? `Ride the ${near.kind === 'cycle' ? 'bicycle' : 'motorbike'}` : '');
     if (text !== this.prompt) { this.prompt = text; if (text) $('promptTxt').textContent = text; $('prompt').classList.toggle('show', !!text); }
-    audio.update(dt, { ...this.g.audioEnv(), roll: player.riding ? player.speed : 0, engine: player.riding && !player.mount?.busy ? { v: player.speed, thr: player.bike.throttle } : null });
+    const cycle = player.sim.bike.kind === 'cycle'; // no engine: only its tyres are heard
+    audio.update(dt, { ...this.g.audioEnv(), roll: player.riding ? player.speed * (cycle ? 2 : 1) : 0, engine: player.riding && !cycle && !player.mount?.busy ? { v: player.speed, thr: player.bike.throttle } : null });
     if (this.hint > 0 && (this.hint -= dt) <= 0) $('hint').style.opacity = 0;
   }
 
@@ -29,8 +30,8 @@ export class FreeRoam {
   }
 
   bikeSays(r) {
-    const { toast } = this.g;
-    if (r === 'on') toast('W throttle · S brake · A D steer · Shift boost · E get off', 5000);
+    const { toast, player } = this.g;
+    if (r === 'on') toast(player.sim.bike.kind === 'cycle' ? 'W pedal · S brake · A D steer · Shift faster · E get off' : 'W throttle · S brake · A D steer · Shift boost · E get off', 5000);
     else if (r === 'fast') toast('Slow down to get off', 1800);
     else if (r === 'blocked') toast('No room to get off here', 1800);
   }

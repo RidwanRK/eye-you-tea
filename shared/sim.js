@@ -1,17 +1,20 @@
 // @ts-check
-// The movement rules: walking, jumping and riding the motorbike, in fixed steps of 1/60 s.
+// The movement rules: walking, jumping and riding the motorbike or the bicycle, in fixed steps of 1/60 s.
 // Fixed steps keep the speed the same on slow and fast computers. No drawing code here.
 // Map coordinates: x = metres east, y = metres north, h = height, angles are three.js yaw.
 import { clamp, lerp, angleTo } from './math.js';
 
 /** @typedef {import('./collision.js').Collision} Collision */
 /** h: height of its middle above the map, pitch: nose up < 0 (three.js rotation.x), both from the ground under its tyres
- * @typedef {{ x: number, y: number, h: number, pitch: number, heading: number, v: number, steer: number, lean: number, throttle: number, footDown: number }} BikeState */
-/** @typedef {{ x: number, y: number, h: number, vx: number, vy: number, vz: number, heading: number, speed: number, ride: boolean, climb: Climb | null, bike: BikeState }} PlayerState */
+ * kind: which of the two it is (RIDES)
+ * @typedef {{ kind: 'motorbike' | 'cycle', x: number, y: number, h: number, pitch: number, heading: number, v: number, steer: number, lean: number, throttle: number, footDown: number }} BikeState */
+/** Everyone has a motorbike and a bicycle. bike: the one being ridden, else the one ridden last; other: the one left parked.
+ * @typedef {{ x: number, y: number, h: number, vx: number, vy: number, vz: number, heading: number, speed: number, ride: boolean, climb: Climb | null, bike: BikeState, other: BikeState }} PlayerState */
+/** Where one of them waits; a: which way it points (three.js yaw) @typedef {{ x: number, y: number, a: number }} Place */
 /** Getting over a low wall, or up onto it: seconds so far, from where (x, y, h) to where (tx, ty, at the height of the top), the
  * speed kept at the end (over it), and whether it is over. Never changed, only replaced: copies of a state share it.
  * @typedef {{ t: number, x: number, y: number, h: number, tx: number, ty: number, top: number, v: number, over: boolean }} Climb */
-/** @typedef {{ col: Collision, spawn: { x: number, y: number, heading: number } }} World spawn.heading is a map angle, as in campus.json */
+/** @typedef {{ col: Collision, spawn: { x: number, y: number, heading: number }, rides?: { motorbike: Place, cycle: Place } }} World spawn.heading is a map angle, as in campus.json; rides: where the two wait, else beside the spawn */
 /** @typedef {'on' | 'off' | 'fast' | 'blocked' | 'respawn' | null} StepEvent */
 
 export const TICK = 1 / 60;
@@ -20,11 +23,16 @@ export const KEY = { FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, RUN: 16, JUMP: 32, USE:
 
 const WALK = 1.45, RUN = 5.0, GRAV = 9.8, JUMP_V = Math.sqrt(2 * GRAV * 0.5);
 export const RAD = 0.33; // a person on foot
-// The motorbike: wheelbase, lean on its side stand, cruising and boosted speed (m/s), top speed backwards, how close you
-// must be to get on, the sideways grip it has in a turn (m/s²), and how far it can lean (rad).
+// The motorbike: wheelbase, lean on its side stand, cruising and boosted speed (m/s); how close you must be to get on.
 export const BASE = 1.32, PARK_LEAN = 0.1;
 export const CRUISE = 9, SPRINT = 18;
-const BACK = -1.5, REACH = 1.9, GRIP = 8, LEAN_MAX = 0.7;
+const REACH = 1.9;
+// How each of the two rides: wheelbase (m), cruising and boosted speed, how quickly it gets to them, top speed backwards, brakes (m/s²), how it
+// slows by itself, the sideways grip it has in a turn (m/s²), and how far it can lean (rad).
+export const RIDES = {
+  motorbike: { base: BASE, cruise: CRUISE, sprint: SPRINT, up: 0.85, boost: 0.6, back: -1.5, brake: 10, drag: 0.35, hold: 0.6, grip: 8, lean: 0.7 },
+  cycle: { base: 1.06, cruise: 6, sprint: 10, up: 0.75, boost: 0.7, back: -1, brake: 7, drag: 0.28, hold: 0.35, grip: 5.5, lean: 0.42 },
+};
 // Its outline, for walls and for other riders: a capsule from REAR behind the middle to NOSE ahead of it, BODY wide.
 export const REAR = 0.55, NOSE = 0.78, BODY = 0.34;
 // It rides on the ground, up a ramp no steeper than RAMP (1 in 5) and over a lip no higher than KERB; anything higher
@@ -39,30 +47,41 @@ const TYRE_R = 0.6, TYRE_F = BASE - TYRE_R, LEAD = 0.3;
 
 /** @param {World} world @returns {PlayerState} */
 export function newPlayer(world) {
+  /** @type {(kind: BikeState['kind']) => BikeState} */
+  const fresh = kind => ({ kind, x: 0, y: 0, h: 0, pitch: 0, heading: 0, v: 0, steer: 0, lean: 0, throttle: 0, footDown: 0 });
   /** @type {PlayerState} */
-  const s = { x: 0, y: 0, h: 0, vx: 0, vy: 0, vz: 0, heading: 0, speed: 0, ride: false, climb: null, bike: { x: 0, y: 0, h: 0, pitch: 0, heading: 0, v: 0, steer: 0, lean: 0, throttle: 0, footDown: 0 } };
+  const s = { x: 0, y: 0, h: 0, vx: 0, vy: 0, vz: 0, heading: 0, speed: 0, ride: false, climb: null, bike: fresh('motorbike'), other: fresh('cycle') };
   toSpawn(s, world); return s;
 }
 /** @param {PlayerState} s @returns {PlayerState} */
-export function copyState(s) { return { ...s, bike: { ...s.bike } }; }
+export function copyState(s) { return { ...s, bike: { ...s.bike }, other: { ...s.other } }; }
 
 /** @param {PlayerState} s @param {World} world */
-function toSpawn(s, { spawn, col }) {
+function toSpawn(s, { spawn, col, rides }) {
   const dx = Math.cos(spawn.heading), dy = Math.sin(spawn.heading), a = Math.atan2(dx, -dy);
   Object.assign(s, { x: spawn.x, y: spawn.y, h: 0, vx: 0, vy: 0, vz: 0, heading: a, speed: 0, ride: false, climb: null });
-  // the bike waits a few steps ahead of the main entrance, to the right of the path
-  park(s.bike, spawn.x + dx * 2.6 + dy * 1.3, spawn.y + dy * 2.6 - dx * 1.3, a + 0.5);
-  s.bike.h = 0; settle(s.bike, col);
+  // the two wait side by side where the campus says, else a few steps ahead, to the right of the path
+  /** @type {(k: number) => Place} */
+  const beside = k => ({ x: spawn.x + dx * 2.6 + dy * k, y: spawn.y + dy * 2.6 - dx * k, a: a + 0.5 });
+  if (s.bike.kind !== 'motorbike') swap(s);
+  for (const [b, at] of /** @type {[BikeState, Place][]} */ ([[s.bike, rides?.motorbike ?? beside(1.3)], [s.other, rides?.cycle ?? beside(2.9)]])) { park(b, at.x, at.y, at.a); b.h = 0; settle(b, col); }
 }
+/** @param {PlayerState} s */
+function swap(s) { [s.bike, s.other] = [s.other, s.bike]; }
 /** @param {BikeState} b @param {number} x @param {number} y @param {number} heading */
 function park(b, x, y, heading) { Object.assign(b, { x, y, heading, v: 0, steer: 0.22, lean: -PARK_LEAN, throttle: 0, footDown: 0 }); }
-// Off the motorbike at once, whatever its speed, and it is left parked where it is: for a game that moves you elsewhere
+// Off the motorbike or bicycle at once, whatever its speed, and it is left parked where it is: for a game that moves you elsewhere
 // (the glass bridge calling your match), which then puts you where it wants.
 /** @param {PlayerState} s */
 export function dismount(s) { if (!s.ride) return; const b = s.bike; s.ride = false; park(b, b.x, b.y, b.heading); }
-// The motorbike left parked at a place, on the ground there, wherever it was before (its rider gets off first).
+// The one ridden last left parked at a place, on the ground there, wherever it was before (its rider gets off first); next to
+// the other one if that stands there already.
 /** @param {PlayerState} s @param {{ x: number, y: number, a: number }} at a: heading @param {Collision} col */
-export function leaveBike(s, at, col) { dismount(s); park(s.bike, at.x, at.y, at.a); s.bike.h = 0; settle(s.bike, col); }
+export function leaveBike(s, at, col) {
+  dismount(s); const o = s.other, [dx, dy] = ahead(at.a), near = (/** @type {number} */ k) => Math.hypot(at.x - dy * k - o.x, at.y + dx * k - o.y) < 1.4;
+  const k = [0, 1.6, -1.6, 3.2, -3.2].find(k => !near(k) && (!k || !col.blocked(at.x - dy * k, at.y + dx * k, 0.9, 0))) ?? 0;
+  park(s.bike, at.x - dy * k, at.y + dx * k, at.a); s.bike.h = 0; settle(s.bike, col);
+}
 // On the motorbike at a place, standing still, on the ground there.
 /** @param {PlayerState} s @param {number} x @param {number} y @param {number} heading @param {Collision} [col] */
 export function mount(s, x, y, heading, col) {
@@ -74,9 +93,15 @@ export function mount(s, x, y, heading, col) {
 // forward direction on the map
 /** @type {(a: number) => [number, number]} */
 const ahead = a => [Math.sin(a), -Math.cos(a)];
-// Close enough to get on: standing (not in mid-jump), within a step of the ground the bike stands on.
-/** @type {(s: PlayerState) => boolean} */
-export const nearBike = s => !s.ride && !s.climb && s.vz === 0 && Math.abs(s.h - s.bike.h) < 0.4 && Math.hypot(s.x - s.bike.x, s.y - s.bike.y) < REACH;
+// The one of the two close enough to get on, the nearer if both are; null if neither, or not standing (in mid-jump).
+// Close enough: also within a step of the ground it stands on.
+/** @param {PlayerState} s @returns {BikeState | null} */
+export function nearBike(s) {
+  if (s.ride || s.climb || s.vz !== 0) return null;
+  let best = null, least = REACH;
+  for (const b of [s.bike, s.other]) { const d = Math.hypot(s.x - b.x, s.y - b.y); if (d < least && Math.abs(s.h - b.h) < 0.4) { best = b; least = d; } }
+  return best;
+}
 
 // One step. Returns what happened, if anything.
 /** @param {PlayerState} s changed in place @param {number} keys KEY bits @param {number} yaw the camera's turn (walking is relative to it) @param {World} world @returns {StepEvent} */
@@ -94,13 +119,14 @@ export function step(s, keys, yaw, world) {
 // E: get on when close enough, get off when riding.
 /** @param {PlayerState} s @param {Collision} col @returns {StepEvent} */
 function useBike(s, col) {
-  const b = s.bike;
   if (!s.ride) {
-    if (!nearBike(s)) return null;
+    const b = nearBike(s); if (!b) return null;
+    if (b !== s.bike) swap(s);
     Object.assign(s, { ride: true, x: b.x, y: b.y, h: b.h, vx: 0, vy: 0, vz: 0, heading: b.heading, speed: 0 });
     Object.assign(b, { v: 0, footDown: 1, steer: 0 });
     return 'on';
   }
+  const b = s.bike;
   if (Math.abs(b.v) > 3) return 'fast';
   const spot = stepOff(b, col);
   if (!spot) return 'blocked';
@@ -137,7 +163,7 @@ function walk(s, f, r, yaw, running, jump, climb, col) {
   if (climb && (s.climb = lowWall(s, ml > 0 ? mx : Math.sin(s.heading), ml > 0 ? my : -Math.cos(s.heading), col))) return;
   const e = !grounded ? E_AIR : target === RUN ? E_RUN : E_GROUND; // a run builds up, a stop is quick
   s.vx = lerp(s.vx, mx * target, e); s.vy = lerp(s.vy, my * target, e);
-  const [wx, wy] = keepOut(s.bike, s.x + s.vx * TICK, s.y + s.vy * TICK); let [nx, ny] = col.resolve(wx, wy, RAD, false, s.h);
+  const [wx, wy] = keepOut(s.other, ...keepOut(s.bike, s.x + s.vx * TICK, s.y + s.vy * TICK)); let [nx, ny] = col.resolve(wx, wy, RAD, false, s.h);
   // coming down beside the low wall one stood on: out of its way in a few steps, not in one
   const off = Math.hypot(nx - wx, ny - wy); if (!grounded && off > ASIDE) { nx = wx + ((nx - wx) / off) * ASIDE; ny = wy + ((ny - wy) / off) * ASIDE; }
   s.speed = lerp(s.speed, Math.hypot(nx - s.x, ny - s.y) / TICK, E_SPEED);
@@ -183,7 +209,7 @@ function climbOn(s, was) {
   if (a < 1) return;
   Object.assign(s, { climb: null, x: c.tx, y: c.ty, h: c.top, vx: dx * c.v, vy: dy * c.v });
 }
-// Someone on foot cannot walk through their parked bike.
+// Someone on foot cannot walk through their parked bikes, nor ride one through the other.
 /** @param {BikeState} b @param {number} x @param {number} y @returns {[number, number]} */
 function keepOut(b, x, y) {
   const [dx, dy] = ahead(b.heading), t = clamp((x - b.x) * dx + (y - b.y) * dy, -REAR - 0.2, NOSE + 0.15);
@@ -191,27 +217,28 @@ function keepOut(b, x, y) {
   return d >= min || d < 1e-5 ? [x, y] : [cx + (ex / d) * min, cy + (ey / d) * min];
 }
 
-const E_CRUISE = EASE(0.85), E_SPRINT = EASE(0.6), E_STEER = EASE(6), E_THROTTLE = EASE(7), E_FOOT = EASE(8), E_LEAN = EASE(7);
+const E_STEER = EASE(6), E_THROTTLE = EASE(7), E_FOOT = EASE(8), E_LEAN = EASE(7);
 // go: -1..1 (brake/back .. throttle), turn: -1..1 (right .. left), sprint: boost (Shift)
 /** @param {PlayerState} s @param {number} go @param {number} turn @param {boolean} sprint @param {Collision} col */
 function ride(s, go, turn, sprint, col) {
-  const b = s.bike, dt = TICK;
-  if (go > 0) b.v = b.v < 0 ? Math.min(0, b.v + 8 * dt) : lerp(b.v, sprint ? SPRINT : CRUISE, sprint ? E_SPRINT : E_CRUISE);
-  else if (go < 0) b.v = b.v > 0 ? Math.max(0, b.v - 10 * dt) : Math.max(BACK, b.v - 1.5 * dt);
-  else { b.v *= Math.exp(-dt * 0.35); b.v -= Math.sign(b.v) * Math.min(Math.abs(b.v), 0.6 * dt); } // the engine holds it back
+  const b = s.bike, R = RIDES[b.kind], dt = TICK;
+  if (go > 0) b.v = b.v < 0 ? Math.min(0, b.v + 8 * dt) : lerp(b.v, sprint ? R.sprint : R.cruise, EASE(sprint ? R.boost : R.up));
+  else if (go < 0) b.v = b.v > 0 ? Math.max(0, b.v - R.brake * dt) : Math.max(R.back, b.v - 1.5 * dt);
+  else { b.v *= Math.exp(-dt * R.drag); b.v -= Math.sign(b.v) * Math.min(Math.abs(b.v), R.hold * dt); } // the engine holds a motorbike back
   // the faster you go, the less the bars turn: sideways acceleration stays within the tyres' grip
-  const max = Math.min(0.62, Math.atan((BASE * GRIP) / Math.max(0.01, b.v * b.v)));
+  const max = Math.min(0.62, Math.atan((R.base * R.grip) / Math.max(0.01, b.v * b.v)));
   b.steer = lerp(b.steer, turn * max, E_STEER);
-  const rate = (b.v * Math.tan(b.steer)) / BASE, was = b.heading;
+  const rate = (b.v * Math.tan(b.steer)) / R.base, was = b.heading;
   b.heading += rate * dt;
   const [dx, dy] = ahead(b.heading), wx = b.x + dx * b.v * dt, wy = b.y + dy * b.v * dt;
-  const [nx, ny] = keepToGround(b, was, clear(wx, wy, dx, dy, b.h, col), col);
+  let [px, py] = keepOut(s.other, wx, wy); { const fx = px + dx * NOSE, fy = py + dy * NOSE, q = keepOut(s.other, fx, fy); px += q[0] - fx; py += q[1] - fy; }
+  const [nx, ny] = keepToGround(b, was, clear(px, py, dx, dy, b.h, col), col);
   const along = ((nx - b.x) * dx + (ny - b.y) * dy) / dt;
   if (Math.hypot(nx - wx, ny - wy) > 1e-4 && Math.abs(along) < Math.abs(b.v)) b.v = Math.sign(b.v) * Math.max(0, along * Math.sign(b.v));
   b.x = nx; b.y = ny; settle(b, col);
   b.throttle = lerp(b.throttle, go > 0 && b.v >= 0 ? (sprint ? 1 : 0.55) : 0, E_THROTTLE);
   b.footDown = lerp(b.footDown, Math.abs(b.v) < 0.5 && go <= 0 ? 1 : 0, E_FOOT);
-  b.lean = lerp(b.lean, -clamp(Math.atan((b.v * rate) / 9.8), -LEAN_MAX, LEAN_MAX) - b.footDown * 0.13, E_LEAN);
+  b.lean = lerp(b.lean, -clamp(Math.atan((b.v * rate) / 9.8), -R.lean, R.lean) - b.footDown * 0.13, E_LEAN);
   s.x = b.x; s.y = b.y; s.h = b.h; s.heading = b.heading; s.speed = Math.abs(b.v);
 }
 // Where a motorbike centred at x, y and pointing along dx, dy can be: the rider and the front wheel kept out of walls.

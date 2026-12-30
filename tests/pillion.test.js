@@ -56,6 +56,11 @@ describe('riding on the back', () => {
     expect(p.p.s.y).toBeCloseTo(99.3, 1); expect(p.p.strikes).toEqual([]); expect(d.p.pillion).toBe(0);
   });
 
+  it('has no room for anyone on a bicycle', () => {
+    const f = field(), d = f.arrive('Cyclist', 100, 100, { ride: true, cycle: true }), p = f.arrive('Passenger', 101, 100);
+    p.say({ t: 'ride', on: d.id }); expect(rides(p.c)).toEqual([{ t: 'ride', no: 'cycle' }]); expect(p.p.on).toBe(0); expect(d.p.s.cycle).toBe(true);
+  });
+
   it('refuses what cannot be', () => {
     const { arrive, d, p, w, later } = pair();
     const no = x => rides(x.c).at(-1).no;

@@ -83,11 +83,14 @@ export class HUD {
       c.lineWidth = 3.5; c.strokeStyle = 'rgba(255,255,255,.9)'; c.strokeText(m.label, X, Y + r + 10);
       c.fillStyle = '#a0204f'; c.fillText(m.label, X, Y + r + 10);
     }
-    // the motorbike, while you are away from it
-    if (!p.riding) {
-      const ex = (p.bike.x - p.x) * ppm, ny = -(p.bike.y - p.y) * ppm, far = Math.min(1, (R - 40) / Math.max(1, Math.hypot(ex, ny)));
-      const X = R + (ex * ca - ny * sa) * far, Y = R + (ex * sa + ny * ca) * far;
-      c.fillStyle = '#b5241b'; c.strokeStyle = '#fff'; c.lineWidth = 3;
+    // the motorbike (red) and the bicycle (blue-green), but for the one you are on; side by side if they would cover each other
+    const spots = p.parked.map(b => {
+      const ex = (b.x - p.x) * ppm, ny = -(b.y - p.y) * ppm, far = Math.min(1, (R - 40) / Math.max(1, Math.hypot(ex, ny)));
+      return { X: R + (ex * ca - ny * sa) * far, Y: R + (ex * sa + ny * ca) * far, colour: b.kind === 'cycle' ? '#0f5f73' : '#b5241b' };
+    });
+    if (spots.length === 2 && Math.hypot(spots[0].X - spots[1].X, spots[0].Y - spots[1].Y) < 32) { const [a, b] = spots, X = (a.X + b.X) / 2, Y = (a.Y + b.Y) / 2, k = a.X <= b.X ? 17 : -17; a.X = X - k; b.X = X + k; a.Y = b.Y = Y; }
+    for (const { X, Y, colour } of spots) {
+      c.fillStyle = colour; c.strokeStyle = '#fff'; c.lineWidth = 3;
       c.beginPath(); c.arc(X, Y, 15, 0, Math.PI * 2); c.fill(); c.stroke();
       c.lineWidth = 2; c.beginPath(); c.arc(X - 5.5, Y + 2.5, 4, 0, Math.PI * 2); c.moveTo(X + 9.5, Y + 2.5); c.arc(X + 5.5, Y + 2.5, 4, 0, Math.PI * 2);
       c.moveTo(X - 5.5, Y + 2.5); c.lineTo(X - 2, Y - 4); c.lineTo(X + 4, Y - 4); c.lineTo(X + 5.5, Y + 2.5); c.moveTo(X + 4, Y - 4); c.lineTo(X + 3, Y - 7); c.stroke();

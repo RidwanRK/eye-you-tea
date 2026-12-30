@@ -21,7 +21,7 @@ describe('seats and emotes on the wire', () => {
   it('carries every emote with every other flag, in the same 16 bytes', () => {
     expect(EMOTES.length).toBeLessThanOrEqual(15);
     for (let emote = 0; emote < 16; emote++) for (let f = 0; f < 8; f++) {
-      const s = { ride: !!(f & 1), solo: !!(f & 2), sit: !!(f & 4), emote }, b = encodeState(s);
+      const s = { ride: !!(f & 1), solo: !!(f & 2), [f & 1 ? 'cycle' : 'sit']: !!(f & 4), emote }, b = encodeState(s);
       expect(b.length).toBe(16); expect(decodeState(b)).toMatchObject(s);
     }
     expect(decodeState(encodeState({ emote: 99 })).emote).toBe(15); expect(decodeState(encodeState({ emote: -3 })).emote).toBe(0);
