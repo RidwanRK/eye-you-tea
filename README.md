@@ -34,11 +34,11 @@ runs the game server (`server/worker.js`, `docs/SERVER.md`).
 
 The site is not served through GitHub Pages: GitHub Pages would serve the unbuilt source, which browsers cannot run.
 
-The first time someone enters the campus from a browser (or the first time since the pop-up was added), a pop-up shows them what there is to do, with pictures taken in the game (`data/guide/`, 560 x 315 px). It can be opened again from the start screen and the pause menu.
+The first time someone enters the campus from a browser (or the first time since the pop-up was added), a pop-up shows them what there is to do, on two pages of four, with pictures taken in the game (`data/guide/`, 560 x 315 px; the three buildings 280 x 474 px). It can be opened again from the start screen and the pause menu.
 
 ## Controls
 
-WASD move · Shift run · Space jump · Space twice vault or climb a low wall · E get on/off the motorbike · Mouse look · Wheel zoom · Enter or / chat · L labels · N mute · Esc menu · F3 performance overlay
+WASD move · Shift run · Space jump · Space twice vault or climb a low wall · E get on/off the motorbike · Mouse look · Left click strike · Wheel change weapon · Enter or / chat · L labels · N mute · Esc menu · F3 performance overlay
 
 On the motorbike: W throttle · S brake · A/D steer · Shift boost (cruise 9 m/s, boost 18 m/s). It waits by the main
 entrance, stays where you leave it (marked on the minimap), and comes back when you respawn.
@@ -46,7 +46,9 @@ E next to someone who has stopped theirs gets you on the back; E again gets off 
 E next to a bench or a chair sits you down; E again, or moving, gets you up.
 E next to one of the campus cats pets it, and it purrs; E again, or moving, stops.
 
-E at the counter of the West Shop in the CDS opens its menu: 1 to 8 buy (or the arrow keys and E), Q or walking away leaves.
+E at the counter of the West Shop in the CDS, or of the Rocket (the round brick stationery shop in the garden between the halls), opens its menu: 1 to 8 buy (or the arrow keys and E), Q or walking away leaves.
+
+A left click strikes whoever is in front of you; scrolling goes through your bare fists and the weapons you own. The camera stays at a fixed distance. At a shop counter R shows the weapons.
 
 Emotes: 1 wave · 2 salam · 3 clap · 4 cheer · 5 dance · 6 sit on the ground, or hold G, move the mouse towards one and let
 go. Moving ends them. The first four work from a chair too.
@@ -103,7 +105,8 @@ The fish are in `shared/fish.js`, the fight in `src/games/angling.js`.
 
 **Coins and the shop.** Each goal wins 5 coins, each run in the nets 1, and each panel of the glass bridge that holds under
 you 5. A shopkeeper behind the West Shop counter in the CDS sells food and tea for them: rong cha 5, dudh cha 10, DPS (dim-porota-sausage, a paratha roll) 35,
-chicken fry 50, chaap rice 60, pasta 65, khichuri chaap 70, meat box 90, and a stone for the glass bridge 80. The food you carry in your hand and eat or
+chicken fry 50, chaap rice 60, pasta 65, khichuri chaap 70, meat box 90, and a stone for the glass bridge 80. The Rocket sells stationery, tea and coffee: rong cha 5, pencil 8, dudh cha 10, pen 10, scale 15, coffee 20,
+file 25, khata 40, calculator 120. Stationery is carried in the hand for 20 seconds and then goes in the bag; it is for show, and is not kept for the next visit. The food you carry in your hand and eat or
 drink as you go, with the right hand, and others see it. Prices and winnings are together in `shared/coins.js`. The game server keeps the coins
 and does the selling (`server/purse.js`), so they need it: with `npm run dev` alone there are none (`npm run serve` has
 it). They belong to a key in your browser: clearing the site's data loses them.
@@ -117,6 +120,38 @@ moderate: `docs/SERVER.md`.
 Where the server cannot be reached the game still works, alone. Only `npm run dev`, which has no server, uses two free public MQTT
 relays instead (broker.emqx.io and broker.hivemq.com, listed at the top of `src/net-relays.js`); they are not in the published
 game, as anyone can read and write what goes through them.
+
+**Life, blows and crashes.** Everyone has 100 life, shown under the minimap, and under the name of anyone who has lost some. It
+does not come back by itself: eating and drinking does that, a part with every bite, so a meal takes about 40 seconds to do all its good.
+
+| Dish | Coins | Life |
+|---|---|---|
+| Rong cha | 5 | 5 |
+| Dudh cha | 10 | 10 |
+| Coffee | 20 | 15 |
+| DPS | 35 | 30 |
+| Chicken fry | 50 | 45 |
+| Chaap rice | 60 | 55 |
+| Pasta | 65 | 60 |
+| Khichuri chaap | 70 | 70 |
+| Meat box | 90 | 100 |
+
+Bare fists take 4. The shops sell weapons to carry in the hand, dear, and yours for good (no guns):
+
+| Shop | Weapon | Coins | Life it takes |
+|---|---|---|---|
+| Rocket | Umbrella | 150 | 7 |
+| Rocket | T-square | 240 | 9 |
+| Rocket | Steel metre scale | 380 | 13 |
+| CDS | Lathi | 320 | 11 |
+| CDS | Cricket bat | 600 | 20, and knocks them down as it takes them below half |
+| CDS | Hockey stick | 900 | 26, likewise |
+
+On the motorbike, running into a wall, a tree or another player at 7 m/s or more throws you off and costs life, more the faster it
+was (an eighth of it at a cruise, a third at full boost); a passenger falls too, and so does someone on foot who is run into. With no life
+left you lie there, and wake up at the Medical Centre with all of it and your motorbike beside you; it costs no coins. Nobody can be
+hurt by others in a mini-game or on the glass bridge, for 8 seconds after coming in or waking up (unless they strike first), or until 2.5 seconds
+after getting up. The numbers are in `shared/fight.js`. Without the game server there is nobody to hit, but walls are as hard.
 
 ## Performance
 

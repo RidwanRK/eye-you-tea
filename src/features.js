@@ -1,5 +1,5 @@
 // Everything that is not a building: boundary wall, gates, the Five Fundamentals Gate, minaret,
-// the arched screens and parapets round the ponds, courts, kiosk, kerbs, hedges and lamps.
+// the arched screens and parapets round the ponds, courts, kerbs, hedges and lamps.
 import * as THREE from 'three';
 import { seat } from './props.js';
 import { wallGeometry, glassGeometry, openingPoints, metricUV, edgeMatrix, box, cylinder } from './kit.js';
@@ -12,6 +12,7 @@ import { buildBeds } from './garden.js';
 import { buildDetails } from './details.js';
 import { buildTerraces, wallBase } from './terraces.js';
 import { boardPicture } from './details-art.js';
+import { buildRocket } from './rocket.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function buildFeatures(data, batch, col) {
@@ -30,7 +31,7 @@ export function buildFeatures(data, batch, col) {
   batch.add('plaza', flatGeometry([shapeFromRing(ccw(data.plaza))], 0.03));
   plazaGrid(data.plaza, data.buildings.find(b => b.kind === 'mosque').poly, batch);
   courts(data.courts, batch, col);
-  kiosk(data.kiosk, batch, col);
+  buildRocket(data.kiosk, batch, col);
   for (const [x, y] of data.globes) globeLamp(x, y, batch, col);
   data.flags.forEach(([x, y], i) => { const m = toM(x, y); batch.add('lines', cylinder(0.05, 8.5, 8), m); batch.add('board', boardPicture(['flagOIC', 'flagBD', 'flagIUT'][i % 3], 1.5, 0.95).translate(0.8, 7.9, 0), m); col.addCircle(x, y, 0.15); });
   for (const line of data.kerbs) polyline(line, (m, L) => put(batch, 'band', m, L + 0.1, 0.13, 0.22, L / 2, 0.065, 0));
@@ -299,17 +300,6 @@ function basketball(m, w, l, { hl, vl, ring, y, W }, batch, col) {
     put(batch, 'cream', m, 0.45, 0.1, 1.7, 9.3, 0.42, s * 7.2); for (const z of [-0.6, 0.6]) put(batch, 'cream', m, 0.38, 0.38, 0.16, 9.3, 0.19, s * 7.2 + z);
     wallLocal(col, m, 9.3, s * 7.2 - 0.7, 9.3, s * 7.2 + 0.7, 0.24); for (const z of [-0.55, 0, 0.55]) seat(col, m, 9.3, 0.47, s * 7.2 + z, [-1, 0]);
   }
-}
-
-// Round brick kiosk with a wide metal umbrella roof, in the garden between the halls.
-function kiosk(k, batch, col) {
-  const m = toM(k.x, k.y);
-  batch.add('concrete', cylinder(3.6, 0.16, 32, false), m); batch.add('concrete', cylinder(3.1, 0.3, 32, false), m);
-  batch.add('brick', cylinder(2.15, 1.45, 12).translate(0, 0.3, 0), m); batch.add('dark', cylinder(2.22, 0.12, 12, false).translate(0, 1.7, 0), m);
-  batch.add('redroof', cylinder(2.05, 1.0, 12).translate(0, 1.8, 0), m); batch.add('dark', cylinder(2.2, 0.6, 12).translate(0, 2.75, 0), m);
-  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; put(batch, 'brick', m, 0.42, 2.6, 0.42, Math.cos(a) * 2.1, 1.6, Math.sin(a) * 2.1); }
-  batch.add('sheet', cylinder(4.5, 0.75, 32, true, 0.3).translate(0, 3.0, 0), m);
-  col.addCircle(k.x, k.y, 2.4);
 }
 
 // Plaza lamp: a tall black post with one glass globe on top and four on curved arms.

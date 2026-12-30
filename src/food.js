@@ -1,4 +1,4 @@
-// What the shop in the CDS sells, as small models (the stone flies on the glass bridge too: src/games/views.js): each one mesh in one shared material, standing on y = 0.
+// What the shops sell (the CDS and the Rocket), as small models (the stone flies on the glass bridge too: src/games/views.js): each one mesh in one shared material, standing on y = 0.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { box, cylinder } from './kit.js';
@@ -26,6 +26,15 @@ const LOOKS = {
   stone: () => { const g = new THREE.IcosahedronGeometry(0.036, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)], k = 1 + 0.1 * Math.sin(x * 130 + 1) * Math.cos(z * 110) + 0.07 * Math.sin(y * 150); p.setXYZ(i, x * k * 1.15, y * k * 0.8, z * k); } g.computeVertexNormals(); return [paint(flat(g).translate(0, 0.03, 0), 0x8d8a83)]; },
   milkTea: () => tea(0xb87d4b),
   blackTea: () => tea(0x8f2f0c),
+  coffee: () => [rod(0xf4f1ea, 0.025, 0.084, 0, 0, 0, 0.034), rod(0x7a4a2a, 0.0285, 0.034, 0, 0.022, 0, 0.0325), rod(0x4a2a16, 0.031, 0.001, 0, 0.084, 0)], // in a paper cup
+  // stationery: standing up, as it is held, low down
+  pen: () => [rod(0x1d3f9a, 0.0055, 0.1, 0, 0.0, 0, 0.0055, 10), rod(0xf2f2ee, 0.0058, 0.006, 0, 0.1, 0, 0.0058, 10), rod(0x14307a, 0.0065, 0.045, 0, 0.106, 0, 0.0062, 10), slab(0x14307a, 0.003, 0.036, 0.003, 0, 0.132, 0.008)],
+  pencil: () => [rod(0xd9a53a, 0.0048, 0.15, 0, 0, 0, 0.0048, 6), rod(0xe6c79a, 0.0048, 0.018, 0, 0.15, 0, 0.0014, 6), rod(0x26262a, 0.0014, 0.005, 0, 0.168, 0, 0.0003, 6)],
+  khata: () => [slab(0xf4f1e6, 0.148, 0.204, 0.012, 0.001, 0.105, 0), slab(0x2467b8, 0.154, 0.21, 0.002, 0, 0.105, 0.007), slab(0x2467b8, 0.154, 0.21, 0.002, 0, 0.105, -0.007), slab(0x17406f, 0.008, 0.21, 0.017, -0.075, 0.105, 0),
+    ...[0.0084, -0.0084].flatMap(z => [slab(0xf6f3e8, 0.09, 0.05, 0.001, 0, 0.14, z), slab(0x2a2a2e, 0.06, 0.006, 0.0014, 0, 0.148, z), slab(0x2a2a2e, 0.06, 0.003, 0.0014, 0, 0.13, z)])],
+  file: () => [slab(0xe0a92e, 0.22, 0.3, 0.003, 0, 0.15, 0.004), slab(0xf4f1e6, 0.205, 0.285, 0.004, 0, 0.15, 0), slab(0xe0a92e, 0.22, 0.31, 0.003, 0, 0.155, -0.004), slab(0xb3202f, 0.225, 0.008, 0.013, 0, 0.2, 0)],
+  scale: () => [slab(0xe6c44a, 0.032, 0.3, 0.0025, 0, 0.15, 0), ...[1, -1].flatMap(s => Array.from({ length: 29 }, (_, i) => slab(0x26262a, i % 5 === 4 ? 0.013 : 0.007, 0.0012, 0.0004, s * (i % 5 === 4 ? 0.0095 : 0.0125), 0.01 + i * 0.01, s * 0.0015)))],
+  calculator: () => [slab(0x2b2d33, 0.08, 0.162, 0.014, 0, 0.081, 0), slab(0x9fb09a, 0.064, 0.026, 0.001, 0, 0.134, 0.0075), ...Array.from({ length: 25 }, (_, i) => slab(i === 3 || i === 4 ? 0xe07b39 : i < 10 ? 0x6a6e78 : 0xe4e4e2, 0.0105, 0.0095, 0.003, -0.027 + (i % 5) * 0.0135, 0.1 - Math.floor(i / 5) * 0.0185, 0.008))],
   chaapRice: () => [...dish(), ball(0xf6f2e6, 0.062, -0.03, 0.014, 0, 1, 0.55, 1), ...grains(0xffffff, 0.062, 0.034, 46), ...chaap(0.062, -0.02, 0.5), ...salad()],
   khichuri: () => [...dish(), ball(0xe0a92e, 0.066, -0.03, 0.014, 0, 1, 0.5, 1), ...grains(0xf0c558, 0.066, 0.033, 46), ...chaap(0.064, -0.02, 0.5), ...salad()],
   // DPS: dim, porota, sausage. A fried egg and a sausage rolled up in a porota, the lower half in paper

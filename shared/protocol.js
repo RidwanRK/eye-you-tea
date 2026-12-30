@@ -1,5 +1,5 @@
 // @ts-check
-// How a player's state travels between computers: 15 bytes instead of about 150 of JSON. The game server (Phase 3 of
+// How a player's state travels between computers: 16 bytes instead of about 150 of JSON. The game server (Phase 3 of
 // docs/ROADMAP.md) sends each player the states of those near them many times a second, so size is what lets a whole
 // university be online at once. Values are rounded to steps far finer than anyone can see, and every value is clamped
 // on the way in and on the way out: the bytes come from strangers.
@@ -18,15 +18,17 @@
 //   12     thr     0 .. 1                 1/255      throttle
 //   13     foot    0 .. 1                 1/255      a foot down
 //   14     shirt   0 .. 255
+//   15     fight   bits 0-2: the weapon in their hand, 0 for none (ARMS in shared/fight.js); bit 3: on the ground; bits 4-7: life,
+//                 15 for all of it, 0 for knocked out (written by the server, server/fights.js)
 
-/** @typedef {{ x: number, y: number, h: number, a: number, v: number, ride: boolean, solo?: boolean, sit?: boolean, emote?: number, food?: number, steer: number, lean: number, thr: number, foot: number, shirt: number }} WireState */
+/** @typedef {{ x: number, y: number, h: number, a: number, v: number, ride: boolean, solo?: boolean, sit?: boolean, emote?: number, food?: number, arm?: number, down?: boolean, life?: number, steer: number, lean: number, thr: number, foot: number, shirt: number }} WireState */
 
 // Bumped whenever a message changes shape: the server sends away a game of another version (an old copy kept by the
 // browser), asking for a reload, rather than misread it. 2: the motorbike. 3: races taken out. 4: states say when they
 // were true (the sender's clock in, the age of each state out), so others are drawn moving at an even pace. 5: plaza
-// games have lines, one per game. 6: food from the shop, and coins.
-export const PROTOCOL = 6;
-export const STATE_BYTES = 15;
+// games have lines, one per game. 6: food from the shop, and coins. 7: weapons and life.
+export const PROTOCOL = 7;
+export const STATE_BYTES = 16;
 export const RANGE = { x: 400, y: 400, h: 40, v: 25.5, steer: 0.7, lean: 0.8 };
 const TAU = Math.PI * 2;
 
@@ -54,6 +56,7 @@ export function writeState(view, at, s) {
   view.setUint8(at + 12, toU(s.thr, 0, 1, 255));
   view.setUint8(at + 13, toU(s.foot, 0, 1, 255));
   view.setUint8(at + 14, toU(s.shirt, 0, 255, 255));
+  view.setUint8(at + 15, toU(s.arm, 0, 7, 7) | (s.down ? 8 : 0) | (toU(s.life ?? 15, 0, 15, 15) << 4));
 }
 
 /** @param {DataView} view @param {number} at byte offset @returns {WireState} */
@@ -74,6 +77,9 @@ export function readState(view, at) {
     thr: view.getUint8(at + 12) / 255,
     foot: view.getUint8(at + 13) / 255,
     shirt: view.getUint8(at + 14),
+    arm: view.getUint8(at + 15) & 7,
+    down: (view.getUint8(at + 15) & 8) === 8,
+    life: view.getUint8(at + 15) >> 4,
   };
 }
 
@@ -84,8 +90,8 @@ export function decodeState(b) { return b instanceof Uint8Array && b.length === 
 
 // ---------------------------------------------------------------- messages between the game and the game server
 // Binary messages start with a type byte. Rare messages (hello, who joined, who left) are JSON text instead.
-//   to the server    STATE     [1] [stamp: u32] [state: 15]                                    = 20 bytes
-//   to a player      SNAPSHOT  [1] [server time: f64] [n: u16] n x ([id: u16] [age: u16] [state: 15])
+//   to the server    STATE     [1] [stamp: u32] [state: 16]                                    = 21 bytes
+//   to a player      SNAPSHOT  [1] [server time: f64] [n: u16] n x ([id: u16] [age: u16] [state: 16])
 //                    MINIMAP   [2] [n: u16] n x ([id: u16] [x: i16] [y: i16], whole metres) everyone, for the map
 // stamp: when the state was true, in ms on the sender's own clock (it wraps after 49 days). The server turns it into
 // its own time (server/room.js), and tells each player how old every state in a snapshot is (age, ms before the
@@ -107,7 +113,7 @@ export function decodeStateMessage(data) {
 }
 
 // A snapshot entry: who, when their state was true (server time, ms), and the state, either as values or already
-// written as its 15 bytes (the server writes each player's state once, when it arrives, and copies it after that).
+// written as its 16 bytes (the server writes each player's state once, when it arrives, and copies it after that).
 /** @typedef {{ id: number, t: number, s?: Partial<WireState>, bytes?: Uint8Array }} SnapshotEntry */
 /** @param {number} time server time in ms @param {SnapshotEntry[]} entries @returns {Uint8Array} */
 export function encodeSnapshot(time, entries) {

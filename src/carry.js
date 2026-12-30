@@ -5,16 +5,20 @@ import * as THREE from 'three';
 import { clamp, lerp } from './util.js';
 import { snapshot, blend } from './games/moves.js';
 import { FORK } from './food.js';
+import { BITES, wayOf as kindOf } from '../shared/coins.js';
 
 const ease = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const bump = (t, a, b, c, d) => ease((t - a) / (b - a)) * ease((d - t) / (d - c)); // 0 until a, 1 from b to c, 0 again after d
 const _x = new THREE.Vector3(1, 0, 0), _z = new THREE.Vector3(0, 0, 1);
 // s from one bite or sip to the next, how many there are, and when in each it reaches the mouth
-const WAYS = { drink: { every: 5.4, times: 5, at: 1.5 }, roll: { every: 4.6, times: 6, at: 1.3 }, plate: { every: 4.4, times: 9, at: 1.95 } };
+const WAYS = { drink: { every: 5.4, times: BITES.drink, at: 1.5 }, roll: { every: 4.6, times: BITES.roll, at: 1.3 }, plate: { every: 4.4, times: BITES.plate, at: 1.95 } };
 const FIRST = 0.9; // s before the first
-const wayOf = it => (it.look === 'roll' ? WAYS.roll : it.inHand ? WAYS.drink : WAYS.plate);
+const wayOf = it => WAYS[kindOf(it)];
+const KEPT = 20; // s that stationery is carried before it goes in the bag
 /** s it takes to eat or drink it all */
-export const lasts = it => { const w = wayOf(it); return FIRST + w.every * w.times; };
+export const lasts = it => { if (it.kept) return KEPT; const w = wayOf(it); return FIRST + w.every * w.times; };
+/** How many bites they have had, t seconds in. */
+export const bitten = (it, t) => { if (it.kept) return 0; const w = wayOf(it); return clamp(Math.floor((t - FIRST - w.at) / w.every) + 1, 0, w.times); };
 /** Where someone is in their meal, t seconds in: which bite, s into it, and how much is left (1 .. 0). */
 export function meal(it, t) {
   const w = wayOf(it), T = Math.max(0, t - FIRST), n = Math.min(w.times - 1, Math.floor(T / w.every)), u = t < FIRST ? 0 : T - n * w.every;
@@ -31,12 +35,12 @@ export function holdFood(A, mesh, it, t) {
   const F = A.fed ??= { at: -9, w: 0, walk: {}, held: {} }, gone = A.t - F.at; if (gone > 0.6 || gone < 0) F.w = 0; else F.w = Math.min(1, F.w + gone / IN);
   F.at = A.t; if (F.w < 1) keep(A, F.walk);
   const L = A.leftSign, { n, u, left } = meal(it, t), plate = !it.inHand, roll = it.look === 'roll', V = (x, y, z) => new THREE.Vector3(x * L, y, z), of = k => A.root.worldToLocal(A.bones[k].b.getWorldPosition(new THREE.Vector3()));
-  const up = plate ? bump(u, 1.15, 1.85, 2.15, 2.85) : roll ? bump(u, 0.45, 1.15, 1.65, 2.35) : bump(u, 0.5, 1.35, 2.25, 3.05); // how near the mouth the hand is
+  const up = it.kept ? 0 : plate ? bump(u, 1.15, 1.85, 2.15, 2.85) : roll ? bump(u, 0.45, 1.15, 1.65, 2.35) : bump(u, 0.5, 1.35, 2.25, 3.05); // how near the mouth the hand is
   // the head comes down a little to a bite, looks at the plate in between, and goes back with a sip
-  const open = plate ? bump(u, 1.55, 1.85, 1.95, 2.15) : roll ? bump(u, 0.8, 1.1, 1.25, 1.5) : 0.35 * bump(u, 1.1, 1.35, 2.2, 2.45), chew = plate ? bump(u, 2.1, 2.35, 3.9, 4.25) : roll ? bump(u, 1.45, 1.75, 3.9, 4.3) : 0;
-  const sip = !plate && !roll ? bump(u, 1.2, 1.7, 2.1, 2.7) : 0, look = plate ? 0.3 * bump(u, 0, 0.45, 1.1, 1.6) * (n % 3 === 2 ? 0.5 : 1) : 0;
+  const open = it.kept ? 0 : plate ? bump(u, 1.55, 1.85, 1.95, 2.15) : roll ? bump(u, 0.8, 1.1, 1.25, 1.5) : 0.35 * bump(u, 1.1, 1.35, 2.2, 2.45), chew = plate ? bump(u, 2.1, 2.35, 3.9, 4.25) : roll ? bump(u, 1.45, 1.75, 3.9, 4.3) : 0;
+  const sip = !it.kept && !plate && !roll ? bump(u, 1.2, 1.7, 2.1, 2.7) : 0, look = plate ? 0.3 * bump(u, 0, 0.45, 1.1, 1.6) * (n % 3 === 2 ? 0.5 : 1) : 0;
   A.turn('neck', _x, 0.06 * up - 0.05 * sip + look * 0.4); A.turn('head', _x, (roll ? 0.12 : plate ? 0.1 : 0.04) * up - 0.16 * sip + look * 0.6 + 0.012 * chew * Math.sin(A.t * 8.6));
-  A.pose('mjaw', [[_x, 0.21 * open + chew * 0.022 * (1 + Math.sin(A.t * 8.6))]]); A.chewing = true; // blink() shuts it again
+  A.pose('mjaw', [[_x, 0.21 * open + chew * 0.022 * (1 + Math.sin(A.t * 8.6))]]); A.chewing = !it.kept; // blink() shuts it again
   A.root.updateMatrixWorld(true);
 
   // the hands go with the chest as it rises, sways and leans, the mouth is wherever the head has it
@@ -72,7 +76,7 @@ export function holdFood(A, mesh, it, t) {
     // the fingers go round it, the thumb towards the face
     const along = V(lerp(0.5, 0.75, up), lerp(0.05, 0.2, up), lerp(0.95, 0.5, up)).normalize(), palm = V(0.9, 0, -0.45), grip = new THREE.Vector3(0, 0.045, 0).applyQuaternion(mesh.quaternion).add(mesh.position);
     const flat = palm.clone().addScaledVector(along, -palm.dot(along)).normalize();
-    A.reach(A.limbs.rarm, grip.addScaledVector(along, -0.088).addScaledVector(flat, -(roll ? 0.042 : 0.047)), V(-0.8, -0.9, -0.2), A.limbs.rhand, along, palm); A.curl('r', 0.52, 0.55);
+    A.reach(A.limbs.rarm, grip.addScaledVector(along, -0.088).addScaledVector(flat, -(roll ? 0.042 : 0.047)), V(-0.8, -0.9, -0.2), A.limbs.rhand, along, palm); A.curl('r', it.kept ? 0.75 : 0.52, 0.55);
   }
   if (F.w < 1) back(A, F.walk, 1 - ease(F.w));
   keep(A, F.held); A.root.updateMatrixWorld(true);

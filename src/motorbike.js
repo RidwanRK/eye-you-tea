@@ -97,11 +97,11 @@ export class Motorbike extends Bike {
     // the wheels lifted by speed bumps
     const r = this.ridden ? this.back?.y ?? 0 : bumpAt(...this.under(REAR.z)), f = this.ridden ? this.fore?.y ?? 0 : bumpAt(...this.under(FRONT.z)), base = FRONT.z - REAR.z;
     this.lift = r + ((f - r) * -REAR.z) / base;
-    this.group.position.set(this.x, this.h + this.lift, -this.y);
+    this.group.position.set(this.x, this.h + this.lift - (this.sag || 0), -this.y);
     this.group.rotation.set(this.pitch + Math.atan2(r - f, base), this.heading, this.lean);
     this.bars.rotation.y = this.steer;
     this.front.rotation.x = this.rear.rotation.x = this.spin;
-    this.stand.rotation.set(this.ridden ? 1.45 : 0, 0, this.ridden ? -0.4 : 0); // folded up while riding
+    const up = this.fold ?? (this.ridden ? 1 : 0); this.stand.rotation.set(1.45 * up, 0, -0.4 * up); // folded up while riding; fold: how far, as someone gets on or off (src/mount.js)
   }
   // Where a foot goes, in bike space (sign +1 = left): on its peg.
   pedal(sign, out) { return out.set(sign * PEG.x, PEG.y + 0.02, PEG.z); }

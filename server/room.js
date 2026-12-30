@@ -18,6 +18,7 @@ import { isEvent, wellFormed } from '../shared/games/solo.js';
 import { take } from './guard.js';
 import { PlazaGames } from './games.js';
 import { Purse, memoryBank } from './purse.js';
+import { Fights } from './fights.js';
 
 /** @typedef {import('../shared/protocol.js').WireState} WireState */
 /** @typedef {import('../shared/collision.js').Collision} Collision */
@@ -69,7 +70,7 @@ export class Room {
     this.nextId = 1; this.lastMap = 0; this.ticks = 0;
     /** @type {Line[]} */
     this.chat = [];
-    this.games = new PlazaGames(this, games); this.purse = new Purse(this, bank);
+    this.games = new PlazaGames(this, games); this.purse = new Purse(this, bank); this.fights = new Fights(this);
     /** keys of those sent away or muted by a moderator, and until when: not kept through a restart @type {Map<string, { out: number, quiet: number }>} */
     this.marks = new Map();
     this.adopted = false; // players from before a restart: their games are told that nobody rides with anybody now
@@ -103,7 +104,7 @@ export class Room {
   /** @param {Conn} conn @param {{ id: number, name?: string, shirt?: number, muted?: boolean, key?: string, wallet?: string, from?: string }} was */
   adopt(conn, was) {
     const p = this.player(was.id, conn, was.name || '', was.shirt || 0, this.now()); p.muted = !!was.muted; p.key = was.key || ''; p.wallet = was.wallet || ''; p.from = was.from || ''; this.adopted = true;
-    this.players.set(was.id, p);
+    this.players.set(was.id, p); if (p.wallet) { this.purse.armed(p); this.fights.back(p); }
     this.nextId = Math.max(this.nextId, was.id + 1);
   }
 
@@ -114,7 +115,7 @@ export class Room {
   leave(id) {
     const p = this.players.get(id); if (!p) return;
     this.alight(p, 'gone'); this.alight(this.players.get(p.pillion), 'gone');
-    this.players.delete(id);
+    this.players.delete(id); this.fights.gone(p);
     if (!this.games.keep(p, this.now())) this.games.leave(id);
     if (p.name) this.broadcast(JSON.stringify({ t: 'leave', id }));
   }
@@ -132,7 +133,7 @@ export class Room {
     if (p.on) return; // on the back of a motorbike they are where it is, whatever their game still says
     const s = m.s, ok = this.plausible(p, s, now);
     if (ok === 'wait') return; // on its way back to the glass bridge
-    if (ok) { this.purse.check(p, s); p.s = s; p.at = now; p.t = this.when(p, m.stamp, now); p.bytes = encodeState(s); this.games.moved(p, now); this.carry(p, now); }
+    if (ok) { this.purse.check(p, s); this.fights.check(p, s); p.s = s; p.at = now; p.t = this.when(p, m.stamp, now); p.bytes = encodeState(s); this.games.moved(p, now); this.carry(p, now); }
     else {
       p.strikes = p.strikes.filter(t => now - t < STRIKE_WINDOW); p.strikes.push(now);
       if (p.strikes.length > STRIKES) this.kick(id, 'moved where no one can', true);
@@ -157,6 +158,7 @@ export class Room {
     else if (m.t === 'wallet') this.purse.open(p, m.key);
     else if (m.t === 'buy') this.purse.buy(p, m.item);
     else if (m.t === 'sell') this.purse.sell(p);
+    else if (m.t === 'fight') this.fights.text(p, m);
     else if (m.t === 'game' && m.g === 'sport') this.sport(p, m);
     else if (m.t === 'game' && p.name) this.games.text(p, m);
     else if (m.t === 'ping' && typeof m.c === 'number') p.conn.send(JSON.stringify({ t: 'pong', c: m.c, s: this.now() }));
@@ -183,7 +185,7 @@ export class Room {
   board(p, id) {
     const now = this.now(), d = typeof id === 'number' ? this.players.get(id) : undefined;
     const no = (/** @type {string} */ why) => p.conn.send(JSON.stringify({ t: 'ride', no: why }));
-    if (!p.name || !p.s || p.on || p.s.ride || p.warp && now < p.warp.until || this.games.featured().has(p.id)) return no('busy');
+    if (!p.name || !p.s || p.on || p.s.ride || p.s.down || p.warp && now < p.warp.until || this.games.featured().has(p.id)) return no('busy');
     if (now - p.boarded < PILLION.gap) return no('soon');
     if (!d || d === p || !d.name || !d.s?.ride) return no('gone');
     if (d.pillion) return no('taken');
@@ -194,7 +196,7 @@ export class Room {
     this.carry(d, now);
   }
   /** Off the back of a motorbike, if on one. why: 'self', 'stopped' (the driver got off), 'gone' (one of them left),
-   * 'called' (to the glass bridge) @param {Player | undefined} p @param {string} why */
+   * 'called' (to the glass bridge), 'fell' (off it, with the driver) @param {Player | undefined} p @param {string} why */
   alight(p, why) {
     if (!p?.on) return;
     const d = this.players.get(p.on); if (d) d.pillion = 0;
@@ -203,8 +205,8 @@ export class Room {
   /** The driver has moved: their passenger with them, or off if the driver has got off. @param {Player} d @param {number} now */
   carry(d, now) {
     const p = d.pillion ? this.players.get(d.pillion) : undefined; if (!p || !p.s || !d.s) return;
-    if (!d.s.ride) { this.alight(p, 'stopped'); return; }
-    p.s = { ...p.s, x: d.s.x, y: d.s.y, h: d.s.h, a: d.s.a, v: 0, ride: false, solo: false, sit: false, emote: 0, food: 0 };
+    if (!d.s.ride) { this.alight(p, d.s.down ? 'fell' : 'stopped'); return; }
+    p.s = { ...p.s, x: d.s.x, y: d.s.y, h: d.s.h, a: d.s.a, v: 0, ride: false, solo: false, sit: false, emote: 0, food: 0, arm: 0, down: false };
     p.at = now; p.t = Math.max(p.t + 1, d.t); p.bytes = encodeState(p.s);
   }
   /** To a newcomer (if anyone rides with anyone), or to everyone. @param {Player} [to] */
@@ -298,7 +300,7 @@ export class Room {
       if (p.sent.size > near.length) for (const [id, e] of p.sent) if (e.tick !== tick) p.sent.delete(id); // no longer near: sent in full if they come back
       if (out.length) p.conn.send(encodeSnapshot(now, out));
     }
-    this.games.tick(now);
+    this.games.tick(now); this.fights.tick(now);
     if (now - this.lastMap >= MAP_EVERY) {
       for (const p of [...this.players.values()]) if (now - p.window > IDLE) this.kick(p.id, 'nothing heard for a while', true); // gone without a word, or only taking up a place
       this.lastMap = now; this.broadcast(encodeMinimap(placed.map(q => ({ id: q.id, x: /** @type {WireState} */ (q.s).x, y: /** @type {WireState} */ (q.s).y }))));

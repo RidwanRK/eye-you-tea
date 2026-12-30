@@ -17,6 +17,8 @@ import { Petting } from './modes/petting.js';
 import { Emotes } from './emote-wheel.js';
 import { CLIMB } from './emotes.js';
 import { Shop } from './shop.js';
+import { Fights } from './fights.js';
+import { Fallen } from './modes/fallen.js';
 import { Collision } from '../shared/collision.js';
 import { loadCharacter } from './character.js';
 import { loadMotion } from './motion.js';
@@ -41,10 +43,10 @@ const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
 const bar = $('bar').firstElementChild, loadTxt = $('loadtxt');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SHORT = { ab1: 'Acad 1', ab2: 'Acad 2', ab3: 'Acad 3', north_hall: 'North Hall', south_hall: 'South Hall', ub_hall: 'UB Hall', mosque: 'Mosque', cafeteria: 'Cafeteria', auditorium: 'Auditorium', admin: 'Admin', students_centre: 'Gym', cds: 'CDS', female_hall: 'Female Hall', east_field: 'Field', gate5: 'Five Gates', main_gate: 'Main Gate', courts: 'Courts', tree_park: 'Tree Park' };
+const SHORT = { ab1: 'Acad 1', ab2: 'Acad 2', ab3: 'Acad 3', north_hall: 'North Hall', south_hall: 'South Hall', ub_hall: 'UB Hall', mosque: 'Mosque', cafeteria: 'Cafeteria', auditorium: 'Auditorium', admin: 'Admin', students_centre: 'Gym', cds: 'CDS', rocket: 'Rocket', female_hall: 'Female Hall', east_field: 'Field', gate5: 'Five Gates', main_gate: 'Main Gate', courts: 'Courts', tree_park: 'Tree Park' };
 
 let grass = null, fans, rooms = [], cats, fish;
-let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, net, others, chat, freeRoam, games, pillion, sitting, emotes, shop, petting;
+let renderer, scene, camera, composer, csm, water, vegGroup, data, landmarks, col, player, hud, character, bike, net, others, chat, freeRoam, games, pillion, sitting, emotes, shop, petting, fights;
 let presetName, preset, state = 'loading', flyT = 0, trans = null, mode = null, perf, benching = false, frameNo = 0, compiling = 0;
 const audio = new Ambience();
 const clock = new THREE.Timer();
@@ -127,13 +129,17 @@ async function boot() {
   // petting the campus cats
   petting = new Petting({ cats, player, hud, audio, audioEnv, toast, col, games, pillion, sitting, setMode, getMode: () => mode, freeRoam });
   freeRoam.g.petting = games.g.petting = petting; others.cats = cats;
-  // the shopkeeper in the CDS, and the coins won in the mini-games to pay them with
+  // the shopkeepers in the CDS and the Rocket, and the coins won in the mini-games to pay them with
   shop = new Shop({ net, scene, camera, player, others, character, hud, audio, audioEnv, toast, $, games, data, useSun, setMode, getMode: () => mode, freeRoam });
   shop.g.sitting = sitting; freeRoam.g.shop = games.g.shop = shop;
   emotes = new Emotes({ player, sitting, $, setMode, getMode: () => mode, freeRoam });
+  // blows, crashes and life
+  const fallen = new Fallen({ player, hud, audio, audioEnv, col, sfx: games.sfx, setMode, freeRoam });
+  fights = new Fights({ net, player, others, games, shop, emotes, fallen, pillion, col, toast, $, setMode, getMode: () => mode, freeRoam, breakable: [pillion, sitting, petting, shop] });
+  shop.g.fights = fights;
   // other explorers to bump into: those near, on the same level, and not in a game alone (it is theirs, and the next to
-  // play it stands where they do)
-  player.crowd = () => { if (games.packed()) return []; const out = []; for (const p of net.peers.values()) if (p.play && p.s && !p.s.solo && !pillion.isPassenger(p.id) && Math.abs(p.s.h - player.sim.h) < 1.2) out.push(p.s); return out; };
+  // play it stands where they do), nor lying on the ground
+  player.crowd = () => { if (games.packed()) return []; const out = []; for (const p of net.peers.values()) if (p.play && p.s && !p.s.solo && !pillion.isPassenger(p.id) && Math.abs(p.s.h - player.sim.h) < 1.2) { if (p.s.down) continue; p.s.id = p.id; out.push(p.s); } return out; };
   player.onBump = hit => audio.bump(hit);
   character.onStep = speed => audio.step(surfaceAt(player.x, player.y), speed);
   wireUI();
@@ -290,6 +296,7 @@ function buildSurfaceGrid() {
   for (const p of data.paved) { g.beginPath(); for (const r of [p.outer, ...p.holes]) r.forEach((q, i) => { const [a, b] = tr(q); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.fillStyle = '#f00'; g.fill('evenodd'); }
   for (const c of data.courts) poly(c.slab, '#f00');
   for (const a of data.aprons) poly(a, '#f00');
+  { const [a, b] = tr([data.kiosk.x, data.kiosk.y]); g.beginPath(); g.arc(a, b, 3.6, 0, 7); g.fill(); } // the steps round the Rocket
   g.strokeStyle = '#f00'; for (const p of data.paths) { g.lineWidth = p.w + 0.6; g.beginPath(); p.pts.forEach((q, i) => { const [a, b] = tr(q); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.stroke(); }
   for (const t of data.terraces) poly(t.ring, t.top === 'grass' ? '#000' : '#f00'); // the raised promenade and apron are paved
   for (const b of data.buildings) if (['arcade', 'cafeteria', 'mosque', 'academic', 'admin', 'auditorium', 'student', 'link', 'longshed', 'medical'].includes(b.kind)) poly(b.poly, '#f00');
@@ -332,7 +339,7 @@ const onCampusNow = () => ['enter', 'play', 'pause'].includes(state);
 function myState() {
   if (!onCampusNow()) return null;
   const b = bike, still = state === 'pause';
-  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, solo: !!games?.sports.playing(), steer: b.steer, lean: b.lean, thr: still ? 0 : b.throttle, foot: b.footDown, shirt: settings.shirt, aboard: !!pillion?.aboard, sit: !!sitting?.on, emote: player.sim.climb ? CLIMB : player.emote, food: shop?.holding || 0 };
+  return { name: settings.name, x: player.x, y: player.y, h: player.h, a: player.heading, v: still ? 0 : player.speed, ride: player.riding, solo: !!games?.sports.playing(), steer: b.steer, lean: b.lean, thr: still ? 0 : b.throttle, foot: b.footDown, shirt: settings.shirt, aboard: !!pillion?.aboard, sit: !!sitting?.on, emote: player.sim.climb ? CLIMB : player.emote, food: shop?.holding || 0, arm: fights?.inHand || 0, down: !!fights?.down };
 }
 function startNet() {
   net = new Net(myState); hud.peers = net.peers;
@@ -355,7 +362,14 @@ function showOnline() {
 function openGuide(entering) {
   if (entering) { settings.guided = true; saveSettings(); }
   show('guide'); show('btnGuideGo', entering); show('btnGuideClose', !entering);
-  $('guide').firstElementChild.scrollTop = 0; $(entering ? 'btnGuideGo' : 'btnGuideClose').focus({ preventScroll: true });
+  turnGuide(0); $(entering ? 'btnGuideGo' : 'btnGuideClose').focus({ preventScroll: true });
+}
+// Its two pages: the arrow at the side, or the arrow keys, go from one to the other.
+function turnGuide(page) {
+  const had = [$('btnGuidePrev'), $('btnGuideNext')].includes(document.activeElement);
+  $('guide').querySelectorAll('ul').forEach((ul, i) => ul.classList.toggle('off', i !== page));
+  show('btnGuidePrev', page === 1); show('btnGuideNext', page === 0); $('guidePage').textContent = `Page ${page + 1} of 2`;
+  $('guide').querySelector('.box').scrollTop = 0; if (had) $(page ? 'btnGuidePrev' : 'btnGuideNext').focus({ preventScroll: true });
 }
 
 function startGame() {
@@ -371,12 +385,25 @@ function startGame() {
   mode.enter();
 }
 
-function lockPointer() {
+// Asks the browser for the mouse. Browsers turn that down for a second or so after Esc has let go of it, and without a
+// recent click or key press: so it is asked for again for a while (lockFailed), and by the next click or key. Until it is
+// granted, dragging looks around; that is also what is left where the mouse cannot be captured at all.
+let lockUntil = 0, lockTimer = 0, lockWorks = false; // ask again until then (ms), the next asking, whether it has ever been granted
+function lockPointer() { lockUntil = performance.now() + 2500; askLock(); }
+function askLock() {
+  clearTimeout(lockTimer);
+  if (document.pointerLockElement || (state !== 'play' && state !== 'enter')) return;
   const el = renderer.domElement;
-  try {
-    const p = el.requestPointerLock && el.requestPointerLock();
-    if (p && p.catch) p.catch(() => { player.dragLook = true; showLookHint(); });
-  } catch (e) { player.dragLook = true; showLookHint(); }
+  if (!el.requestPointerLock) { lockUntil = 0; lockFailed(); return; }
+  try { el.requestPointerLock()?.catch?.(() => {}); } catch { lockFailed(); } // a refusal also comes as pointerlockerror
+}
+function lockFailed() {
+  if (document.pointerLockElement || (state !== 'play' && state !== 'enter')) return;
+  const first = !player.dragLook; player.dragLook = true;
+  clearTimeout(lockTimer);
+  if (performance.now() < lockUntil) lockTimer = setTimeout(askLock, 250);
+  else if (lockWorks) { $('look').textContent = 'Click to look around'; show('look'); setTimeout(() => show('look', false), 4000); }
+  if (first && !lockWorks) showLookHint();
 }
 function showLookHint() { $('look').textContent = 'Drag with the mouse to look around'; show('look'); setTimeout(() => show('look', false), 4000); }
 
@@ -419,10 +446,11 @@ function wireUI() {
   picker($('looks'));
   $('startForm').onsubmit = e => { e.preventDefault(); if (state !== 'start') return; if (settings.guided) startGame(); else openGuide(true); };
   $('btnGuideGo').onclick = () => { if (state === 'start') startGame(); };
+  $('btnGuidePrev').onclick = () => turnGuide(0); $('btnGuideNext').onclick = () => turnGuide(1);
   $('btnGuide').onclick = $('btnGuide2').onclick = () => openGuide(false);
   if (room !== 'main') { $('roomTxt').textContent = `Room: ${room}`; show('roomTxt'); }
   $('btnResume').onclick = resume;
-  $('btnRespawn').onclick = () => { if (mode !== freeRoam) { player.mask = 0; setMode(freeRoam); } player.respawn(); resume(); };
+  $('btnRespawn').onclick = () => { if (fights.out) { resume(); return; } if (mode !== freeRoam) { player.mask = 0; setMode(freeRoam); } player.respawn(); resume(); };
   const open = id => () => { show(id); fillSettings(); const b = $(id).querySelector('button'); b && b.focus(); };
   for (const [b, id] of [['btnSettings', 'settings'], ['btnSettings2', 'settings'], ['btnControls', 'controls'], ['btnControls2', 'controls'], ['btnCredits', 'credits'], ['btnCredits2', 'credits']]) $(b).onclick = open(id);
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { closePanels(); (state === 'pause' ? $('btnResume') : $('btnStart')).focus(); });
@@ -434,16 +462,30 @@ function wireUI() {
   $('setBubbles').onchange = e => { settings.bubbles = e.target.checked; saveSettings(); chat.apply(); };
   $('setVol').oninput = e => { settings.volume = +e.target.value; settings.muted = settings.volume === 0; saveSettings(); audio.applyVolume(); };
   hud.setLabels(settings.labels);
+  document.addEventListener('pointerlockerror', lockFailed);
   document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement) {
+      clearTimeout(lockTimer); lockWorks = true; player.dragLook = false; show('look', false);
+      if (state !== 'play' && state !== 'enter') document.exitPointerLock(); // granted after the menu was opened again
+      return;
+    }
     // Esc in the chat box also lets go of the mouse: that closes the box, and is no reason to pause
-    if (!document.pointerLockElement && state === 'play' && !player.dragLook) { if (chat.typing || performance.now() - chat.closedAt < 400) chat.close(); else pause(); }
+    if (state === 'play' && !player.dragLook) { if (chat.typing || performance.now() - chat.closedAt < 400) chat.close(); else pause(); }
   });
-  // a left click in a mini-game's pink circle registers for it (or leaves its line), while the mouse is captured
-  renderer.domElement.addEventListener('mousedown', e => { if (e.button === 0 && state === 'play' && document.pointerLockElement && !emotes.click()) games.click(); });
-  renderer.domElement.addEventListener('click', () => { if (state === 'play' && !document.pointerLockElement && !player.dragLook) lockPointer(); });
+  // a left click in a mini-game's pink circle registers for it (or leaves its line), and strikes elsewhere, while the mouse is captured
+  renderer.domElement.addEventListener('mousedown', e => { if (e.button === 0 && state === 'play' && document.pointerLockElement && !emotes.click() && !games.click()) fights.strike(); });
+  let downAt = [0, 0]; renderer.domElement.addEventListener('mousedown', e => { downAt = [e.clientX, e.clientY]; });
+  renderer.domElement.addEventListener('click', e => {
+    if (state !== 'play' || document.pointerLockElement) return;
+    if (player.dragLook && !lockWorks && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 5) fights.strike(); // where the mouse cannot be captured: a click that is not a drag
+    lockPointer();
+  });
+  renderer.domElement.addEventListener('wheel', e => { if (state !== 'play') return; e.preventDefault(); if (!chat.typing) fights.scroll(e); }, { passive: false }); // the weapon in my hand
   addEventListener('keydown', e => {
     if (e.code === 'Escape') { if (state === 'play' || state === 'enter') pause(); else if (state === 'pause' && !panelsOpen()) resume(); else closePanels(); }
+    if (['ArrowLeft', 'ArrowRight'].includes(e.code) && !$('guide').classList.contains('hidden')) turnGuide(e.code === 'ArrowRight' ? 1 : 0);
     if (state !== 'play') return;
+    if (lockWorks && !document.pointerLockElement && !e.repeat && !chat.typing && e.code !== 'Escape') lockPointer(); // back from the menu with Esc: any key takes the mouse again
     if (['Enter', 'NumpadEnter', 'Slash'].includes(e.code) && !e.repeat) { e.preventDefault(); chat.open(); return; } // kept out of the box: it opens empty
     if (shop.key(e) || emotes.key(e) || pillion.key(e) || petting.key(e) || sitting.key(e) || games.key(e)) return;
     if (e.code === 'KeyE' && !e.repeat) player.use();
@@ -500,7 +542,7 @@ function frame() {
   others.update(dt, net.peers, onCampusNow());
   pillion?.follow(dt); // on the back of a motorbike that has just been moved
   games?.update(dt, real);
-  shop?.tick(dt, state === 'play');
+  shop?.tick(dt, state === 'play'); fights?.tick(dt, state === 'play');
   chat?.update();
   if (grass && player) grass.update(player.x, player.y);
   fans.userData.turn(dt, camera.position.x, -camera.position.z);
@@ -547,7 +589,7 @@ window.EYT = {
     const j = col.toJSON(), glass = new Set(games?.glass.panels.map(it => it.ring)); j.flats = j.flats.filter(f => !glass.has(f.ring)); return j;
   },
   walk(code, on = true) { on ? player.keys.add(code) : player.keys.delete(code); player.enabled = true; },
-  get games() { return games; }, get pillion() { return pillion; }, get sitting() { return sitting; }, get emotes() { return emotes; }, get shop() { return shop; }, get petting() { return petting; }, get cats() { return cats; }, get audio() { return audio; }, get col() { return col; },
+  get games() { return games; }, get pillion() { return pillion; }, get sitting() { return sitting; }, get emotes() { return emotes; }, get shop() { return shop; }, get petting() { return petting; }, get fights() { return fights; }, get mode() { return mode; }, get cats() { return cats; }, get audio() { return audio; }, get col() { return col; },
   get player() { return player; }, get bike() { return bike; }, get character() { return character; }, get net() { return net; }, get others() { return others; }, get state() { return state; },
 };
 

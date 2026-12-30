@@ -9,22 +9,22 @@ export class FreeRoam {
   constructor(g) { this.g = g; this.prompt = ''; this.hint = 0; }
 
   enter() {
-    this.g.player.onEvent = e => this.bikeSays(e);
+    this.on = true; this.g.player.onEvent = e => this.bikeSays(e);
     this.hint = 10; this.g.$('hint').style.opacity = 1; // the controls, at the bottom, for the first ten seconds
   }
 
   update(dt, real) {
     const { player, hud, audio, $ } = this.g;
-    player.update(real);
+    player.update(real); if (!this.on) return; // that was a crash: another mode has taken over (src/modes/fallen.js)
     hud.update(player);
-    const rider = this.g.pillion?.near(), cat = this.g.petting?.near(), text = this.g.shop?.near() ? (this.g.shop.selling ? 'Sell your fish, or buy food, tea and stones' : 'Buy food, tea and stones') : rider ? `Ride with ${rider.name}` : cat ? 'Pet the cat' : this.g.sitting?.near() ? 'Sit down' : player.nearBike ? 'Ride the motorbike' : '';
+    const rider = this.g.pillion?.near(), cat = this.g.petting?.near(), text = this.g.shop?.here()?.offer() || (rider ? `Ride with ${rider.name}` : cat ? 'Pet the cat' : this.g.sitting?.near() ? 'Sit down' : player.nearBike ? 'Ride the motorbike' : '');
     if (text !== this.prompt) { this.prompt = text; if (text) $('promptTxt').textContent = text; $('prompt').classList.toggle('show', !!text); }
-    audio.update(dt, { ...this.g.audioEnv(), roll: player.riding ? player.speed : 0, engine: player.riding ? { v: player.speed, thr: player.bike.throttle } : null });
+    audio.update(dt, { ...this.g.audioEnv(), roll: player.riding ? player.speed : 0, engine: player.riding && !player.mount?.busy ? { v: player.speed, thr: player.bike.throttle } : null });
     if (this.hint > 0 && (this.hint -= dt) <= 0) $('hint').style.opacity = 0;
   }
 
   exit() {
-    this.g.player.onEvent = null;
+    this.on = false; this.g.player.onEvent = null;
     this.prompt = ''; this.g.$('prompt').classList.remove('show');
   }
 

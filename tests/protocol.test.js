@@ -6,9 +6,9 @@ const state = { x: 123.456, y: -78.9, h: 4.21, a: 2.5, v: 17.3, ride: true, stee
 const angle = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 describe('player state', () => {
-  it('is 15 bytes', () => {
-    expect(STATE_BYTES).toBe(15);
-    expect(encodeState(state).length).toBe(15);
+  it('is 16 bytes', () => {
+    expect(STATE_BYTES).toBe(16);
+    expect(encodeState(state).length).toBe(16);
   });
 
   it('comes back within half a step of what went in', () => {
@@ -32,6 +32,11 @@ describe('player state', () => {
     }
   });
 
+  it('carries the weapon in hand, being on the ground, and life: all of it unless said', () => {
+    for (let arm = 0; arm < 8; arm++) for (let life = 0; life < 16; life++) for (const down of [true, false]) expect(decodeState(encodeState({ ...state, arm, life, down }))).toMatchObject({ arm, life, down, ride: true, shirt: 7 });
+    expect(decodeState(encodeState(state))).toMatchObject({ arm: 0, life: 15, down: false });
+  });
+
   it('turns any heading into 0 .. 2 pi, the same way round', () => {
     for (const a of [-0.1, -7, 6.3, 100]) expect(angle(decodeState(encodeState({ a })).a, a)).toBeLessThan(1e-4);
   });
@@ -43,12 +48,12 @@ describe('player state', () => {
     expect(decodeState(encodeState({ x: '1; drop table', ride: 'yes' })).x).toBeCloseTo(0, 1);
   });
 
-  it('reads any 15 bytes as a state within range, and refuses anything else', () => {
-    expect(decodeState(new Uint8Array(14))).toBe(null);
-    expect(decodeState(new Uint8Array(16))).toBe(null);
+  it('reads any 16 bytes as a state within range, and refuses anything else', () => {
+    expect(decodeState(new Uint8Array(15))).toBe(null);
+    expect(decodeState(new Uint8Array(17))).toBe(null);
     expect(decodeState('not bytes')).toBe(null);
     for (let n = 0; n < 2000; n++) {
-      const d = decodeState(Uint8Array.from({ length: 15 }, () => Math.floor(Math.random() * 256)));
+      const d = decodeState(Uint8Array.from({ length: 16 }, () => Math.floor(Math.random() * 256)));
       expect(Math.abs(d.x)).toBeLessThanOrEqual(400); expect(Math.abs(d.y)).toBeLessThanOrEqual(400);
       expect(d.h).toBeGreaterThanOrEqual(0); expect(d.h).toBeLessThanOrEqual(40);
       expect(d.a).toBeGreaterThanOrEqual(0); expect(d.a).toBeLessThan(Math.PI * 2);
@@ -59,14 +64,14 @@ describe('player state', () => {
 });
 
 describe('messages', () => {
-  it('carries the time a state was true on the sender\'s clock, in 20 bytes', () => {
+  it('carries the time a state was true on the sender\'s clock, in 21 bytes', () => {
     const m = encodeStateMessage(state, 123456.7);
-    expect(m.length).toBe(20);
+    expect(m.length).toBe(21);
     const d = decodeStateMessage(m);
     expect(d.stamp).toBe(123456); expect(d.s.x).toBeCloseTo(state.x, 1);
     expect(decodeStateMessage(encodeStateMessage(state, 2 ** 32 + 5)).stamp).toBe(5); // wraps after 49 days
     expect(decodeStateMessage(encodeStateMessage(state)).stamp).toBe(0);
-    expect(decodeStateMessage(m.slice(0, 19))).toBe(null);
+    expect(decodeStateMessage(m.slice(0, 20))).toBe(null);
     expect(decodeStateMessage(new Uint8Array(16))).toBe(null); // the old 16-byte message
   });
 

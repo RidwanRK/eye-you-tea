@@ -52,7 +52,11 @@ export class Sfx {
   whistle() { const c = this.ctx; if (!c) return; for (const [at, len] of [[0, 0.16], [0.22, 0.38]]) { this.note('sine', 3150, at, len, 0.05); this.note('square', 3170, at, len, 0.012); } }
   clang() { for (const [f, v] of [[523, 0.09], [1047, 0.05], [1568, 0.035], [2350, 0.02]]) this.note('sine', f, 0, 1.4, v); this.noise(0, 0.05, 0.15, 2000, 6000); }
   swish() { this.noise(0, 0.5, 0.12, 900, 2800); }
-  smack() { this.note('sine', [220, 90], 0, 0.1, 0.18); this.noise(0, 0.07, 0.22, 500, 2000); }
+  smack(v = 1) { this.note('sine', [220, 90], 0, 0.1, 0.18 * v); this.noise(0, 0.07, 0.22 * v, 500, 2000); }
+  // blows and crashes (src/fights.js): through the air, a flat thing landing, a motorbike running into something
+  swing(v = 1) { if (v > 0.02) this.noise(0.05, 0.22, 0.12 * v, 500, 1900); }
+  slap(v = 1) { this.noise(0, 0.06, 0.24 * v, 2200, 7000); this.note('triangle', [1700, 1250], 0, 0.12, 0.05 * v); }
+  crash(v = 1) { if (v <= 0.02) return; this.noise(0, 0.45, 0.4 * v, 300, 2400); this.noise(0.03, 0.7, 0.14 * v, 2500, 8000); this.note('sine', [110, 40], 0, 0.3, 0.3 * v); for (let i = 0; i < 5; i++) this.note('triangle', 500 + Math.random() * 1400, 0.05 + i * 0.07, 0.14, 0.05 * v); }
   ooh() { this.noise(0, 1.1, 0.05, 250, 700); this.note('sine', [260, 200], 0, 1.0, 0.02); }
   thud(v = 1) { this.note('sine', [130, 60], 0, 0.1, 0.12 * v); this.noise(0, 0.04, 0.08 * v, 300, 1200); }
   clatter() { for (let i = 0; i < 5; i++) this.note('triangle', 700 + Math.random() * 900, i * 0.035, 0.09, 0.06); this.noise(0, 0.25, 0.12, 900, 3000); }

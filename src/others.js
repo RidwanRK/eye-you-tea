@@ -3,17 +3,19 @@
 // BUBBLE_RANGE metres). In a mini-game, contestants have their number by their name, greyed once out (badge: set by
 // src/games/plaza-games.js). Some are left out while they play a game alone, or while you do, or
 // shown in their game by it instead (hide, staged: set by src/games/sports.js).
+// Under the name is how much life they have left, once it is not all there (src/fights.js draws their weapons, blows and falls).
 // A passenger is drawn on the motorbike their driver is drawn on, mine included (driverOf, myBike: set by
 // src/modes/pillion.js).
 import * as THREE from 'three';
 import { Motorbike } from './motorbike.js';
 import { clamp } from './util.js';
-import { bikeGround } from '../shared/sim.js';
+import { bikeGround, PARK_LEAN } from '../shared/sim.js';
 import { perform, ledge, EMOTES, PET, CLIMB } from './emotes.js';
 import { MENU } from '../shared/coins.js';
 import { food } from './food.js';
 import { holdFood, letGo } from './carry.js';
 import { lookOf } from './looks.js';
+import { Mount } from './mount.js';
 import { M } from './materials.js';
 
 const TAG_RANGE = 70, BUBBLE_RANGE = 40, BUBBLE_FOR = 6000;
@@ -46,8 +48,10 @@ export class Others {
     const c = spare < 0 ? this.character.spawn(null, look) : this.people.splice(spare, 1)[0]; this.character.clothe(c, p.s.shirt);
     c.standUp(); c.root.rotation.order = 'YXZ'; c.root.visible = true; this.group.add(c.root);
     const tag = document.createElement('div'); tag.className = 'tag'; tag.style.setProperty('--c', shirtColor(p.s.shirt)); this.layer.appendChild(tag);
-    const bub = document.createElement('div'), no = document.createElement('span'), nm = document.createElement('span'); bub.className = 'bub'; no.className = 'no'; tag.append(bub, no, nm);
-    const o = { p, c, tag, bub, no, nm, bike: null, x: p.s.x, y: p.s.y, h: p.s.h, up: 0, a: p.s.a, v: 0, tall: 2, riding: false, shadow: true, shirt: p.s.shirt, slot: this.slot++, acc: 0, fresh: true, food: 0, meal: null, ate: 0 };
+    const bub = document.createElement('div'), no = document.createElement('span'), nm = document.createElement('span'), hp = document.createElement('i'); hp.className = 'hp'; bub.className = 'bub'; no.className = 'no'; tag.append(bub, no, nm, hp);
+    const o = { p, c, tag, bub, no, nm, hp, life: 15, posed: false, // life: as in their state; posed: their limbs were moved in this frame
+      bike: null, x: p.s.x, y: p.s.y, h: p.s.h, up: 0, a: p.s.a, v: 0, tall: 2, riding: false, shadow: true, shirt: p.s.shirt, slot: this.slot++, acc: 0, fresh: true, food: 0, meal: null, ate: 0,
+      mount: null, trail: [] }; // getting on a motorbike or off it (src/mount.js); where they stood in the last moments, on foot
     this.castShadow(o, true); this.shown.set(p.id, o); return o;
   }
   remove(id) {
@@ -65,7 +69,7 @@ export class Others {
   }
   dropBike(o) {
     if (!o.bike) return;
-    this.group.remove(o.bike.group); this.bikes.push(o.bike); o.bike = null;
+    o.bike.fold = o.bike.sag = undefined; this.group.remove(o.bike.group); this.bikes.push(o.bike); o.bike = null;
   }
   castShadow(o, on) {
     o.shadow = on;
@@ -107,33 +111,48 @@ export class Others {
     // the limbs: every frame close by, else every second or fourth frame, players taking turns so frames even out
     o.acc += dt;
     const every = d < NEAR ? 1 : d < MID ? 2 : 4, limbs = drawn && (o.fresh || (this.frame + o.slot) % every === 0), step = o.acc;
-    if (limbs) { o.acc = 0; o.fresh = false; } // a student new here (or passed on from someone who left) is posed at once
+    o.posed = limbs; if (limbs) { o.acc = 0; o.fresh = false; } // a student new here (or passed on from someone who left) is posed at once
 
+    if (o.mount && (d > MID || s.down)) o.mount = null; if (o.mount) o.fresh = true; // every frame
     const driver = this.driverOf?.(p.id), on = driver ? this.myBike(driver) || this.shown.get(driver)?.bike : null; // null too while the driver is still drawn on foot
     if (on) {
-      this.dropBike(o); this.carry(o, 0); o.x = on.x; o.y = on.y; o.h = on.h; o.a = on.heading; o.up = 0; o.riding = true;
-      root.position.copy(on.group.position); root.rotation.copy(on.group.rotation);
-      if (limbs) o.c.pillion(step, on);
+      this.dropBike(o); this.carry(o, 0); this.getOn(o, on, d, true); o.x = on.x; o.y = on.y; o.h = on.h; o.a = on.heading; o.up = 0; o.riding = true;
+      if (!this.mounting(o, dt, true)) { root.position.copy(on.group.position); root.rotation.copy(on.group.rotation); if (limbs) o.c.pillion(step, on); }
     } else if (s.ride) {
       this.carry(o, 0);
       if (!o.bike) { o.bike = this.bikes.pop() || new Motorbike(this.bikeMats); o.bike.group.visible = drawn; o.bike.group.traverse(m => { if (m.isMesh) m.castShadow = o.shadow; }); this.group.add(o.bike.group); }
       const b = o.bike; b.ridden = true; b.x = o.x; b.y = o.y; b.heading = o.a; b.v = o.v;
       const [gh, pitch] = bikeGround(this.col, o.x, o.y, o.a, s.h); b.h = o.h = gh; b.pitch = pitch; // on the ground under its tyres, as their own computer has it
       b.steer += (s.steer - b.steer) * ease(9); b.lean += (s.lean - b.lean) * ease(9); b.throttle += (s.thr - b.throttle) * ease(8); b.footDown += (s.foot - b.footDown) * ease(8);
-      b.roll(dt); b.sync(); root.position.copy(b.group.position); root.rotation.copy(b.group.rotation); o.riding = true;
-      if (limbs) o.c.ride(step, b);
+      this.getOn(o, b, d, false); o.riding = true; b.fold = b.sag = undefined; if (o.mount?.on) o.mount.tilt(-PARK_LEAN, s.lean); b.roll(dt); b.sync();
+      if (!this.mounting(o, dt, true)) { root.position.copy(b.group.position); root.rotation.copy(b.group.rotation); if (limbs) o.c.ride(step, b); }
     } else {
-      if (o.riding) { o.riding = false; o.c.standUp(); this.dropBike(o); }
+      if (o.riding) {
+        o.riding = false; const b = o.bike || o.behind; o.trail.length = 0; // their motorbike stays until they are off it
+        o.mount = b && !s.down && d < MID ? Mount.start(o.c, b, o, false, !o.bike) : null; o.leant = b.lean; if (!o.mount) o.c.standUp();
+      }
+      if (o.bike && (!o.mount || o.mount.clear)) this.dropBike(o);
+      if (o.bike) { o.bike.v = 0; o.mount.tilt(-PARK_LEAN, o.leant); o.bike.sync(); }
+      this.walked(o);
       const seat = s.sit ? this.col.seatAt(s.x, s.y, s.h) : null;
       if (seat) { o.x = seat.x; o.y = seat.y; o.a = seat.a; o.h = this.col.floor(seat.x, seat.y, seat.top); o.v = o.up = 0; }
       o.tall += ((seat ? 1.6 : EMOTES[s.emote - 1]?.low ? 1.25 : 2) - o.tall) * ease(6);
-      root.position.set(o.x, o.h, -o.y); root.rotation.set(0, o.a, 0);
-      if (limbs) { o.c.update(step, o.v < 0.05 ? 0 : o.v, o.up > 0.02); perform(o.c, step, s.emote, seat ? seat.top - o.h : null, s.emote === PET ? this.cats?.stroked(o.x, o.y, o.h, o.a) : s.emote === CLIMB ? ledge(this.col, o.x, o.y, o.h, o.a) : null); }
-      this.carry(o, s.food || 0, step, limbs);
+      const off = this.mounting(o, dt, false); if (!off) { root.position.set(o.x, o.h, -o.y); root.rotation.set(0, o.a, 0); }
+      if (limbs && !off) { o.c.update(step, o.v < 0.05 ? 0 : o.v, o.up > 0.02); perform(o.c, step, s.emote, seat ? seat.top - o.h : null, s.emote === PET ? this.cats?.stroked(o.x, o.y, o.h, o.a) : s.emote === CLIMB ? ledge(this.col, o.x, o.y, o.h, o.a) : null); }
+      this.carry(o, off ? 0 : s.food || 0, step, limbs && !off);
     }
     const at = this.staged?.(p.id); if (at) { root.visible = false; o.x = at.x; o.y = at.y; o.h = at.h || 0; } // their game draws them (src/games/watch.js); the name stays here
     this.label(o, tags && drawn);
   }
+  // Someone I saw on foot a moment ago is on motorbike b: they get on from where they stood. What is sent has them there at once, and is
+  // smoothed on its way here, so that is a place from a little while back.
+  getOn(o, b, d, back) {
+    o.behind = back ? b : null; if (o.riding) return;
+    const was = o.trail[0]; o.trail.length = 0; o.mount = was && d < MID ? Mount.start(o.c, b, was, true, back) : null;
+  }
+  walked(o) { const now = performance.now(), T = o.trail; T.push({ x: o.x, y: o.y, h: o.h, a: o.a, at: now }); while (T.length > 1 && now - T[1].at > 150) T.shift(); }
+  // Returns whether they were posed by it.
+  mounting(o, dt, on) { if (o.mount && (o.mount.on !== on || !o.mount.step(dt, on ? null : o))) { o.mount = null; if (!on) o.c.standUp(); } return !!o.mount; }
   label(o, on) {
     const el = o.tag, cam = this.camera, v = this.v.set(o.x, o.h + (o.riding ? 2.05 : o.tall), -o.y), d = v.distanceTo(cam.position);
     let show = on && d < TAG_RANGE;
@@ -144,6 +163,7 @@ export class Others {
     if (o.nm.textContent !== name) o.nm.textContent = name;
     if (o.no.textContent !== no) { o.no.textContent = no; el.classList.toggle('num', !!b); }
     if (el.classList.contains('out') !== !!b?.out) el.classList.toggle('out', !!b?.out);
+    const life = o.p.s.life ?? 15; if (life !== o.life) { o.life = life; o.hp.style.width = `${life / 15 * 100}%`; o.hp.classList.toggle('on', life < 15); o.hp.classList.toggle('low', life < 5); } // only once it is not all there
     const said = this.said.get(o.p.chatId ?? o.p.id), say = this.bubbles && said && performance.now() < said.until && d < BUBBLE_RANGE ? said.text : '';
     if (said && !say && performance.now() >= said.until) this.said.delete(o.p.chatId ?? o.p.id);
     if (o.bub.textContent !== say) { o.bub.textContent = say; o.bub.classList.toggle('on', !!say); }

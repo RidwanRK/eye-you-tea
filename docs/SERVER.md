@@ -18,8 +18,8 @@ the site (`wrangler.jsonc`): pushing to `main` publishes both.
   goes on to `main-2`, and so on up to `main-50`. `?room=name` in the address is a private copy (its name is not a
   secret: anyone who knows it can come in).
 - **What is sent.** Each player says where they are 10 times a second while moving, once more when they stop, and once
-  a second when still (20 bytes: the state, and the time it was true on their own clock). The server sends each player,
-  15 times a second, those of the 30 players nearest them within 150 m who have moved since (19 bytes each: the state,
+  a second when still (21 bytes: the state, and the time it was true on their own clock). The server sends each player,
+  15 times a second, those of the 30 players nearest them within 150 m who have moved since (20 bytes each: the state,
   and how old it is), every one of those at least every half second, and every 2 seconds everyone's place, for the map.
   Contestants in a mini-game's match come before everyone else in the 30. Names go once, when someone arrives.
 - **Chat.** A line goes to everyone in the same copy of the campus, its sender too, as JSON text
@@ -154,11 +154,28 @@ send, and this one is judged from where players already say they are.
   what is landed in the wallet (`{ t: 'fish', kept, bag }`), so a game cannot name its own catch. The fight is played on the
   player's computer: the server checks that they are at the spot and in the game, that the fish was hooked first, and that
   there has been time for it (each kind has a least time; up to 60 s are saved up, for a connection that was stuck). A modified
-  game could still claim to land every fish it is sent. `{ t: 'sell' }` at the counter sells the whole bag.
-- **Buying.** `{ t: 'buy', item }`: the server checks that they are at the counter, takes the price from the wallet, and
+  game could still claim to land every fish it is sent. `{ t: 'sell' }` at the counter in the CDS sells the whole bag.
+- **Buying.** `{ t: 'buy', item }`: the server checks that they are at the counter of a shop that sells it (`SHOPS` in `shared/coins.js`: the CDS and the Rocket), takes the price from the wallet, and
   answers with `item`, or `{ t: 'coins', no: why }`. The food in someone's hand travels in the state's flags byte, in place
   of an emote; food they have not bought in the last 15 minutes is taken out before anyone sees it. `item: 'stone'` is a stone
-  for the glass bridge, kept in the wallet until it is thrown (`stones`, told with the coins).
+  for the glass bridge, kept in the wallet until it is thrown (`stones`, told with the coins). A weapon is bought by its key
+  (`item: 'bat'`, `ARMS` in `shared/fight.js`), once, and kept in the wallet: `{ t: 'arms', list }` tells the game which it owns.
+
+## Life, blows and crashes
+
+`server/fights.js` keeps everyone's life (in memory, and for 15 minutes after they have left, so that loading the page again does not heal) and decides every blow. The messages are at
+the top of that file. A state's last byte carries the weapon in hand (3 bits), whether they are on the ground, and their life (4 bits); the
+server writes the life in itself, and takes out a weapon that is not theirs.
+
+- **A blow** is two messages: `swing` when it begins, which those within 120 m are told of, and `hit` when it lands. The attacker's
+  screen says whom it landed on; the server checks that it had begun, no sooner than that weapon can be swung again, that the two were
+  near enough (its reach, and a little for the network), that no wall is in between, and that the other can be hit now.
+- **A crash** with somebody counts for no more than the speeds the server saw the two at. A crash into a wall is the rider's own word: a
+  modified game could keep quiet about it, and spare itself, but not hurt anyone else with it.
+- **Eating** is the only way life comes back. The game sends `eat` with every bite; the server gives a part of what the dish `heals` (`MENU` in
+  `shared/coins.js`) if that wallet has bought one in the last 15 minutes and has bites of it left, no faster than one in 3.5 s, and answers with `life`.
+- **Knocked out**: 5.5 s later the server sends them to the Medical Centre (`wake`), and lets that one jump through its check on movement.
+- What a modified game could still do is aim perfectly: hit whoever is within reach, as fast as the weapon allows.
 
 ## Measured (December 2026, a laptop running the server locally)
 

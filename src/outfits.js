@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOOKS } from './looks.js';
 import { clamp, lerp } from './util.js';
+import { skin } from './skin.js';
 
 const smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 const rgb = hex => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
@@ -88,7 +89,7 @@ function paintBody(person, o) {
   }
   g.putImageData(id, 0, 0);
   const t = new THREE.CanvasTexture(c); for (const p of ['colorSpace', 'flipY', 'wrapS', 'wrapT', 'anisotropy', 'channel']) t[p] = base.map[p];
-  const m = base.clone(); m.map = t; m.name = 'body-dyed'; return m;
+  const m = base.clone(); m.map = t; m.name = 'body-dyed'; return skin(m); // a copy does not keep its own shading
 }
 
 // ---------------------------------------------------------------- measures

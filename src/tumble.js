@@ -2,7 +2,7 @@
 // at the joints, held together by the bones between them, that only gravity and the ground act on. On the way down the
 // person is tense, and throws their arms and legs about; from the moment they hit the ground they are limp. Tumble puts that
 // on a character (src/character.js), then has them lie there for a moment and get up again. For me (src/games/glass-mode.js)
-// and, each worked out on the computer that shows it, for everyone else (src/games/plaza-games.js).
+// and, each worked out on the computer that shows it, for everyone else (src/games/plaza-games.js); and for whoever is knocked down or crashes (src/modes/fallen.js, src/fights.js).
 // Positions are three.js ones: x east, y up, z south.
 import * as THREE from 'three';
 import { STAND, applyPose, mix, snapshot, blend } from './games/moves.js';
@@ -29,6 +29,7 @@ export class Ragdoll {
     for (const [a, b, c] of LIMBS) { bone(a, b); bone(b, c); }
     bone('neck', 'head'); for (const k of ['front', 'back', 'lsh', 'rsh']) bone('head', k, 0.86, 1.14);
     for (const [a, b, d] of [['lkn', 'rkn', 0.14], ['lft', 'rft', 0.12], ['lha', 'front', 0.17], ['rha', 'front', 0.17], ['lsh', 'lha', 0.2], ['rsh', 'rha', 0.2], ['lhip', 'lft', 0.3], ['rhip', 'rft', 0.3], ['lkn', 'front', 0.4], ['rkn', 'front', 0.4], ['lft', 'neck', 0.75], ['rft', 'neck', 0.75]]) this.bones.push([this.p[a], this.p[b], d, Infinity]);
+    this.walls = null; // (joint) -> where it has to be to be out of the walls, [x, z], or null if it is clear of them (src/modes/fallen.js)
     this.left = V(); this.up = V(); this.ahead = V(); this.axes();
   }
   // which way the trunk's left, up and front are
@@ -47,6 +48,7 @@ export class Ragdoll {
     this.t += STEP; const all = Object.values(this.p);
     const loose = this.hit ? 0.996 : 1; // on the ground the joints rub, and it all dies down
     for (const q of all) { _a.subVectors(q.x, q.was).multiplyScalar(loose); q.was.copy(q.x); q.x.add(_a); q.x.y -= G * STEP * STEP; }
+    if (this.walls && (this.n = (this.n || 0) + 1) % 3 === 0) for (const q of all) { const to = this.walls(q); if (!to) continue; q.x.x = to[0]; q.x.z = to[1]; q.was.x += (q.x.x - q.was.x) * 0.7; q.was.z += (q.x.z - q.was.z) * 0.7; } // stopped by it
     this.axes(); if (!this.hit) { this.flail(); this.turn(); }
     for (const q of all) this.ground(q, q === this.p.head || TRUNK.some(k => this.p[k] === q));
     for (let i = 0; i < ROUNDS; i++) {
@@ -118,7 +120,7 @@ const kneel = top => ({ ...STAND, hip: [0, 0.45 - top, -0.05], lean: 0.3, bend: 
 export class Tumble {
   // A: the character, posed as they are now; v: their speed (three.js, m/s); floor(x, z, y); onHit(speed): on the ground
   constructor(A, v, floor, onHit) {
-    this.A = A; this.onHit = onHit; this.t = 0; this.up = -1; this.heading = 0; this.floor = floor;
+    this.A = A; this.onHit = onHit; this.t = 0; this.up = -1; this.heading = 0; this.floor = floor; this.stay = false; // stay: not getting up
     const wp = k => A.bones[k].wp, rest = { lsh: wp('lupperarm'), rsh: wp('rupperarm'), lhip: wp('lthigh'), rhip: wp('rthigh'), lel: wp('lforearm'), rel: wp('rforearm'), lha: wp('lhand'), rha: wp('rhand'), lkn: wp('lcalf'), rkn: wp('rcalf'), lft: wp('lfoot'), rft: wp('rfoot'), neck: wp('neck'), head: wp('head').clone().add(V(0, 0.09, 0.02)) };
     const chest = rest.neck.clone().lerp(wp('pelvis'), 0.4); rest.front = chest.clone().add(V(0, 0, 0.13)); rest.back = chest.clone().add(V(0, 0, -0.1));
     this.side = A.leftSign; this.restHips = rest.lhip.clone().add(rest.rhip).multiplyScalar(0.5);
@@ -144,7 +146,7 @@ export class Tumble {
     const { A, doll } = this, root = A.root; this.t += dt;
     if (this.up < 0) {
       const flying = !doll.hit; doll.update(dt); if (flying && doll.hit) this.onHit?.(doll.speed);
-      if (doll.landed < (hurry ? 0.3 : LIE)) { this.wear(); return true; }
+      if (this.stay || doll.landed < (hurry ? 0.3 : LIE)) { this.wear(); return true; }
       this.up = 0; const upright = snapshot(A), q = root.quaternion.clone(), p = root.position.clone();
       this.wear(); this.lying = { snap: snapshot(A), q: root.quaternion.clone(), hips: this.at('pelvis') };
       blend(A, upright, 1); root.quaternion.copy(q); root.position.copy(p);

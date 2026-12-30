@@ -53,7 +53,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 .bub{display:none;position:absolute;left:50%;bottom:calc(100% + 9px);transform:translateX(-50%);width:max-content;max-width:240px;white-space:normal;overflow-wrap:anywhere;background:#fff;color:#1d1714;border-radius:10px;padding:5px 10px;font-size:14px;font-weight:500;line-height:1.3;box-shadow:0 2px 10px rgba(0,0,0,.3)}
 .bub.on{display:block}
 .bub::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:#fff}
-#chat{position:absolute;left:16px;top:16px;width:min(420px,42vw)}
+#chat{position:absolute;left:16px;top:52px;width:min(420px,42vw)}
 #chatLog{display:flex;flex-direction:column;align-items:flex-start;gap:3px;max-height:196px;overflow:hidden;opacity:0;transition:opacity .8s}
 #chatLog.recent{opacity:1;transition:opacity .2s}
 #chat.active #chatLog{overflow-y:auto;max-height:280px;pointer-events:auto}
@@ -64,13 +64,13 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #chatForm{margin-top:6px}
 #chatInput{pointer-events:auto;width:100%;box-sizing:border-box;font:inherit;font-size:15px;padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.4);background:rgba(20,16,14,.88);color:#fff}
 #chatInput:disabled{color:#c9b9a5}
-#who{position:absolute;right:131px;top:256px;transform:translateX(50%);display:flex;align-items:center;gap:8px;padding:4px 12px;border-radius:99px;background:rgba(20,16,14,.75);font-size:13px;font-weight:600;white-space:nowrap}
+#who{position:absolute;left:16px;top:16px;display:flex;align-items:center;gap:8px;padding:4px 12px;border-radius:99px;background:rgba(20,16,14,.75);font-size:13px;font-weight:600;white-space:nowrap}
 #coins{position:absolute;right:131px;top:291px;transform:translateX(50%);display:flex;align-items:center;padding:4px 14px;border-radius:99px;background:rgba(20,16,14,.75);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .coin::after{content:"";display:inline-block;width:14px;height:14px;border-radius:50%;background:#ffd76a;box-shadow:inset 0 0 0 2px #c98f1d}
 #coins::before{content:"🪙";margin-right:6px} .coin::after{margin-left:7px;vertical-align:-2px}
 #stoneCount:not(:empty)::before{content:"🪨";margin:0 6px 0 14px}
 #fishCount:not(:empty)::before{content:"🐟";margin:0 6px 0 14px}
-#shopSell{display:flex;align-items:center;width:100%;min-height:0;padding:5px 8px;margin:0 0 6px;border:1px solid #5fae8a;border-radius:7px;background:rgba(58,150,110,.22);font-size:14px;font-weight:600;text-align:left}
+#shopSell,#shopTurn{display:flex;align-items:center;width:100%;min-height:0;padding:5px 8px;margin:0 0 6px;border:1px solid #5fae8a;border-radius:7px;background:rgba(58,150,110,.22);font-size:14px;font-weight:600;text-align:left}
 #coinChange{position:absolute;left:calc(100% + 6px);opacity:0;text-shadow:0 1px 3px #000} #coinChange.won{color:#7df0a8} #coinChange.paid{color:#ffb09a}
 #coins.bump #coinChange{animation:coin 1.8s ease-out} @keyframes coin{0%{opacity:0;translate:0 10px}15%,70%{opacity:1;translate:0 0}100%{opacity:0;translate:0 -12px}}
 #shop{position:absolute;right:16px;top:330px;width:270px;max-height:calc(100vh - 356px);overflow:auto;background:rgba(20,16,14,.88);border:1px solid rgba(224,178,92,.5);border-radius:12px;padding:10px 12px;pointer-events:auto}
@@ -78,7 +78,8 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #shop h3{margin:0;font-size:15px} #shopSay{margin:2px 0 7px;font-size:13px;line-height:1.35;color:#f3d98b;min-height:2.7em} #shop small{display:block;margin-top:7px;font-size:12px;line-height:1.35;color:var(--ink2)}
 #shopList button{display:flex;align-items:center;width:100%;min-height:0;padding:4px 8px;border:1px solid transparent;border-radius:7px;background:none;font-size:14px;text-align:left}
 #shopList button.on{border-color:var(--accent);background:rgba(224,178,92,.16)} #shopList button.dear{color:#a89c90}
-#shopList span,#shopSell span{flex:1} #shop kbd{background:var(--accent);color:#1b1410;border-radius:5px;padding:0 7px;margin-right:9px;font:700 12px/1.6 ui-monospace,monospace}
+.heals{margin-right:14px;font-style:normal;font-size:13px;color:#7df0a8} .heals::before{content:"❤";margin-right:4px;font-size:11px}
+#shopTurn{margin:6px 0 0;border-color:#c0605a;background:rgba(170,50,44,.24)} #shopList span,#shopSell span,#shopTurn span{flex:1} #shop kbd{background:var(--accent);color:#1b1410;border-radius:5px;padding:0 7px;margin-right:9px;font:700 12px/1.6 ui-monospace,monospace}
 #start .menu{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
 .panel{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(10,8,7,.62)}
 .panel .box{background:#201a17;border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:26px 28px;width:min(560px,92vw);max-height:88vh;overflow:auto;text-align:left}
@@ -94,8 +95,14 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 #pause .box{width:auto}
 #pause .menu{display:flex;flex-direction:column;gap:10px;width:min(320px,calc(92vw - 58px))}
 /* what there is to do on campus: shown to a first-time visitor on the way in (openGuide in src/main.js) */
-#guide .box{width:min(1040px,95vw);max-height:94vh;padding:22px 26px 0} #guide h2{margin-bottom:14px;font-size:26px}
-#guide ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px}
+#guide .book{position:relative;display:flex;width:min(820px,100vw - 72px)} #guide .box{width:100%;max-height:94vh;padding:22px 26px 0} #guide h2{margin-bottom:14px;font-size:26px}
+#guide .pages{display:grid} /* both pages in the same place, so that the box keeps its size */
+#guide ul{grid-area:1/1;list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:12px} #guide ul.off{visibility:hidden}
+@media (max-height:780px) and (min-width:900px){#guide .book{width:min(1040px,100vw - 72px)} #guide ul{grid-template-columns:repeat(4,1fr)}} /* a low window: side by side */
+@media (max-width:560px){#guide ul{grid-template-columns:1fr}}
+#guide .turn{position:absolute;top:50%;z-index:1;width:48px;height:48px;margin-top:-24px;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--brick);border-color:#c76a4f;box-shadow:0 4px 16px rgba(0,0,0,.5)} #guide .turn:hover{background:#b85c42}
+#guide .turn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round} #btnGuideNext{right:-24px} #btnGuidePrev{left:-24px}
+#guide .pics{display:flex;gap:3px;aspect-ratio:16/9} #guide .pics img{flex:1;width:0;height:100%;aspect-ratio:auto}
 #guide li{border-radius:12px;overflow:hidden;background:rgba(255,255,255,.07);font-size:13px;line-height:1.5;color:var(--ink2)} #guide img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;background:#2c2420}
 #guide h3{margin:8px 12px 1px;font-size:15.5px;line-height:1.3;color:var(--ink)} #guide li p{margin:0 12px 10px}
 #guide kbd{display:inline-block;background:var(--accent);color:#1b1410;border-radius:5px;padding:0 6px;font:700 12px/1.6 ui-monospace,monospace;white-space:nowrap}
@@ -106,6 +113,12 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 .lbl{position:absolute;left:0;top:0;transform:translate(-50%,-100%);background:rgba(255,255,255,.92);color:#2a201b;border-radius:7px;padding:3px 9px;font-size:14px;font-weight:600;white-space:nowrap;box-shadow:0 2px 10px rgba(0,0,0,.25);will-change:transform,opacity}
 .lbl::after{content:"";position:absolute;left:50%;bottom:-5px;margin-left:-5px;border:5px solid transparent;border-bottom:0;border-top-color:rgba(255,255,255,.92)}
 #mm{position:absolute;right:16px;top:16px;width:230px;height:230px;border-radius:50%;box-shadow:0 4px 18px rgba(0,0,0,.4);border:3px solid rgba(255,255,255,.85);background:#55705a}
+/* my life, under the minimap (src/fights.js) */
+#life{position:absolute;right:31px;top:256px;display:flex;align-items:center;gap:8px;width:200px;padding:4px 12px;border-radius:99px;background:rgba(20,16,14,.75);font-size:13px;font-weight:600}
+#life>i{font-style:normal} #lifeN{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;min-width:26px;text-align:right}
+#life .bar{flex:1;height:10px;margin:0;border-radius:6px;background:rgba(255,255,255,.16);overflow:hidden} #lifeBar{display:block;height:100%;width:100%;border-radius:6px;background:#4cc272;transition:width .25s}
+#life.low #lifeBar{background:#e5483d} #life.low{box-shadow:0 0 0 2px rgba(229,72,61,.75)}
+.tag .hp{display:none;height:4px;margin:1px 0 2px;border-radius:2px;background:#4cc272} .tag .hp.on{display:block} .tag .hp.low{background:#ff5347}
 #hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(20,16,14,.7);border-radius:8px;padding:7px 14px;font-size:13px;color:var(--ink);transition:opacity .6s}
 #attr{position:absolute;right:12px;bottom:8px;font-size:11px;color:rgba(255,255,255,.85);text-shadow:0 1px 3px rgba(0,0,0,.8)}
 #toast{position:absolute;left:50%;top:18px;transform:translateX(-50%);background:rgba(20,16,14,.82);border-radius:8px;padding:8px 14px;font-size:14px;transition:opacity .4s;opacity:0}
@@ -159,10 +172,11 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 <div id="hud" class="hidden">
   <div id="labels"></div>
   <div id="tags"></div>
+  <div id="life" role="group" aria-label="Life"><i aria-hidden="true">❤</i><div class="bar"><i id="lifeBar"></i></div><b id="lifeN">100</b></div>
   <div id="chat"><div id="chatLog" role="log" aria-live="polite" aria-label="Chat"></div><form id="chatForm" class="hidden"><input id="chatInput" maxlength="140" autocomplete="off" enterkeyhint="send" aria-label="Chat message"></form></div>
   <div id="who"></div>
   <div id="coins" aria-label="Coins"><span id="coinCount">0</span><span id="stoneCount"></span><span id="fishCount"></span><span id="coinChange"></span></div>
-  <div id="shop" class="hidden" role="group" aria-label="West Shop menu"><h3>West Shop</h3><div id="shopSay" role="status" aria-live="polite"></div><button type="button" id="shopSell" class="hidden" tabindex="-1"><kbd>F</kbd><span></span><b class="coin"></b></button><div id="shopList"></div><small><kbd>1</kbd>to <kbd style="margin-left:7px">9</kbd>buy · <kbd>Q</kbd>or walk away to leave</small><small id="shopEarn"></small></div>
+  <div id="shop" class="hidden" role="group" aria-label="Shop menu"><h3 id="shopName">West Shop</h3><div id="shopSay" role="status" aria-live="polite"></div><button type="button" id="shopSell" class="hidden" tabindex="-1"><kbd>F</kbd><span></span><b class="coin"></b></button><div id="shopList"></div><button type="button" id="shopTurn" tabindex="-1"><kbd>R</kbd><span>Weapons</span></button><small><kbd>1</kbd>to <kbd style="margin-left:7px">9</kbd>buy · <kbd>Q</kbd>or walk away to leave</small><small id="shopEarn"></small></div>
   <canvas id="mm" width="460" height="460" aria-label="Minimap"></canvas>
   <div id="hint">WASD move · Shift run · Space jump, twice to climb · E motorbike, sit · G emotes · Mouse look · Enter chat · L labels · N mute · Esc menu</div>
   <div id="prompt"><kbd>E</kbd><span id="promptTxt">Ride the motorbike</span></div>
@@ -216,21 +230,28 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 </div>
 
 <div id="guide" class="panel hidden" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
-  <div class="box"><h2 id="guideTitle">What you can do on campus</h2>
+  <div class="book"><div class="box"><h2 id="guideTitle">What you can do on campus</h2>
+    <div class="pages">
     <ul>
-      <li><img src="./data/guide/bike.webp" width="560" height="315" alt="Two students on a red motorbike, one driving and one on the back" fetchpriority="low"><h3>Ride alone or with a friend</h3><p><kbd>E</kbd> gets you on your motorbike, or on the back of theirs</p></li>
+      <li><img src="./data/guide/bike.webp" width="560" height="315" alt="Two students on a red motorbike, one driving and one on the back" fetchpriority="low"><h3>Ride alone or with a friend</h3><p><kbd>E</kbd> gets you on your motorbike, or on the back of theirs. Crashing hurts</p></li>
+      <li><div class="pics"><img src="./data/guide/mosque.webp" width="280" height="474" alt="The mosque and its minaret" fetchpriority="low"><img src="./data/guide/auditorium.webp" width="280" height="474" alt="The stage of the auditorium" fetchpriority="low"><img src="./data/guide/cafeteria.webp" width="280" height="474" alt="Green tables in the cafeteria" fetchpriority="low"></div><h3>Visit the buildings</h3><p>Walk into the mosque, the auditorium and the cafeteria</p></li>
       <li><img src="./data/guide/glass.webp" width="560" height="315" alt="Two players on glass panels high above the plaza" fetchpriority="low"><h3>Cross the glass bridge</h3><p>Booth by the cafeteria, 2 or more players</p></li>
-      <li><img src="./data/guide/penalties.webp" width="560" height="315" alt="A student kicking a football at the goal" fetchpriority="low"><h3>Take penalties</h3><p>Central field</p></li>
-      <li><img src="./data/guide/nets.webp" width="560" height="315" alt="A student batting in the cricket nets" fetchpriority="low"><h3>Bat in the cricket nets</h3><p>Next to the courts</p></li>
-      <li><img src="./data/guide/fishing.webp" width="560" height="315" alt="A student fishing in the pond" fetchpriority="low"><h3>Go fishing</h3><p>Pond by the cafeteria's terrace</p></li>
-      <li><img src="./data/guide/shop.webp" width="560" height="315" alt="A student at the shop counter, the shopkeeper waving" fetchpriority="low"><h3>Spend your coins</h3><p>Food and tea at the West Shop, CDS</p></li>
-      <li><img src="./data/guide/friends.webp" width="560" height="315" alt="Four students waving and giving salam" fetchpriority="low"><h3>Meet other players</h3><p><kbd>Enter</kbd> chat · <kbd>G</kbd> wave, salam, dance</p></li>
-      <li><img src="./data/guide/cat.webp" width="560" height="315" alt="A student kneeling to pet a cat" fetchpriority="low"><h3>Pet the campus cats</h3><p><kbd>E</kbd> next to one, or next to a bench to sit</p></li>
+      <li><div class="pics"><img src="./data/guide/penalties.webp" width="560" height="315" alt="A student kicking a football at the goal" style="object-position:50% 0" fetchpriority="low"><img src="./data/guide/nets.webp" width="560" height="315" alt="A student batting in the cricket nets" style="object-position:45% 0" fetchpriority="low"></div><h3>Play football and cricket</h3><p>Penalties on the central field, cricket nets next to the courts</p></li>
     </ul>
+    <ul class="off">
+      <li><img src="./data/guide/fight.webp" width="560" height="315" alt="A student hitting another with a cricket bat" fetchpriority="low"><h3>Fight other players</h3><p><kbd>Click</kbd> strike · <kbd>Scroll</kbd> change weapon. The CDS and the Rocket sell weapons</p></li>
+      <li><img src="./data/guide/shop.webp" width="560" height="315" alt="A student at the shop counter, the shopkeeper waving" fetchpriority="low"><h3>Spend your coins</h3><p>Food at the CDS brings your life back, pens and coffee at the Rocket</p></li>
+      <li><img src="./data/guide/fishing.webp" width="560" height="315" alt="A student fishing in the pond" fetchpriority="low"><h3>Go fishing</h3><p>Pond by the cafeteria's terrace</p></li>
+      <li><div class="pics"><img src="./data/guide/friends.webp" width="560" height="315" alt="Four students waving and giving salam" style="object-position:45% 0" fetchpriority="low"><img src="./data/guide/cat.webp" width="560" height="315" alt="A student kneeling to pet a cat" style="object-position:35% 0" fetchpriority="low"></div><h3>Meet players and cats</h3><p><kbd>Enter</kbd> chat · <kbd>G</kbd> wave, salam, dance · <kbd>E</kbd> pet a cat, or sit on a bench</p></li>
+    </ul>
+    </div>
     <div class="foot">
-      <p><kbd>W A S D</kbd> move · <kbd>Mouse</kbd> look · <kbd>Shift</kbd> run · <kbd>Esc</kbd> menu<br><i></i>marks the games on your minimap</p>
+      <p><kbd>W A S D</kbd> move · <kbd>Mouse</kbd> look · <kbd>Shift</kbd> run · <kbd>Esc</kbd> menu<br><i></i>marks the games on your minimap · <span id="guidePage" aria-live="polite">Page 1 of 2</span></p>
       <button class="primary" id="btnGuideGo">Start exploring</button><button class="primary" id="btnGuideClose" data-close>Done</button>
     </div>
+  </div>
+    <button class="turn hidden" id="btnGuidePrev" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="turn" id="btnGuideNext" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
   </div>
 </div>
 
@@ -258,11 +279,12 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
       <kbd>E</kbd><span>Next to someone who has stopped their motorbike: ride on the back, and get off again once it slows down</span>
       <kbd>E</kbd><span>Next to a bench or a chair: sit down. E again, or moving, gets you up</span>
       <kbd>E</kbd><span>Next to a cat: pet it, and it purrs. E again, or moving, stops</span>
-      <kbd>E</kbd><span>At the West Shop counter in the CDS: buy food, tea and stones for the glass bridge with coins. 1 to 9 buy, Q or walking away leaves. F sells the fish you have caught. Coins come from the mini-games: 5 a goal, 1 a run, 5 a glass panel crossed, and fish by how hard they are to catch</span>
+      <kbd>E</kbd><span>At the counter of the West Shop in the CDS: buy food, tea and stones for the glass bridge with coins. At the Rocket, the round shop between the halls: stationery, tea and coffee. 1 to 9 buy, Q or walking away leaves. F sells the fish you have caught, at the CDS. R shows the weapons. Coins come from the mini-games: 5 a goal, 1 a run, 5 a glass panel crossed, and fish by how hard they are to catch</span>
+      <kbd>Left click</kbd><span>Strike whoever is in front of you, with your fists or the weapon in your hand. Everyone has 100 life; it comes back only by eating and drinking what the shops sell, more with a bigger dish. With none left you wake up at the Medical Centre. Nobody can be hit in a mini-game, or just after coming in or getting up</span>
+      <kbd>Scroll</kbd><span>Change what is in your hand: bare fists, or a weapon you own: umbrella, T-square and steel scale from the Rocket, lathi, cricket bat and hockey stick from the CDS. A bat or a hockey stick knocks people down once they are below half their life</span>
       <kbd>G</kbd><span>Emotes: hold it, move the mouse towards one and let go. 1 to 6 do them straight away: wave, salam, clap, cheer, dance, sit on the ground</span>
-      <kbd>On the motorbike</kbd><span>W throttle, S brake, A D steer, Shift boost</span>
+      <kbd>On the motorbike</kbd><span>W throttle, S brake, A D steer, Shift boost. Hitting a wall or another player hard throws you off and costs life, the more the faster you were</span>
       <kbd>Mouse</kbd><span>Look around (click the view first)</span>
-      <kbd>Scroll</kbd><span>Camera distance</span>
       <kbd>Enter or /</kbd><span>Chat with everyone on campus (Enter sends, Esc closes)</span>
       <kbd>E</kbd><span>At the booth by the cafeteria: register for the glass bridge, then go anywhere: you are taken to it when your match starts. At a penalty spot, in the cricket net or at the fishing corner of the cafeteria: play</span>
       <kbd>T</kbd><span>Near the pink circle of penalties, the cricket nets or fishing, when several are playing: watch the next player</span>

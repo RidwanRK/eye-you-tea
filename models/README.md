@@ -18,7 +18,11 @@ Put `Export/<avatar>_facial.fbx` and the colour and normal `.tga` files of `Text
 ```
 node scripts/people.js <folder> raw.glb
 npx @gltf-transform/cli@4.5.1 meshopt raw.glb models/<name>.glb --level medium
+node scripts/faces.js <folder> models/<name>.glb
 ```
+
+The last step needs the head's `_specular.tga` as well. It puts in sharper pictures of the face, with pores, and one that tells skin and eyes
+apart and says how they shine, for `src/skin.js`.
 
 Add it at the end of `LOOKS` in `src/looks.js`, and its face to `faces.webp` (104 x 120 px each).
 

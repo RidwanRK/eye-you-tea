@@ -11,6 +11,7 @@ import { gait, Idle } from './motion.js';
 import { LOOKS, COLOURS, lookOf } from './looks.js';
 import { outfit, tuck } from './outfits.js';
 import { asset } from './assets.js';
+import { skin, HAIR } from './skin.js';
 
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
 const FINGERS = ['1', '2', '3', '4'];
@@ -34,7 +35,8 @@ async function loadPerson(look) {
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = true;
     const m = o.material; person.materials.add(m); m.envMapIntensity = 0.7;
-    if (m.name === 'hair') { m.alphaTest = 0.45; m.side = THREE.DoubleSide; }
+    if (m.name === 'hair') { m.alphaTest = 0.45; m.side = THREE.DoubleSide; m.alphaToCoverage = true; m.color.setRGB(...HAIR); } // the last: soft ends to the hair, where there is antialiasing
+    if (m.name === 'head' || m.name === 'body') skin(m);
     if (m.name === 'body') person.body = m;
   });
   model.updateMatrixWorld(true);

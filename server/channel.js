@@ -11,10 +11,10 @@ import { bagged, worthAll } from '../shared/fish.js';
 import collisionData from '../data/collision.json';
 import campus from '../data/campus.json';
 
-// One player's coins, stones for the glass bridge and fish not sold yet (server/purse.js), whichever copy of the campus they are in: named by the secret key their browser
+// One player's coins, weapons, stones for the glass bridge and fish not sold yet (server/purse.js), whichever copy of the campus they are in: named by the secret key their browser
 // keeps. Nothing but the copies of the campus can reach it, and it never goes below nothing.
 export class Wallet extends DurableObject {
-  constructor(ctx, env) { super(ctx, env); this.n = this.stones = 0; this.fish = []; ctx.blockConcurrencyWhile(async () => { this.n = (await ctx.storage.get('coins')) || 0; this.stones = (await ctx.storage.get('stones')) || 0; this.fish = (await ctx.storage.get('fish')) || []; this.line = await ctx.storage.get('fishPace'); }); }
+  constructor(ctx, env) { super(ctx, env); this.n = this.stones = 0; this.fish = []; this.owned = []; ctx.blockConcurrencyWhile(async () => { this.n = (await ctx.storage.get('coins')) || 0; this.stones = (await ctx.storage.get('stones')) || 0; this.fish = (await ctx.storage.get('fish')) || []; this.line = await ctx.storage.get('fishPace'); this.owned = (await ctx.storage.get('arms')) || []; }); }
   coins() { return this.n; }
   async add(n) { return Number.isInteger(n) && n > 0 ? this.keep(this.n + n) : this.n; }
   // likewise, but no faster than one person can: null, and nothing, if it is
@@ -30,6 +30,12 @@ export class Wallet extends DurableObject {
   }
   async useStone() { return this.stones > 0 ? this.keepAll(this.n, this.stones - 1) : null; }
   async returnStone() { return this.keepAll(this.n, this.stones + 1); }
+  arms() { return this.owned; }
+  async buyArm(w, price) {
+    if (this.owned.includes(w)) return 'have';
+    if (!Number.isInteger(price) || price < 0 || price > this.n) return 'poor';
+    const coins = this.n -= price, arms = this.owned = [...this.owned, w]; await this.ctx.storage.put({ coins, arms }); return { coins, arms };
+  }
   bag() { return this.fish; }
   async addFish(f, now) {
     const p = fishPace(this.line, now, f); if (!p) return null;
@@ -50,7 +56,8 @@ export class Channel extends DurableObject {
     const wallet = key => env.WALLETS.get(env.WALLETS.idFromName(key), { locationHint: 'apac' });
     this.room = new Room({ col, spawn: campus.spawn, bank: { coins: k => wallet(k).coins(), add: (k, n) => wallet(k).add(n), win: (k, n, now) => wallet(k).win(n, now), spend: (k, n) => wallet(k).spend(n),
       all: k => wallet(k).all(), buyStone: (k, price, max) => wallet(k).buyStone(price, max), useStone: k => wallet(k).useStone(), returnStone: k => wallet(k).returnStone(),
-      bag: k => wallet(k).bag(), addFish: (k, f, now) => wallet(k).addFish(f, now), sellFish: k => wallet(k).sellFish() } });
+      bag: k => wallet(k).bag(), addFish: (k, f, now) => wallet(k).addFish(f, now), sellFish: k => wallet(k).sellFish(),
+      arms: k => wallet(k).arms(), buyArm: (k, w, price) => wallet(k).buyArm(w, price) } });
     this.timer = null;
     this.ids = new WeakMap(); // socket -> player id, so that a position (most messages) does not read the attachment
     ctx.blockConcurrencyWhile(async () => {
