@@ -49,7 +49,8 @@ async function admin(request, env, url) {
   const ch = () => { const n = q('channel') || ''; return /^(main-\d{1,2}|room:[a-z0-9-]{1,24})$/.test(n) ? channel(env, n) : null; };
   switch (url.pathname) {
     case '/admin/channels': { // how many are in each public copy of the campus
-      const out = {}; for (let i = 1; i <= 5; i++) out[`main-${i}`] = await channel(env, `main-${i}`).size(); return json(out);
+      const names = Array.from({ length: 10 }, (_, i) => `main-${i + 1}`), sizes = await Promise.all(names.map(n => channel(env, n).size()));
+      return json(Object.fromEntries(names.map((n, i) => [n, sizes[i]])));
     }
     case '/admin/players': { const c = ch(); return c ? json(await c.list()) : new Response('which channel?', { status: 400 }); }
     case '/admin/kick': { const c = ch(); if (!post || !c) break; await c.kick(q('id')); return json({ ok: true }); }

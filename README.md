@@ -34,7 +34,7 @@ runs the game server (`server/worker.js`, `docs/SERVER.md`).
 
 The site is not served through GitHub Pages: GitHub Pages would serve the unbuilt source, which browsers cannot run.
 
-The first time someone enters the campus from a browser (or the first time since the pop-up was added), a pop-up shows them what there is to do, on two pages of four, with pictures taken in the game (`data/guide/`, 560 x 315 px; the three buildings 280 x 474 px). It can be opened again from the start screen and the pause menu.
+The first time someone enters the campus from a browser (or the first time since the pop-up was added), a pop-up shows them what there is to do, on two pages of four, with pictures taken in the game (`data/guide/`, 560 x 315 px; the three buildings 280 x 474 px). Its Start exploring button is on the second page only, so that they see all eight before going in. It can be opened again from the start screen and the pause menu.
 
 ## Controls
 

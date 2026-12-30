@@ -63,7 +63,7 @@ Whatever a player's computer sends may be made up: anyone can change the game in
 (`tests/security.test.js` tries each of these):
 
 - **Who connects** (`server/worker.js`, `server/guard.js`). Only pages of the site itself, of all websites (`Origin`). At most
-  600 connections a minute from one address, 60 to private rooms, 30 tries at `/admin` (`ratelimits` in `wrangler.jsonc`, counted
+  3,000 connections a minute from one address (600 people arriving together make some 2,500, as each full copy they try is one), 60 to private rooms, 30 tries at `/admin` (`ratelimits` in `wrangler.jsonc`, counted
   in each Cloudflare location). One address gets at most 80 of the 100 places in a copy of the campus (`SHARE`), so one
   computer cannot shut everyone else out; it is this many because all of campus Wi-Fi may be one address, whose other players then
   go on to the next copy. A connection from which nothing comes for 6 minutes is let go (`IDLE`).
@@ -277,7 +277,7 @@ Cloudflare dashboard, Workers & Pages → eye-you-tea → Settings → Variables
 `curl` works the same), with `T` your token and `S` the site's address:
 
 ```
-curl -H "Authorization: Bearer $T" $S/admin/channels                               # how many are in main-1 … main-5
+curl -H "Authorization: Bearer $T" $S/admin/channels                               # how many are in main-1 … main-10
 curl -H "Authorization: Bearer $T" "$S/admin/players?channel=main-1"               # who is in one: id, name, place
 curl -X POST -H "Authorization: Bearer $T" "$S/admin/kick?channel=main-1&id=12"    # send someone away
 curl -H "Authorization: Bearer $T" "$S/admin/chat?channel=main-1"                  # the last 30 chat lines

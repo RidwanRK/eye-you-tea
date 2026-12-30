@@ -358,18 +358,22 @@ function showOnline() {
 }
 
 // What there is to do on campus. Every browser gets it once, between the start screen and the campus (settings.guided),
-// those that played before there was one too; after that it is in both menus. entering: its button goes on into the campus.
+// those that played before there was one too; after that it is in both menus. entering: its button goes on into the campus,
+// and is on the second page only, so that nobody goes in before seeing both.
+let guideEntering = false;
 function openGuide(entering) {
-  if (entering) { settings.guided = true; saveSettings(); }
+  guideEntering = entering;
   show('guide'); show('btnGuideGo', entering); show('btnGuideClose', !entering);
-  turnGuide(0); $(entering ? 'btnGuideGo' : 'btnGuideClose').focus({ preventScroll: true });
+  turnGuide(0); $(entering ? 'btnGuideNext' : 'btnGuideClose').focus({ preventScroll: true });
 }
 // Its two pages: the arrow at the side, or the arrow keys, go from one to the other.
 function turnGuide(page) {
-  const had = [$('btnGuidePrev'), $('btnGuideNext')].includes(document.activeElement);
+  const had = [$('btnGuidePrev'), $('btnGuideNext'), $('btnGuideGo')].includes(document.activeElement);
+  if (page === 1 && !settings.guided) { settings.guided = true; saveSettings(); } // seen it all: closing it on the first page does not count
   $('guide').querySelectorAll('ul').forEach((ul, i) => ul.classList.toggle('off', i !== page));
   show('btnGuidePrev', page === 1); show('btnGuideNext', page === 0); $('guidePage').textContent = `Page ${page + 1} of 2`;
-  $('guide').querySelector('.box').scrollTop = 0; if (had) $(page ? 'btnGuidePrev' : 'btnGuideNext').focus({ preventScroll: true });
+  $('btnGuideGo').classList.toggle('off', page === 0);
+  $('guide').querySelector('.box').scrollTop = 0; if (had) $(!page ? 'btnGuideNext' : guideEntering ? 'btnGuideGo' : 'btnGuidePrev').focus({ preventScroll: true });
 }
 
 function startGame() {

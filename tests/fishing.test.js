@@ -49,12 +49,13 @@ describe('the fight', () => {
   it('is easy with a small fish, and gets harder with each better one', () => {
     for (const sp of [0, 1, 2]) expect(play(sp, rash).landed).toBeGreaterThan(55);
     for (const sp of [5, 6, 7]) expect(play(sp, rash).landed).toBe(0); // just reeling breaks the line
-    const [katla, boal, chitol] = [5, 6, 7].map(sp => play(sp, told, 150, 30).landed / 150); // someone slow expect(katla).toBeGreaterThan(0.9); expect(boal).toBeLessThan(katla); expect(chitol).toBeLessThan(boal); expect(chitol).toBeGreaterThan(0.1);
-  });
+    const [katla, boal, chitol] = [5, 6, 7].map(sp => play(sp, told, 150, 30).landed / 150); // someone slow
+    expect(katla).toBeGreaterThan(0.9); expect(boal).toBeLessThan(katla); expect(chitol).toBeLessThan(boal); expect(chitol).toBeGreaterThan(0.1);
+  }, 30000); // thousands of fights: slow on a busy computer
   it('is mostly won by a beginner who only does what the screen says, late', () => {
     const won = FISH.map((_, sp) => play(sp, told, 150).landed / 150);
     for (const k of won.slice(0, 6)) expect(k).toBeGreaterThan(0.95); expect(won[6]).toBeGreaterThan(0.75); expect(won[7]).toBeGreaterThan(0.6);
-  });
+  }, 30000); // thousands of fights: slow on a busy computer
   it('is lost by whoever does nothing', () => { for (let sp = 0; sp < FISH.length; sp++) expect(play(sp, idle, 20).lost).toBe(20); });
   it('is never won quicker than the server allows for', () => {
     for (let sp = 0; sp < FISH.length; sp++) expect(play(sp, ideal).quickest + 0.7 + 4 + 0.45).toBeGreaterThan(FISH[sp].secs); // the cast in the air, the soonest bite, the strike

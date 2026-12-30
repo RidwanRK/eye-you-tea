@@ -97,7 +97,7 @@ h1{font-size:clamp(38px,7vw,76px);line-height:1;margin:0;letter-spacing:.04em;fo
 /* what there is to do on campus: shown to a first-time visitor on the way in (openGuide in src/main.js) */
 #guide .book{position:relative;display:flex;width:min(820px,100vw - 72px)} #guide .box{width:100%;max-height:94vh;padding:22px 26px 0} #guide h2{margin-bottom:14px;font-size:26px}
 #guide .pages{display:grid} /* both pages in the same place, so that the box keeps its size */
-#guide ul{grid-area:1/1;list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:12px} #guide ul.off{visibility:hidden}
+#guide ul{grid-area:1/1;list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:12px} #guide .off{visibility:hidden}
 @media (max-height:780px) and (min-width:900px){#guide .book{width:min(1040px,100vw - 72px)} #guide ul{grid-template-columns:repeat(4,1fr)}} /* a low window: side by side */
 @media (max-width:560px){#guide ul{grid-template-columns:1fr}}
 #guide .turn{position:absolute;top:50%;z-index:1;width:48px;height:48px;margin-top:-24px;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--brick);border-color:#c76a4f;box-shadow:0 4px 16px rgba(0,0,0,.5)} #guide .turn:hover{background:#b85c42}
