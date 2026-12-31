@@ -193,6 +193,6 @@ A laptop or desktop with a browser that supports WebGL2 (Chrome, Edge, Firefox, 
 - The CDS (location, opening hours): IUT Students' Guides 2023 and 2024-25; its rooms modelled by eye from photographs and a video.
 - Facades modelled by eye from photographs on Wikimedia Commons (category "Islamic University of Technology"), in IUT publications and The Daily Star, and from recent drone videos of the campus and a walking tour filmed in January 2026 (Fahim Ashab Asif Vlogs on YouTube). No photographs or video frames are included.
 - The flags of the 57 OIC member states on the main road's flagpoles: the public-domain drawings on Wikimedia Commons, as served by flagcdn.com, put on one sheet by scripts/make-flags.js.
-- People and their motion capture: Microsoft Rocketbox avatar library (MIT licence); jumps, blows, climbing, sitting, dancing, being knocked out and getting up, penalty kicks, a goalkeeper's saves, casting a line and losing: Mixamo (Adobe).
+- People and their motion capture: Microsoft Rocketbox avatar library (MIT licence); jumps, blows, sitting, dancing, being knocked out and getting up, penalty kicks, a goalkeeper's saves, casting a line and losing: Mixamo (Adobe).
 - 3D engine: three.js (MIT licence).
 - Textures and sounds are generated in code for this project.

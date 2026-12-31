@@ -248,8 +248,6 @@ class Animator {
     this.model.position.set(0, this.baseY + top + 0.09 - this.bones.pelvis.wp.y, -0.05); root.updateMatrixWorld(true);
     SIDES.forEach((s, i) => this.legTo(s, ...to[i])); root.updateMatrixWorld(true);
   }
-  // Getting up a low wall: t seconds into the recording, the top `up` metres above where they are now.
-  scale(t, up) { this.wearPose(this.motion.moment('climb', t, this.pace)); this.model.position.y += up; this.root.updateMatrixWorld(true); }
   // Turn a bone further by `angle` round a character-space axis, from wherever it is now.
   turn(k, axis, angle) {
     const B = this.bones[k], P = this.parentQ(B); _q.setFromAxisAngle(axis, angle);

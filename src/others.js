@@ -6,6 +6,7 @@
 // Under the name is how much life they have left, once it is not all there (src/fights.js draws their weapons, blows and falls).
 // A passenger is drawn on the motorbike their driver is drawn on, mine included (driverOf, myBike: set by
 // src/modes/pillion.js).
+// The motorbikes and bicycles they have left standing about are drawn too (standing: shared/parked.js); they stop nobody.
 import * as THREE from 'three';
 import { Motorbike } from './motorbike.js';
 import { Bike } from './bike.js';
@@ -26,6 +27,7 @@ const TAG_RANGE = 70, BUBBLE_RANGE = 40, BUBBLE_FOR = 6000;
 // the far cascade); beyond FAR they are not drawn at all, only shown on the minimap. Characters off screen are skipped
 // by three.js itself (see the bounding spheres in character.js).
 const NEAR = 30, SHADOW = 40, MID = 60, FAR = 120;
+const LEFT = 90, LINGER = 700; // m within which parked ones are drawn; ms one stays after its owner got on, who is seen doing so a little later
 const FACE = 14; // m within which one sees what a face does (src/faces.js)
 const NOTICE = 5; // m within which people look at each other
 // When choosing whom to draw, someone already drawn counts as this many metres closer, so that a player at the edge
@@ -41,6 +43,7 @@ export class Others {
     this.shown = new Map(); this.layer = document.getElementById('tags'); this.v = new THREE.Vector3();
     this.limit = 24; // how many are drawn at most: set from the quality preset
     this.people = []; this.bikes = []; // students and bikes no longer needed, kept for the next to come along
+    this.stood = new Map(); // `id|kind` -> { b, v, shadow, gone }: parked ones being drawn
     this.frame = 0; this.slot = 0;
     this.cats = null; // the campus cats, for those who pet one (main.js)
     this.said = new Map(); this.bubbles = true; // id -> { text, until }: chat lines shown over heads
@@ -76,7 +79,36 @@ export class Others {
   }
   dropBike(o) {
     if (!o.bike) return;
-    o.bike.fold = o.bike.sag = undefined; this.group.remove(o.bike.group); this.bikes.push(o.bike); o.bike = null;
+    this.putAway(o.bike); o.bike = null;
+  }
+  putAway(b) { b.fold = b.sag = undefined; this.group.remove(b.group); this.bikes.push(b); }
+  takeOut(kind, shadow) {
+    const i = this.bikes.findIndex(b => b.kind === kind), b = i < 0 ? new (kind === 'cycle' ? Bike : Motorbike)(this.bikeMats) : this.bikes.splice(i, 1)[0];
+    b.group.traverse(m => { if (m.isMesh) m.castShadow = shadow; }); this.group.add(b.group); return b;
+  }
+  // Those they have left somewhere, the nearest if there are many. Not while its owner is still drawn on it, or getting off.
+  standing(peers) {
+    const cam = this.camera.position, now = performance.now(), want = [];
+    for (const p of peers.values()) for (const v of p.parked || []) {
+      const kind = v[0] ? 'cycle' : 'motorbike', d = Math.hypot(v[1] - cam.x, v[2] + cam.z), key = `${p.id}|${kind}`;
+      if (d < LEFT + (this.stood.has(key) ? STICK : 0) && this.shown.get(p.id)?.bike?.kind !== kind) want.push([d, key, kind, v]);
+    }
+    want.sort((a, b) => a[0] - b[0]); want.length = Math.min(want.length, this.limit);
+    const keep = new Map(want.map(w => [w[1], w]));
+    for (const [key, s] of this.stood) {
+      if (keep.has(key)) { s.gone = 0; continue; }
+      const [id, kind] = key.split('|'), p = peers.get(+id); s.gone ||= now;
+      if (!p || p.parked?.some(v => (v[0] ? 'cycle' : 'motorbike') === kind) || this.shown.get(p.id)?.bike?.kind === kind || now - s.gone > LINGER) { this.putAway(s.b); this.stood.delete(key); }
+    }
+    for (const [d, key, kind, v] of want) {
+      let s = this.stood.get(key); const shadow = d < SHADOW;
+      if (!s) this.stood.set(key, s = { b: this.takeOut(kind, shadow), v: null, shadow, gone: 0 });
+      const b = s.b; b.group.visible = true; b.group.userData.noAO = d > NEAR;
+      if (shadow !== s.shadow) { s.shadow = shadow; b.group.traverse(m => { if (m.isMesh) m.castShadow = shadow; }); }
+      if (s.v === v) continue;
+      s.v = v; const [, x, y, h, a, lean] = v, [gh, pitch] = bikeGround(this.col, x, y, a, h);
+      Object.assign(b, { ridden: false, x, y, h: gh, pitch, heading: a, lean, v: 0, steer: 0.22, throttle: 0, footDown: 0, fold: undefined, sag: undefined }); b.sync();
+    }
   }
   castShadow(o, on) {
     o.shadow = on;
@@ -100,6 +132,7 @@ export class Others {
     for (const [, p] of list) { const o = this.shown.get(p.id), want = lookOf(p.s.shirt); if (!o) continue; if (o.c.look !== want && this.character.has(want)) this.remove(p.id); else if (o.shirt !== p.s.shirt) { o.shirt = p.s.shirt; this.character.clothe(o.c, o.shirt); o.tag.style.setProperty('--c', shirtColor(o.shirt)); } } // their looks have only now arrived, or they have changed
     this.notice();
     for (const [, p] of list) this.move(this.shown.get(p.id) || this.add(p), dt, tags);
+    this.standing(peers);
   }
   // People look at whoever is near and in front of them, for a few seconds at a time, and rather at someone who is speaking.
   // I do so with my eyes only: my head goes where I look.
@@ -151,7 +184,7 @@ export class Others {
     } else if (s.ride) {
       this.carry(o, 0);
       const kind = s.cycle ? 'cycle' : 'motorbike'; if (o.bike && o.bike.kind !== kind) { this.dropBike(o); o.mount = null; }
-      if (!o.bike) { const i = this.bikes.findIndex(b => b.kind === kind); o.bike = i < 0 ? new (s.cycle ? Bike : Motorbike)(this.bikeMats) : this.bikes.splice(i, 1)[0]; o.bike.group.visible = drawn; o.bike.group.traverse(m => { if (m.isMesh) m.castShadow = o.shadow; }); this.group.add(o.bike.group); }
+      if (!o.bike) { o.bike = this.takeOut(kind, o.shadow); o.bike.group.visible = drawn; }
       const b = o.bike; b.ridden = true; b.x = o.x; b.y = o.y; b.heading = o.a; b.v = o.v;
       const [gh, pitch] = bikeGround(this.col, o.x, o.y, o.a, s.h); b.h = o.h = gh; b.pitch = pitch; // on the ground under its tyres, as their own computer has it
       b.steer += (s.steer - b.steer) * ease(9); b.lean += (s.lean - b.lean) * ease(9); b.throttle += (s.thr - b.throttle) * ease(8); b.footDown += (s.foot - b.footDown) * ease(8);

@@ -25,7 +25,7 @@ describe('motion capture', () => {
     const l = M.sample('punchL', 0.43, M.pose()), r = M.sample('punchR', 0.43, M.pose()); expect(l.hip[0]).toBeCloseTo(-r.hip[0], 3); expect(l.hip[1]).toBeCloseTo(r.hip[1], 2);
   });
   it('stops at the ends of what is only part of a recording, and keeps the hips in place in the air', () => {
-    for (const k of ['jump', 'leap', 'slash', 'heave', 'climb', 'faint', 'rise', 'kick', 'cast', 'defeat', 'diveL', 'diveR', 'blockL', 'blockR']) {
+    for (const k of ['jump', 'leap', 'slash', 'heave', 'faint', 'rise', 'kick', 'cast', 'defeat', 'diveL', 'diveR', 'blockL', 'blockR']) {
       const c = M.clips[k], z = M.moment(k, 99, M.pose()); expect(apart(z, M.moment(k, c.from + c.secs, M.pose()))).toBeLessThan(1e-6);
       expect(apart(M.moment(k, -9, M.pose()), M.moment(k, c.from, M.pose()))).toBeLessThan(1e-6);
     }

@@ -38,7 +38,7 @@ Put the `.fbx` files named in `CLIPS` (from `Assets/Animations`) in one folder, 
 `src/motion.js` reads the result; `src/character.js` mixes the clips to the speed someone moves at and keeps their feet
 where they come down.
 
-Jumps, blows, running with a weapon, climbing, sitting on a seat, dancing, being knocked out, getting up, penalty kicks, the keeper's saves, casting a line and losing come from [Mixamo](https://www.mixamo.com), whose skeleton is another one: `node scripts/mixamo.js <folder>` fits the
+Jumps, blows, running with a weapon, sitting on a seat, dancing, being knocked out, getting up, penalty kicks, the keeper's saves, casting a line and losing come from [Mixamo](https://www.mixamo.com), whose skeleton is another one: `node scripts/mixamo.js <folder>` fits the
 files named in its `CLIPS` to ours and puts them into `motion.bin`, leaving the rest as it is. Download them as FBX Binary,
 30 fps, no keyframe reduction, In Place where there is the choice. `scripts/motion.js` writes the file afresh, so run
 `scripts/mixamo.js` after it. The `.fbx` files themselves stay out of the repository.

@@ -3,7 +3,7 @@
 // travels with their state (emote, sit: shared/protocol.js), and each computer works out the movement by itself.
 // Some are motion capture (clip: its name in src/motion.js), used by whoever stands; from a chair, and for all the others, a
 // pose is worked out. Poses are those of src/games/moves.js: +x is the character's left, in metres from the ground they stand on.
-import { STAND, applyPose, applyArms, mix, snapshot, blend } from './games/moves.js';
+import { STAND, applyPose, mix, snapshot, blend } from './games/moves.js';
 
 const BASE = { ...STAND, lpalm: [-1, 0, 0.15], rpalm: [1, 0, 0.15], lalong: [0.1, -1, 0.1], ralong: [-0.1, -1, 0.1] };
 const TAU = Math.PI * 2, clamp01 = v => Math.min(1, Math.max(0, v)), ease = v => { v = clamp01(v); return v * v * (3 - 2 * v); };
@@ -91,12 +91,7 @@ const ARM = ['hand', 'elbow', 'palm', 'along', 'curl'];
 // Every time character A is posed, after their walk (A.update): what they are doing on top of it. emote: 0 for none;
 // seat: how high the seat they are on is above their feet, or null; line: the cat being petted (petting above). Poses run into each other, and back into the walk.
 let walk = null, last = null;
-const putOn = (A, p) => (p.clip ? A.play(p.clip, p.t) : p.seat !== undefined ? A.sit(p.t, p.seat) : p.edge ? climbUp(A, p) : applyPose(A, p));
-// The body and legs of the recording, as far on as they are past the edge of the wall: a foot on top of it, then up on both. The
-// hands go where this wall's edge is.
-function climbUp(A, p) {
-  const [up, far] = p.edge; A.scale(0.96 + 0.62 * (1 - clamp01(up / 0.9)) + 0.32 * ease((0.25 - far) / 0.55), up); applyArms(A, p);
-}
+const putOn = (A, p) => (p.clip ? A.play(p.clip, p.t) : p.seat !== undefined ? A.sit(p.t, p.seat) : applyPose(A, p));
 const FEELS = { Wave: 'smile', Salam: 'smile', Clap: 'smile', Cheer: 'laugh', Dance: 'laugh', 'Pet a cat': 'smile' }; // the face that goes with it (src/faces.js)
 export function perform(A, dt, emote = 0, seat = null, line = null) {
   const e = EMOTES[emote - 1]; if (e && FEELS[e.name]) A.face?.feel(FEELS[e.name]);
@@ -108,7 +103,6 @@ export function perform(A, dt, emote = 0, seat = null, line = null) {
     if (a.from?.clip) a.from.t += dt;
     a.t += dt; a.k = Math.min(1, a.k + dt / SWITCH); a.w = Math.min(1, a.w + dt / SWITCH);
     const hip = A.bones.pelvis.wp.y; let p = e?.clip && seat === null ? { clip: e.clip, t: e.clip === 'dance' ? performance.now() / 1000 : a.t } : e?.pose(a.t, hip, line); // dancing goes by this computer's clock, so that all who dance here do it together
-    if (emote === CLIMB && seat === null) p.edge = line || [0, -0.3];
     if (seat !== null && !e) p = { seat, t: a.t };
     else if (seat !== null) { // from a chair: the arms and the head only, as far down as the seat is
       const s = seated(a.t, hip, seat);

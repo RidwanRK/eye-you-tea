@@ -15,13 +15,12 @@ const { FBXLoader } = await import('three/addons/loaders/FBXLoader.js');
 // name: [recording, frames a second, { flip: the other way round (left for right); cut: [from, to], only these seconds of it;
 // and what becomes of the way the hips go: loop: any drift is taken out, so that it ends where it began; gait: likewise, and it starts
 // as the left heel lands, as those of scripts/motion.js; air: [take-off, landing] in s, the hips stay where they are, as the game
-// moves whoever jumps; ledge: how high (cm) what they climb is, from which the hips are measured, and they stay above the feet;
-// lies: they are on the ground for some of it; base: the moment (s) from whose place the hips are measured, for those that go somewhere }]
+// moves whoever jumps; lies: they are on the ground for some of it; base: the moment (s) from whose place the hips are measured, for those that go somewhere }]
 const CLIPS = {
   punchL: ['Punching', 30, {}], punchR: ['Punching', 30, { flip: true }],
   jump: ['Jumping', 30, { cut: [0.5, 1.1], air: [0.53, 1.08] }], leap: ['Running Jump', 30, { cut: [0, 0.65], air: [0.03, 0.6] }],
   slash: ['Stable Sword Outward Slash', 30, { cut: [0.5, 1.5] }], heave: ['Heavy Weapon Swing', 30, { cut: [2.1, 3.2] }], armed: ['Run With Sword', 30, { gait: true }],
-  climb: ['Climbing', 30, { cut: [0.9, 2.1], ledge: 129 }], seat: ['Sitting Idle', 10, { loop: true }], dance: ['Locking Hip Hop Dance', 24, { loop: true }],
+  seat: ['Sitting Idle', 10, { loop: true }], dance: ['Locking Hip Hop Dance', 24, { loop: true }],
   faint: ['Standing React Death Backward', 30, { cut: [0.1, 3.6], lies: true }], rise: ['Standing Up', 30, { cut: [0, 1.66], lies: true, base: 1.66 }],
   kick: ['Soccer Penalty Kick', 30, { cut: [0, 1.5], base: 0.73 }], cast: ['Fishing Cast', 30, { cut: [0, 3] }], defeat: ['Defeated', 30, { cut: [0.95, 4.1] }],
   diveR: ['Goalkeeper Diving Save', 30, { cut: [0.3, 3.2], lies: true, base: 1.36 }], diveL: ['Goalkeeper Diving Save', 30, { cut: [0.3, 3.2], lies: true, base: 1.36, flip: true }],
@@ -58,7 +57,7 @@ const all = new Int16Array(old.buffer.slice(old.byteOffset + 4 + n0, old.byteOff
 const put = (name, c, d) => { clips[name] = { ...c, at }; data.push(d); at += d.length; };
 for (const [name, c] of Object.entries(head.clips)) if (!CLIPS[name]) put(name, c, all.slice(c.at, c.at + c.n * size));
 
-for (const [name, [file, fps, { flip = false, cut, loop, gait, air, ledge, lies, base }]] of Object.entries(CLIPS)) {
+for (const [name, [file, fps, { flip = false, cut, loop, gait, air, lies, base }]] of Object.entries(CLIPS)) {
   const b = fs.readFileSync(path.join(dir, file + '.fbx')), o = new FBXLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), ''); o.updateMatrixWorld(true);
   const theirs = {}; o.traverse(x => { const m = /^mixamorig\d*:?(.+)$/.exec(x.name); if (m) theirs[m[1]] ??= x; });
   // seen in a mirror, their left hand is a right one
@@ -92,7 +91,7 @@ for (const [name, [file, fps, { flip = false, cut, loop, gait, air, ledge, lies,
     // the hips as far from the ground as leaves the lower foot where theirs is
     const h = P(of('pelvis')).sub(h0).sub(gone(t)).multiplyScalar(scale), low = Math.min(...['lfoot', 'rfoot'].map((f, j) => P(of(f)).y - feet0[j])) * scale, mine = Math.min(...['lfoot', 'rfoot'].map(f => place(bones[f]).y - rest[f].p.y)) * cm;
     if (air) { h.x -= (h1.x - hips0.x) * scale; h.z -= (h1.z - hips0.z) * scale; }
-    const y = air ? STILL : ledge ? (P(of('pelvis')).y - ledge) * scale : lies ? lying(P(of('pelvis')).y, STILL + low - mine) : STILL + low - mine; if (ledge) h.x = h.z = 0;
+    const y = air ? STILL : lies ? lying(P(of('pelvis')).y, STILL + low - mine) : STILL + low - mine;
     if (loop || lies) for (const s of ['l', 'r']) { // our arms are longer next to our legs: a hand that leans on the floor stays above it
       const B = bones[s + 'upperarm'], S = place(B), d = place(bones[s + 'hand']).sub(S), len = d.length(), up = (PALM - (y - STILL)) / cm - S.y;
       if (d.y >= up) continue;

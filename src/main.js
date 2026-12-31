@@ -16,6 +16,7 @@ import { Sitting } from './modes/sitting.js';
 import { Petting } from './modes/petting.js';
 import { Emotes } from './emote-wheel.js';
 import { CLIMB } from './emotes.js';
+import { parkedOf } from '../shared/parked.js';
 import { Shop } from './shop.js';
 import { Fights } from './fights.js';
 import { Fallen } from './modes/fallen.js';
@@ -141,6 +142,7 @@ async function boot() {
   // other explorers to bump into: those near, on the same level, and not in a game alone (it is theirs, and the next to
   // play it stands where they do), nor lying on the ground
   player.crowd = () => { if (games.packed()) return []; const out = []; for (const p of net.peers.values()) if (p.play && p.s && !p.s.solo && !pillion.isPassenger(p.id) && Math.abs(p.s.h - player.sim.h) < 1.2) { if (p.s.down) continue; p.s.id = p.id; out.push(p.s); } return out; };
+  net.parked = () => parkedOf(player.sim, data.rides);
   player.onBump = hit => audio.bump(hit);
   character.onStep = speed => audio.step(surfaceAt(player.x, player.y), speed);
   wireUI();

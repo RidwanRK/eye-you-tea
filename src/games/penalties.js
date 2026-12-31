@@ -10,6 +10,7 @@
 // the goal line into the field.
 import * as THREE from 'three';
 import { settings } from '../settings.js';
+import { angleTo } from '../../shared/math.js';
 import { Solo, v3, G, ease, clamp01, rand, gauss, football, spinBall } from './solo.js';
 import { STAND, applyPose, applyArms, mix, snapshot, blend, defeated, at, palm, toSegment, Worn } from './moves.js';
 
@@ -122,10 +123,11 @@ export class Penalties extends Solo {
   update(dt, real) {
     const g = this.g, P = g.player, C = P.char;
     this.t += real; this.tell(real);
+    this.watchBall();
     if (this.st === 'aim') {
       if (this.holding) this.charge = Math.min(1, this.charge + real * 0.85);
       const s = world(START.lat, 0, START.dep); this.place(s.x, -s.z, heading(this.entry.lat - START.lat + 0.6, this.entry.dep - START.dep));
-      C.update(dt, 0, false); applyPose(C, mix(STAND, SET, this.holding ? 1 : 0.4));
+      C.update(dt, 0, false); applyPose(C, mix(STAND, SET, this.holding ? 1 : 0.4)); snapshot(C, this.snap);
       g.prompt(`Kick ${this.kicks.length + 1} of 5 · ${this.holding ? `power ${Math.round(this.charge * 100)}%` : '<kbd>Space</kbd>hold and let go'}`);
     } else { g.prompt(''); if (this.st === 'run') this.runUp(dt, real); } // the run-up may end in the strike, this same frame
     if (this.st === 'kick' || this.st === 'flight' || this.st === 'result') this.strike(dt, real);
@@ -144,6 +146,11 @@ export class Penalties extends Solo {
     this.frame(dt);
     if (this.st === 'result' && this.t > 2.8) { if (this.kicks.length >= 5) this.finish(); else this.setUp(); }
   }
+  // The kicker's eyes and head: on the ball, until the recording takes over.
+  watchBall() {
+    const P = this.g.player, r = P.char.root.position, b = this.ball.position, dx = b.x - r.x, dz = b.z - r.z;
+    P.char.gaze = this.st === 'aim' || this.st === 'run' ? [angleTo(P.heading, Math.atan2(dx, dz)), Math.atan2(1.55 - b.y, Math.hypot(dx, dz)) * 0.8] : null;
+  }
   // Where the hips have to be as the ball is struck for this student's right foot to be behind it, and from there where the recording takes over.
   measureKick() {
     const C = this.g.player.char, q = C.root.quaternion.clone(); C.root.quaternion.identity(); C.wearPose(C.motion.moment('kick', KICK.strike, C.pace)); C.model.position.x = C.model.position.z = 0; C.root.updateMatrixWorld(true);
@@ -160,7 +167,7 @@ export class Penalties extends Solo {
     const k = this.ran / len, lat = START.lat + dl * k, dep = START.dep + dd * k, s = world(lat, 0, dep);
     const toBall = heading(dl, dd), toGoal = heading(0, -1), turn = ease(clamp01((k - 0.6) / 0.4)) * 0.5; this.off = Math.atan2(Math.sin(toBall - toGoal), Math.cos(toBall - toGoal)) * (1 - turn);
     this.place(s.x, -s.z, toGoal + this.off, speed);
-    C.update(dt, speed, false);
+    C.update(dt, speed, false); blend(C, this.snap, 1 - ease(clamp01(this.t / 0.3))); // out of that pose, not out of standing about, in which people look round
     if (k >= 1) { snapshot(C, this.snap); this.st = 'kick'; this.t = 0; this.kt = 0; }
   }
   // The strike and what follows it.

@@ -22,7 +22,8 @@ export class Net {
   constructor(getState) {
     this.peers = new Map(); this.stats = { in: 0, out: 0 }; this.onJoin = this.onLeave = null;
     const hooks = { join: p => this.onJoin?.(p), leave: p => this.onLeave?.(p), notice: text => this.onNotice?.(text),
-      chat: l => this.onChat?.(l, false), history: list => this.onHistory?.(list), chatNo: why => this.onChatNo?.(why), game: m => this.onGame?.(m), ride: m => this.onRide?.(m), coins: m => this.onCoins?.(m), fish: m => this.onFish?.(m), fight: m => this.onFight?.(m), arms: m => this.onArms?.(m), keep: () => !!this.keep?.() };
+      chat: l => this.onChat?.(l, false), history: list => this.onHistory?.(list), chatNo: why => this.onChatNo?.(why), game: m => this.onGame?.(m), ride: m => this.onRide?.(m), coins: m => this.onCoins?.(m), fish: m => this.onFish?.(m), fight: m => this.onFight?.(m), arms: m => this.onArms?.(m), keep: () => !!this.keep?.(), parked: () => this.parked?.() };
+    this.parked = null; // () -> where I have left my motorbike and bicycle (shared/parked.js)
     this.keep = null; // () -> whether to stay connected with the tab in the background (src/games/plaza-games.js)
     this.onNotice = this.onChat = this.onHistory = this.onChatNo = this.onGame = this.onRide = this.onCoins = this.onFish = this.onFight = this.onArms = null;
     // the server keeps the public copies of the campus apart by itself; a private room keeps its name

@@ -14,6 +14,7 @@
 import { cleanName, cleanText } from '../shared/names.js';
 import { decodeStateMessage, encodeState, encodeSnapshot, encodeMinimap, PROTOCOL } from '../shared/protocol.js';
 import { PILLION } from '../shared/pillion.js';
+import { readParked, PARK_EVERY } from '../shared/parked.js';
 import { isEvent, wellFormed } from '../shared/games/solo.js';
 import { take } from './guard.js';
 import { PlazaGames } from './games.js';
@@ -28,7 +29,8 @@ import { Fights } from './fights.js';
  * @typedef {{ t: number, at: number, tick: number }} Sent */
 /** s: the state believed, at: when it arrived, t: when it was true (server time), bytes: s as sent to others,
  * clock: for turning the sender's clock into ours (`when`), sent: what this player has been sent of each one near
- * @typedef {{ id: number, conn: Conn, name: string, shirt: number, s: WireState | null, at: number, t: number, bytes: Uint8Array | null, clock: { lo: number, prev: number, since: number } | null, sent: Map<number, Sent>, strikes: number[], count: number, window: number, said: number[], muted: boolean, texts: number, over: number, key: string, warp: { x: number, y: number, h: number, until: number, again: number } | null, on: number, pillion: number, boarded: number, wallet: string, from: string, spare: number, names: import('./guard.js').Pace, events: import('./guard.js').Pace }} Player
+ * @typedef {{ id: number, conn: Conn, name: string, shirt: number, s: WireState | null, at: number, t: number, bytes: Uint8Array | null, clock: { lo: number, prev: number, since: number } | null, sent: Map<number, Sent>, strikes: number[], count: number, window: number, said: number[], muted: boolean, texts: number, over: number, key: string, warp: { x: number, y: number, h: number, until: number, again: number } | null, on: number, pillion: number, boarded: number, wallet: string, from: string, spare: number, names: import('./guard.js').Pace, events: import('./guard.js').Pace, parked: import('../shared/parked.js').Parked[], parks: import('./guard.js').Pace }} Player
+ * parked: their motorbike and bicycle, where they have left them (shared/parked.js); parks: how many more times they may say so just now
  * from: the network they connect from, '' if not known; spare: metres they may still move at once (`near`); names, events:
  * how many more changes of name, and events of a game played alone, are passed on just now
  * wallet: the secret key of their coins (server/purse.js), '' until they have said it
@@ -49,7 +51,7 @@ const MAX_SPEED = 21, SLACK = 3; // m/s (a motorbike boosts to 18) and metres of
 const PER_SECOND = 30, CUT_OFF = 600, OVER = 8;
 // What goes on to everyone else costs a hundred times what it cost its sender, so it has a pace of its own: ms for one more,
 // and how many may come at once. A game sends some 5 events a second at most (a fight with a fish), for a while.
-const NAMES = { every: 3000, max: 6 }, EVENTS = { every: 1000 / 6, max: 60 };
+const NAMES = { every: 3000, max: 6 }, EVENTS = { every: 1000 / 6, max: 60 }, PARKS = { every: PARK_EVERY * 0.8, max: 6 };
 // Places in one copy of the campus for one network, so that one computer cannot fill it. As many as this, because a whole
 // campus may be behind one address: the rest of them go to the next copy.
 export const SHARE = 80;
@@ -109,7 +111,7 @@ export class Room {
   }
 
   /** @param {number} id @param {Conn} conn @param {string} name @param {number} shirt @param {number} now @returns {Player} */
-  player(id, conn, name, shirt, now) { return { id, conn, name, shirt, s: null, at: now, t: 0, bytes: null, clock: null, sent: new Map(), strikes: [], count: 0, window: now, said: [], muted: false, texts: 0, over: 0, key: '', warp: null, on: 0, pillion: 0, boarded: -Infinity, wallet: '', from: '', spare: SLACK, names: { n: NAMES.max, at: now }, events: { n: EVENTS.max, at: now } }; }
+  player(id, conn, name, shirt, now) { return { id, conn, name, shirt, s: null, at: now, t: 0, bytes: null, clock: null, sent: new Map(), strikes: [], count: 0, window: now, said: [], muted: false, texts: 0, over: 0, key: '', warp: null, on: 0, pillion: 0, boarded: -Infinity, wallet: '', from: '', spare: SLACK, names: { n: NAMES.max, at: now }, events: { n: EVENTS.max, at: now }, parked: [], parks: { n: PARKS.max, at: now } }; }
 
   /** @param {number} id */
   leave(id) {
@@ -152,9 +154,10 @@ export class Room {
       this.broadcast(JSON.stringify(was ? { t: 'name', id: p.id, name: p.name, shirt: p.shirt } : { t: 'join', id: p.id, name: p.name, shirt: p.shirt }), p.id);
       // who came in, and what was said, while this player was on the start screen: they were not told then (only named
       // players are)
-      if (!was) { p.conn.send(JSON.stringify({ t: 'players', players: [...this.players.values()].filter(q => q !== p && q.name).map(q => ({ id: q.id, name: q.name, shirt: q.shirt })), chat: this.chat })); this.games.welcome(p); this.tellRides(p); }
+      if (!was) { p.conn.send(JSON.stringify({ t: 'players', players: [...this.players.values()].filter(q => q !== p && q.name).map(q => ({ id: q.id, name: q.name, shirt: q.shirt })), chat: this.chat })); this.games.welcome(p); this.tellRides(p); this.tellParked(p); }
     } else if (m.t === 'chat') this.say(p, m.text);
     else if (m.t === 'ride') { if (m.off === 1) this.alight(p, 'self'); else this.board(p, m.on); }
+    else if (m.t === 'park') this.park(p, m.v);
     else if (m.t === 'wallet') this.purse.open(p, m.key);
     else if (m.t === 'buy') this.purse.buy(p, m.item);
     else if (m.t === 'sell') this.purse.sell(p);
@@ -215,6 +218,19 @@ export class Room {
     const list = []; for (const p of this.players.values()) if (p.on) list.push([p.id, p.on]);
     const data = JSON.stringify({ t: 'rides', list });
     if (!to) this.broadcast(data); else if (list.length) to.conn.send(data);
+  }
+
+  // Where someone has left their motorbike and bicycle goes to everyone here, as { t: 'park', id, v }, and to a newcomer
+  // for everybody at once. Only something to look at: nothing here depends on it.
+  /** @param {Player} p @param {unknown} said */
+  park(p, said) {
+    const v = readParked(said); if (!p.name || !v || JSON.stringify(v) === JSON.stringify(p.parked) || !take(p.parks, this.now(), PARKS.every, PARKS.max)) return;
+    p.parked = v; this.broadcast(JSON.stringify({ t: 'park', id: p.id, v }), p.id);
+  }
+  /** @param {Player} to */
+  tellParked(to) {
+    const list = []; for (const p of this.players.values()) if (p !== to && p.parked.length) list.push([p.id, p.parked]);
+    if (list.length) to.conn.send(JSON.stringify({ t: 'parks', list }));
   }
 
   // A chat line from a player: cleaned and sent to everyone here, the sender too (their screen shows it at

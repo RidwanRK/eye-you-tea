@@ -9,6 +9,7 @@ import { encodeStateMessage, decodeSnapshot, decodeMinimap, MSG, PROTOCOL } from
 import { cleanName } from '../shared/names.js';
 import { walletKey } from './coins.js';
 import { Smoother, SEND_MS } from '../shared/smooth.js';
+import { PARK_EVERY, readParked } from '../shared/parked.js';
 
 const TICK_EVERY = 100, STILL_EVERY = 1000, HIDDEN_LIMIT = 240e3;
 // No server here, and net.js falls back to the relays: no welcome after this long, or this many tries refused outright.
@@ -42,7 +43,7 @@ export class ServerLink {
     const q = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('server');
     this.base = q || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
     this.ch = seat.ch >= 1 && seat.ch <= COPIES ? seat.ch : 1; this.fails = 0; this.heard = 0; this.ws = null; this.id = 0; this.welcomed = false; this.ever = false; this.since = 0; this.wait = 1000;
-    this.clock = []; this.offset = 0; this.lastSent = 0; this.lastKey = ''; this.moving = false; this.profile = ''; this.closed = false;
+    this.clock = []; this.offset = 0; this.lastSent = 0; this.lastKey = ''; this.moving = false; this.profile = ''; this.parked = '[]'; this.saidParked = 0; this.closed = false;
     this.smooth = new Smoother();
     this.timer = setInterval(() => this.tick(), TICK_EVERY);
     this.onHide = () => { try { sessionStorage.setItem(SEAT, JSON.stringify({ key: seat.key, ch: this.ch })); } catch (e) { /* no storage */ } this.ws?.close(1000, 'gone'); };
@@ -63,7 +64,7 @@ export class ServerLink {
     const url = `${this.base}?${this.room ? `room=${encodeURIComponent(this.room)}` : `ch=${this.ch}`}&key=${seat.key}`;
     let ws; try { ws = new WebSocket(url); } catch (e) { this.fail(); return; }
     ws.binaryType = 'arraybuffer'; this.ws = ws; this.tried = performance.now(); this.full = false;
-    ws.onopen = () => { if (this.ws === ws) { this.profile = ''; this.sendProfile(); } };
+    ws.onopen = () => { if (this.ws === ws) { this.profile = ''; this.parked = '[]'; this.sendProfile(); } };
     ws.onmessage = e => { if (this.ws === ws) this.receive(e.data); };
     ws.onclose = e => { if (this.ws === ws) this.lost(e.code); };
   }
@@ -136,6 +137,13 @@ export class ServerLink {
     this.send(encodeStateMessage(s, now));
   }
 
+  // Where I have left my motorbike and bicycle, whenever that changes (shared/parked.js).
+  sendParked(now) {
+    if (!this.welcomed || !this.profile || now - this.saidParked < PARK_EVERY) return;
+    this.saidParked = now; const v = JSON.stringify(this.hooks.parked?.() || []); if (v === this.parked) return;
+    this.parked = v; this.send(`{"t":"park","v":${v}}`);
+  }
+
   // ---------------------------------------------------------------- what we hear
   receive(data) {
     const now = this.heard = performance.now();
@@ -156,7 +164,9 @@ export class ServerLink {
     }
     else if (m.t === 'chat') this.hooks.chat?.(this.line(m));
     else if (m.t === 'game') this.hooks.game?.(m); // the mini-games on the plaza (src/games/plaza-games.js)
-    else if (m.t === 'ride' || m.t === 'rides') this.hooks.ride?.(m); // who is on the back of whose motorbike (src/modes/pillion.js)
+    else if (m.t === 'park') this.park(m.id, m.v);
+    else if (m.t === 'parks' && Array.isArray(m.list)) for (const [id, v] of m.list) this.park(id, v);
+    else if (m.t === 'ride' || m.t === 'rides') { this.hooks.ride?.(m); if (m.t === 'rides') this.parked = ''; } // who is on the back of whose motorbike (src/modes/pillion.js); to everyone after a restart of the server, which has forgotten what is parked where
     else if (m.t === 'coins') { this.coins = true; this.hooks.coins?.(m); } // mine, now (server/purse.js)
     else if (m.t === 'fish') this.hooks.fish?.(m); // what bites, and what I have caught (likewise)
     else if (m.t === 'arms') this.hooks.arms?.(m); // the weapons I own (likewise)
@@ -178,6 +188,7 @@ export class ServerLink {
       this.offset = this.clock.reduce((a, b) => (b.rtt < a.rtt ? b : a)).offset; // the quickest answer tells the time best
     }
   }
+  park(id, v) { const p = this.peers.get(id), list = readParked(v); if (p && list) p.parked = list; }
   // a chat line as the game uses it: mine says whether I sent it
   line(m) { return { id: m.id | 0, name: cleanName(m.name), text: String(m.text ?? '').slice(0, 400), mine: !!m.id && m.id === this.id }; }
   person(id, name, shirt) {
@@ -211,7 +222,7 @@ export class ServerLink {
   // Every frame: say where we are when it is time to, and work out where each nearby player is to be drawn.
   update() {
     const now = performance.now();
-    this.sendState(now);
+    this.sendState(now); this.sendParked(now);
     const t = this.smooth.frame(now, this.serverNow(), this.peers.values());
     for (const p of this.peers.values()) { const s = this.smooth.draw(p, t); if (s) { p.s = s; p.at = now; } }
   }

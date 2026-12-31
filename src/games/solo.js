@@ -14,7 +14,7 @@ export class Solo {
   // watching: this is somebody else's game, shown here (src/games/watch.js): no keys, no camera, and it decides nothing
   constructor(s, watching = false) { this.watching = watching; this.T = 0; this.beat = 0; this.s = s; this.g = s.g; this.input = this.input.bind(this); this.cam = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 60, ready: false }; }
   enter() {
-    const P = this.g.player; P.enabled = false; P.keys.clear(); this.cam.ready = false; this.g.$('hint').style.opacity = 0; // the keys for walking about do not apply here
+    const P = this.g.player; P.enabled = false; P.keys.clear(); P.char.gaze = null; /* not where the camera was as they came */ this.cam.ready = false; this.g.$('hint').style.opacity = 0; // the keys for walking about do not apply here
     for (const k of ['keydown', 'keyup', 'mousemove', 'mousedown', 'mouseup']) addEventListener(k, this.input);
     this.T = 0; this.emit('in'); this.begin();
   }
