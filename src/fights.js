@@ -8,7 +8,7 @@ import { leaveBike } from '../shared/sim.js';
 import { ARMS, LIFE, OUT, SAFE, SEATED, WAKE, armOf, crashHarm } from '../shared/fight.js';
 import { wallet } from './coins.js';
 import { weapon, inHand, carryArm, strikeArm, blowTime, flinch } from './weapons.js';
-import { knockDown } from './modes/fallen.js';
+import { knockDown, knockOut } from './modes/fallen.js';
 
 const HEAR = 45;          // m from which a blow can be heard
 const FRONT = 1.05;       // rad to either side of where I face that a blow reaches
@@ -136,7 +136,7 @@ export class Fights {
   lean(a, dx, dy) { const [fx, fy] = forward(a); return { t: 0, left: dy * fx - dx * fy, ahead: dx * fx + dy * fy }; }
   shove(dx, dy) { const s = this.g.player.sim; this.flinched = this.lean(s.heading, dx, dy); if (!s.ride && this.g.getMode() === this.g.freeRoam) { s.vx += dx * 2.2; s.vy += dy * 2.2; } }
   // how hard one is thrown by what the server tells of
-  thrown(m, dx, dy) { const k = m.why === 'crash' ? (m.by ? 1.5 + m.n * 0.07 : 1.6) : m.out ? 2.4 : 2; return { vx: dx * k, vy: dy * k, up: m.why === 'crash' ? 2 : 1.3 }; }
+  thrown(m, dx, dy) { const k = m.why === 'crash' ? (m.by ? 1.5 + m.n * 0.07 : 1.6) : m.out ? 2.4 : 2; return { vx: dx * k, vy: dy * k, up: m.why === 'crash' ? 2 : 1.3, blow: m.why === 'hit' && m.out ? [dx, dy] : null }; }
   fell(m, dx, dy) {
     const { fallen, getMode, freeRoam, breakable } = this.g, mode = getMode();
     if (mode === fallen) { if (m.out) fallen.fall(this.thrown(m, dx, dy), true); return; } // fallen by myself, a moment ago
@@ -154,13 +154,13 @@ export class Fights {
   // ---------------------------------------------------------------- everyone else
   of(id, o) { let f = this.seen.get(id); if (!f || f.o !== o) { this.drop(id); this.seen.set(id, f = { o, blow: null, flinch: null, T: null, fell: Infinity, was: false, mesh: null, left: false }); } return f; }
   drop(id) { this.seen.get(id)?.mesh?.removeFromParent(); this.seen.delete(id); }
-  topple(f, m, dx, dy, far) { const { vx, vy, up } = this.thrown(m, dx, dy); f.blow = f.flinch = null; f.fell = 0; f.T = knockDown(f.o.c, this.g.col, vx, vy, up, () => { if (far > 0.05) this.sfx.thud(2 * far); }); }
+  topple(f, m, dx, dy, far) { const { vx, vy, up, blow } = this.thrown(m, dx, dy), thud = () => { if (far > 0.05) this.sfx.thud(2 * far); }; f.blow = f.flinch = null; f.fell = 0; f.T = blow && !f.o.riding ? knockOut(f.o.c, this.g.col, ...blow, thud) : knockDown(f.o.c, this.g.col, vx, vy, up, thud); }
   watch(dt) {
     const { others } = this.g;
     for (const [id, o] of others.shown) {
       const s = o.p.s; if (!s.arm && !s.down && !this.seen.has(id)) continue;
       const f = this.of(id, o); f.fell += dt;
-      if (s.down && !f.was && !f.T && f.fell > SOON) this.topple(f, { why: 'hit' }, 0, 0, 0); f.was = !!s.down; // down without a word: they only just came near, or it cost them nothing
+      if (s.down && !f.was && !f.T && f.fell > SOON) { this.topple(f, { why: 'hit', out: s.life === 0 }, 0, 0, 0); f.T.lie?.(); } f.was = !!s.down; // down without a word: they only just came near, or it cost them nothing
       if (f.T) {
         o.mount = null;
         const h = f.T.hips(); f.T.stay = s.life === 0 && f.fell < OUT / 1000 + 2;

@@ -3,3 +3,5 @@ Recording*.mp4
 dist/
 .dev.vars
 .wrangler/
+# recordings from Mixamo may be used in the game, but not passed on as they are
+*.fbx

@@ -12,7 +12,7 @@ import { PLACES } from '../../shared/coins.js';
 import { wallet } from '../coins.js';
 import { shape } from '../fish.js';
 import { Solo, v3, G, ease, clamp01, rand } from './solo.js';
-import { STAND, applyPose, mix, palm, watch, snapshot, blend } from './moves.js';
+import { STAND, applyPose, applyArms, mix, at, palm, watch, snapshot, blend } from './moves.js';
 import { Fight, AT_HAND, RED, SLACK } from './angling.js';
 import { makeFish } from './fish-models.js';
 
@@ -43,6 +43,11 @@ const HOLD = {
   strike: { G: [-0.17, 1.3, 0.24], p: 1.35, bend: -0.12, twist: -0.1, quick: 15 },
   fight: { G: [-0.12, 1.12, 0.33], p: 0.98, bend: -0.05, twist: 0, quick: 6 },
 };
+// Casting is a recording (`cast`: scripts/mixamo.js): the rod taken back over the shoulder as far as the power goes, then thrown forward.
+// In s of it: hands low, right back, the float let go, the rod out over the water; FLY: s after the throw begins that the float goes
+const THROW = { low: 0.37, back: 1.42, away: 1.95, to: 2.7 }, FLY = 0.3, OVER = [0.75, 1.25]; // OVER: s after the throw begins that they go back to holding the rod
+const POINTS = [[0.37, 0.85], [1.42, 2.2], [1.7, 1.75], [1.95, 1.05], [2.2, 0.45], [2.7, 0.42]]; // how far up the rod points (p, above), by the recording
+const points = T => { let i = 1; while (i < POINTS.length - 1 && T > POINTS[i][0]) i++; const [[a, p], [b, q]] = [POINTS[i - 1], POINTS[i]]; return p + (q - p) * clamp01((T - a) / (b - a)); };
 const FEET = { ...STAND, hip: [0, -0.045, 0], lfoot: [0.16, 0.1, 0.16, 0, 0.12], rfoot: [-0.17, 0.1, -0.12, 0, -0.3], lknee: [0.1, 0.1, 1], rknee: [-0.2, 0.1, 1] };
 const GLUM = { ...STAND, bend: 0.12, head: [0.42, 0, 0] };
 
@@ -54,7 +59,7 @@ export class Fishing extends Solo {
   begin() {
     const g = this.g, add = o => { g.scene.add(o); return o; };
     this.caught = 0; this.coins = 0; this.n = 0; this.a = 0; this.lean = 0; this.crank = 0; this.down = false; this.old = null; this.clock = 0; this.clicked = 0; this.next = null; this.leaned = -9; this.held = 0;
-    this.hold = { ...HOLD.aim, G: [...HOLD.aim.G] }; this.snap = snapshot(g.player.char); this.fade = 1;
+    this.hold = { ...HOLD.aim, G: [...HOLD.aim.G] }; this.snap = snapshot(g.player.char); this.was = snapshot(g.player.char); this.fade = 1; this.swing = 0; this.thrown = 99;
     this.models = new Map(); this.drops = []; this.tip = new THREE.Vector3(); this.float = new THREE.Vector3(); this.tilt = 0;
     this.gear = makeGear(g.useSun); for (const o of [this.gear.rod, this.gear.reel, this.gear.float]) add(o);
     this.line = add(new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(28 * 3), 3)), new THREE.LineBasicMaterial({ color: 0xf4f6ee, transparent: true, opacity: 0.75 }))); this.line.frustumCulled = false; this.line.userData.noAO = true;
@@ -119,7 +124,7 @@ export class Fishing extends Solo {
     this.throw(r, a); this.emit('cast', this.n, a, r);
     if (!this.g.net.canChat) { this.next = bite(r); this.practice = true; }
   }
-  throw(r, a) { this.go('cast'); this.a = a; this.f = { r, a, vr: 0, va: 0, stamina: 1, mode: 'rest', side: 1 }; this.flew = false; this.g.sfx.swish(); }
+  throw(r, a) { this.go('cast'); this.a = a; this.f = { r, a, vr: 0, va: 0, stamina: 1, mode: 'rest', side: 1 }; this.flew = false; this.thrown = 0; this.g.sfx.swish(); }
   // the server: what is to take this bait, or whether what I landed was kept (src/shop.js passes it on)
   told(m) {
     if (this.watching || !this.card) return;
@@ -187,7 +192,7 @@ export class Fishing extends Solo {
     if (this.holding) this.charge = Math.min(1, this.charge + real * 0.75);
   }
   casting() { // the rod comes forward, and lets the float go
-    const FLY = 0.16, len = 0.55 + this.f.r * 0.045, to = v3(...swap(spotAt(this.f.r, OUT + this.f.a), LEVEL)), u = (this.t - FLY) / len;
+    const len = 0.55 + this.f.r * 0.045, to = v3(...swap(spotAt(this.f.r, OUT + this.f.a), LEVEL)), u = (this.t - FLY) / len;
     if (u < 0) return;
     if (!this.flew) { this.flew = true; this.from = this.float.clone(); this.g.sfx.whirr(len); }
     this.float.lerpVectors(this.from, to, clamp01(u)).y += 4 * (0.6 + this.f.r * 0.085) * u * (1 - u); this.tilt = 0.9;
@@ -276,10 +281,14 @@ export class Fishing extends Solo {
     if (!fight) this.lean *= Math.exp(-real * 4);
     let want = HOLD[{ aim: 'aim', cast: 'cast', wait: 'wait', strike: 'strike', fight: 'fight', land: 'strike', lost: this.why === 'early' || this.why === 'missed' ? 'strike' : 'aim', show: 'aim' }[this.st]];
     if (this.st === 'aim' && this.holding) { const k = ease(clamp01(this.watching ? this.t : this.charge * 2.2)); want = { ...HOLD.back, G: HOLD.aim.G.map((v, i) => v + (HOLD.back.G[i] - v) * k), p: HOLD.aim.p + (HOLD.back.p - HOLD.aim.p) * k, bend: HOLD.back.bend * k, twist: HOLD.back.twist * k, quick: 10 }; }
+    // how much of the casting there is, and how far on it is
+    this.swing += ((this.st === 'aim' && this.holding ? ease(clamp01(this.watching ? this.t : this.charge * 1.6)) : 0) - this.swing) * (1 - Math.exp(-real * 10)); this.thrown += real;
+    const threw = this.st === 'cast' || this.st === 'wait', cast = threw ? 1 - ease(clamp01((this.thrown - OVER[0]) / (OVER[1] - OVER[0]))) : this.st === 'aim' ? ease(clamp01(this.swing * 2.5)) : 0;
+    const T = !threw ? THROW.low + (THROW.back - THROW.low) * this.swing : this.thrown < FLY ? THROW.back + (THROW.away - THROW.back) * this.thrown / FLY : Math.min(THROW.to, THROW.away + (this.thrown - FLY) * 1.2);
     const h = this.hold, e = 1 - Math.exp(-real * (want.quick || 5)); h.G = h.G.map((v, i) => v + (want.G[i] - v) * e); for (const k of ['p', 'bend', 'twist']) h[k] += (want[k] - h[k]) * e;
     this.T += ((fight ? f.T ?? 0 : this.st === 'wait' && this.w?.bit ? 0.25 : this.st === 'land' ? 0.55 : 0.04) - this.T) * (1 - Math.exp(-real * 10));
     // the rod in the body's own space: up by p, leaned to a side; and what hangs from it, square to it
-    const shake = fight ? 0.02 * this.T * Math.sin(this.clock * 23) : 0, y = this.lean * 0.75 + (fight ? (f.a - this.body) * 0.6 : 0), p = h.p - Math.abs(this.lean) * 0.3 + shake;
+    const shake = fight ? 0.02 * this.T * Math.sin(this.clock * 23) : 0, y = this.lean * 0.75 + (fight ? (f.a - this.body) * 0.6 : 0), p = h.p + (points(T) - h.p) * cast - Math.abs(this.lean) * 0.3 + shake;
     const D = new THREE.Vector3(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)), U = new THREE.Vector3(-Math.sin(y) * Math.sin(p), Math.cos(p), -Math.cos(y) * Math.sin(p)), G = new THREE.Vector3(...h.G); G.x += this.lean * 0.1;
     const arm = D.clone().multiplyScalar(0.5).addScaledVector(U, -0.7), knob = G.clone().addScaledVector(D, 0.035 + 0.045 * Math.cos(this.crank)).addScaledVector(U, -0.095 + 0.045 * Math.sin(this.crank)); knob.x += 0.09;
     const breath = Math.sin(this.clock * 1.7) * 0.01, back = fight ? this.T * 0.16 : 0;
@@ -294,6 +303,7 @@ export class Fishing extends Solo {
     C.update(dt, 0, false);
     if (this.st !== 'show' && this.st !== 'lost') pose = watch(C, pose, this.st === 'aim' ? this.aimAt() : hands ? this.m.group.position : this.float, 0.8);
     applyPose(C, pose); if (this.fade > 0) blend(C, this.snap, ease(this.fade = Math.max(0, this.fade - real * 3)));
+    if (cast > 0.005) this.throwing(C, T, cast, D, arm);
 
     // the rod where the hand has it; laid against the wall while both hands hold the fish
     const L = C.leftSign, turnQ = C.root.quaternion, w = v => v.clone().setX(v.x * L).applyQuaternion(turnQ), dir = w(D), up = w(U), at = palm(C, 'r').addScaledVector(w(new THREE.Vector3(1, 0, 0)), 0.012);
@@ -304,6 +314,13 @@ export class Fishing extends Solo {
     const end = at.clone().addScaledVector(dir, ROD), to = this.st === 'aim' || put ? _b.set(0, -1, 0).clone() : this.float.clone().sub(end).normalize(), side = to.addScaledVector(dir, -to.dot(dir)), b = Math.min(1, this.T * 0.95);
     this.tip.copy(this.gear.bend(at, dir, side, put ? 0.03 : b + 0.02));
     if (this.st === 'aim' || this.st === 'show' || this.st === 'cast' && !this.flew || this.st === 'lost') { const s = this.clock * 2.4; this.float.lerp(_a.copy(this.tip).add(_b.set(Math.sin(s) * 0.03, -0.42, Math.cos(s * 0.8) * 0.03)), this.st === 'lost' ? 1 - Math.exp(-real * 5) : 1); this.tilt = 0.08 * Math.sin(s); }
+  }
+  // The body as recorded, both hands on the rod, which points along D; arm: which way the right hand has to go to hold it. w: how much of it, on top of the pose they have
+  throwing(C, T, w, D, arm) {
+    snapshot(C, this.was); C.wearPose(C.motion.moment('cast', T, C.pace)); C.root.updateMatrixWorld(true);
+    const L = C.leftSign, here = k => { const v = C.root.worldToLocal(at(C, k)); v.x *= L; return v; }, r = here('rhand'), elbow = s => here(s + 'forearm').sub(here(s + 'upperarm').lerp(here(s + 'hand'), 0.5)).toArray();
+    applyArms(C, { rhand: r.toArray(), ralong: arm.toArray(), rpalm: [1, 0, 0.1], relbow: elbow('r'), rcurl: 0.8, lhand: r.clone().addScaledVector(D, -0.2).add(_a.set(0.05, 0, 0)).toArray(), lalong: [-0.5, 0.35, 0.8], lpalm: [-0.4, 0.5, -0.6], lelbow: elbow('l'), lcurl: 0.7 });
+    blend(C, this.was, 1 - w);
   }
   // the float, and the line from the tip of the rod: straight under tension, else hanging
   tackle() {

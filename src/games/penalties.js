@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { settings } from '../settings.js';
 import { Solo, v3, G, ease, clamp01, rand, gauss, football, spinBall } from './solo.js';
-import { STAND, applyPose, clip, sample, mix, mirror, snapshot, blend, at, palm, toSegment, Worn } from './moves.js';
+import { STAND, applyPose, applyArms, mix, snapshot, blend, defeated, at, palm, toSegment, Worn } from './moves.js';
 
 const PITCH = { x: 183.92, y: -35.89, rot: 1.6249, w: 96 };   // data/campus.json pitch (src/sports.js builds the goals)
 const ux = Math.cos(PITCH.rot), uy = Math.sin(PITCH.rot);
@@ -28,46 +28,30 @@ const world = (lat, h, dep, out = new THREE.Vector3()) => out.set(GOAL.x + SIDE.
 const local = (w, out = new THREE.Vector3()) => { const dx = w.x - GOAL.x, dy = -w.z - GOAL.y; return out.set(dx * SIDE.x + dy * SIDE.y, w.y, dx * OUT.x + dy * OUT.y); };
 const dirLocal = (w, out = new THREE.Vector3()) => out.set(w.x * SIDE.x - w.z * SIDE.y, w.y, w.x * OUT.x - w.z * OUT.y);
 
-// where the kick is struck from (the student's feet), and where the run-up starts: back and to the left, as a right-footer
-const KICK = { lat: -0.14, dep: 11.12 }, START = { lat: -1.75, dep: 14.7 };
+// where the run-up starts: back and to the left, as a right-footer
+const START = { lat: -1.75, dep: 14.7 };
 
 // ---------------------------------------------------------------- the kicker's moves
-const KICKING = clip([
-  { t: 0.00, hip: [0.02, -0.05, -0.05], lean: 0.18, bend: 0.06, turn: 0.15, roll: 0.05, head: [0.25, 0, 0],
-    lfoot: [0.14, 0.22, -0.05, -0.35, 0], rfoot: [-0.08, 0.14, -0.5, 0.9, 0], lknee: [0.1, 0.2, 1], rknee: [-0.05, -0.2, 1],
-    lhand: [0.32, 1.0, -0.2], rhand: [-0.28, 1.0, 0.22] },
-  { t: 0.12, hip: [0.04, -0.09, 0.05], lean: 0.05, turn: 0.25, roll: 0.14, twist: -0.1, head: [0.45, 0.1, 0],
-    lfoot: [0.12, 0.1, 0.1, -0.25, 0.1], rfoot: [-0.1, 0.4, -0.48, 1.25, -0.2], rknee: [-0.05, -0.5, 1],
-    lhand: [0.55, 1.22, 0.12], rhand: [-0.32, 0.95, -0.28] },
-  { t: 0.24, hip: [0.03, -0.07, 0.12], lean: 0.12, turn: 0.05, roll: 0.2, twist: -0.25, head: [0.55, 0, 0], // the strike
-    lfoot: [0.12, 0.1, 0.1, 0, 0.1], rfoot: [-0.13, 0.17, 0.02, 1.1, 0.35], rknee: [-0.1, 0.3, 1],
-    lhand: [0.62, 1.3, 0.25], rhand: [-0.25, 0.95, -0.2] },
-  { t: 0.4, hip: [0, 0, 0.2], lean: -0.15, turn: -0.1, roll: 0.12, twist: -0.35, head: [0.3, 0, 0],
-    lfoot: [0.12, 0.12, 0.1, 0.45, 0.1], rfoot: [0, 0.6, 0.86, 0.75, 0.2], rknee: [-0.05, 0.8, 0.6],
-    lhand: [0.55, 1.2, 0.35], rhand: [-0.35, 1.05, -0.15] },
-  { t: 0.62, hip: [0, -0.05, 0.42], lean: 0.05, turn: 0, roll: 0, twist: -0.1, head: [0.15, 0, 0],
-    lfoot: [0.12, 0.18, 0.05, 0.9, 0], rfoot: [-0.1, 0.1, 0.62, 0, 0], rknee: [-0.08, 0.15, 1],
-    lhand: [0.35, 0.95, 0.2], rhand: [-0.3, 0.95, 0.15] },
-  { t: 0.9, hip: [0, -0.01, 0.5], lean: 0, roll: 0, twist: 0, head: [0, 0, 0],
-    lfoot: [0.12, 0.1, 0.45, 0, 0], rfoot: [-0.12, 0.1, 0.55, 0, 0], lhand: [0.25, 0.87, 0.5], rhand: [-0.25, 0.87, 0.55] },
-]);
-const STRIKE = 0.24, FORWARD = 0.5; // when in the clip the foot meets the ball; how far the body has come at its end
+// The last strides, the strike and the steps after it are a recording (`kick`: scripts/mixamo.js), which moves them along as it was recorded.
+// In s of the recording: where it takes over from running, the foot meets the ball, they begin to come to a stand, and it ends; and how fast it is played
+const KICK = { from: 0.27, strike: 0.73, slows: 1.15, to: 1.46, rate: 1.25 };
+const STRIKE = (KICK.strike - KICK.from) / KICK.rate; // s from there to the ball
 const SET = { ...STAND, hip: [0, -0.03, 0], lean: 0.1, bend: 0.08, head: [0.05, 0, 0], lfoot: [0.13, 0.1, 0.06, 0, 0.1], rfoot: [-0.13, 0.1, -0.12, 0, -0.1] };
 const CHEER = { ...STAND, lean: -0.12, head: [-0.35, 0, 0], lhand: [0.32, 1.98, 0.12], rhand: [-0.32, 1.98, 0.12], lelbow: [1, 0, -0.3], relbow: [-1, 0, -0.3], lcurl: 0.95, rcurl: 0.95, lpalm: [0, 0, 1], rpalm: [0, 0, 1], lalong: [0, 1, 0], ralong: [0, 1, 0] };
-const DESPAIR = { ...STAND, bend: 0.18, head: [0.35, 0, 0], lhand: [0.11, 1.72, 0.04], rhand: [-0.11, 1.72, 0.04], lelbow: [1, 0.3, 0.3], relbow: [-1, 0.3, 0.3], lpalm: [-0.3, -1, 0], rpalm: [0.3, -1, 0], lalong: [-1, 0.1, 0.2], ralong: [1, 0.1, 0.2], lcurl: 0.2, rcurl: 0.2 };
 
-// ---------------------------------------------------------------- the keeper's moves (diving to its own left; mirror() for the right)
+// ---------------------------------------------------------------- the keeper's moves
+// Dives are recordings, one for either side: `dive`, through the air, and `block`, straight down for a low ball that is not far off. How far
+// and how high they go is settled by the kick; the hands go to the ball. In s of the recording: it begins, the feet leave the ground, fully
+// stretched, on the ground, begins to get up (UP_RATE times as fast), stands.
+const SAVES = { dive: { set: 0.3, off: 0.56, full: 0.94, land: 1.36, lie: 2, up: 3.17 }, block: { set: 0.1, off: 0.44, full: 0.7, land: 0.88, lie: 1.3, up: 2.57 } };
+const LOAD = 0.12, STAYS = 0.9, UP_RATE = 1.3; // s to push off; s after the kick is decided that they get up
+const savedBy = pl => (pl.h < 0.75 && pl.D < 1.2 ? 'block' : 'dive');
 const READY = { ...STAND, hip: [0, -0.15, 0.02], lean: 0.32, bend: 0.22, head: [-0.5, 0, 0],
   lfoot: [0.3, 0.1, 0.06, 0, 0.15], rfoot: [-0.3, 0.1, 0.06, 0, -0.15], lknee: [0.5, 0.1, 1], rknee: [-0.5, 0.1, 1],
   lhand: [0.4, 0.98, 0.42], rhand: [-0.4, 0.98, 0.42], lelbow: [0.7, -0.6, -0.2], relbow: [-0.7, -0.6, -0.2],
   lpalm: [0, 0.1, 1], rpalm: [0, 0.1, 1], lalong: [0.25, 0.85, 0.3], ralong: [-0.25, 0.85, 0.3], lcurl: 0.15, rcurl: 0.15 };
-const LOAD = { ...READY, hip: [0.08, -0.24, 0], side: 0.15, lean: 0.38, lfoot: [0.45, 0.1, 0.05, 0, 0.3], rfoot: [-0.25, 0.1, 0.05, 0.35, 0], lhand: [0.55, 1.05, 0.35], rhand: [-0.05, 1.0, 0.42] };
-const FLY = { ...READY, hip: [0, 0, 0], lean: 0.1, bend: 0.05, side: 0.25, roll: 0.05, twist: 0.1, head: [-0.1, 0.25, 0.35],
-  lfoot: [0.18, 0.32, 0.12, -0.1, 0], rfoot: [-0.22, 0.12, -0.08, 0.6, 0], lknee: [0.4, 0.2, 1], rknee: [-0.2, 0, 1],
-  lhand: [0.38, 1.9, 0.3], rhand: [0.12, 1.95, 0.28], lelbow: [0.6, 0, -0.6], relbow: [-0.2, 0.2, -1],
-  lpalm: [0.1, 0, 1], rpalm: [0.1, 0, 1], lalong: [0.4, 1, 0], ralong: [0.3, 1, 0], lcurl: 0.1, rcurl: 0.1 };
-const LIE = { ...FLY, side: 0.1, lfoot: [0.16, 0.24, 0.12, 0, 0], rfoot: [-0.18, 0.12, 0.02, 0.3, 0], lhand: [0.3, 1.82, 0.35], rhand: [0.05, 1.8, 0.38], head: [0, 0.3, 0.2], lcurl: 0.4, rcurl: 0.4 };
 const UP = { ...READY, hip: [0, 0.05, 0], lean: 0.05, bend: 0, head: [-0.6, 0, 0], lfoot: [0.16, 0.18, 0.02, 0.5, 0], rfoot: [-0.16, 0.18, 0.02, 0.5, 0], lhand: [0.25, 2.0, 0.3], rhand: [-0.25, 2.0, 0.3], lalong: [0, 1, 0.2], ralong: [0, 1, 0.2] };
+const HELD = { lhand: [0.12, 1.12, 0.36], rhand: [-0.12, 1.12, 0.36], lpalm: [-1, 0, 0.2], rpalm: [1, 0, 0.2], lcurl: 0.55, rcurl: 0.55 }; // with the ball
 const PELVIS = 0.874; // the keeper's hips at rest: the keeper turns and flies about them
 const SHUFFLE = t => ({ lfoot: [0.3, 0.1 + Math.max(0, Math.sin(t * 9)) * 0.05, 0.06, 0, 0.15], rfoot: [-0.3, 0.1 + Math.max(0, -Math.sin(t * 9)) * 0.05, 0.06, 0, -0.15] });
 
@@ -88,7 +72,7 @@ export class Penalties extends Solo {
       const along = f.clone().sub(h).normalize(); geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along)); geo.translate(mid.x, mid.y, mid.z);
       const m = new THREE.Mesh(geo, gloveMat); m.castShadow = true; g.scene.add(m); return new Worn(k, side + 'hand', m);
     });
-    this.snap = snapshot(g.player.char);
+    this.snap = snapshot(g.player.char); this.after = snapshot(g.player.char); this.measureKick();
     if (this.watching) { this.setUp(); return; }
     this.reticle = new THREE.Mesh(new THREE.RingGeometry(0.17, 0.23, 32), new THREE.MeshBasicMaterial({ color: 0xff3b6b, depthTest: false, transparent: true, opacity: 0.9, toneMapped: false }));
     this.reticle.renderOrder = 10; g.scene.add(this.reticle);
@@ -106,7 +90,7 @@ export class Penalties extends Solo {
   setUp() {
     this.st = 'aim'; this.t = 0; this.charge = 0; this.holding = false;
     this.p = new THREE.Vector3(0, R, 11); this.v = new THREE.Vector3(); this.spin = { side: 0, top: 0 }; this.ball.visible = true;
-    this.k = { lat: 0, dep: 0.3, y: PELVIS - 0.15, roll: 0, plan: null, t: 0, vel: new THREE.Vector3(), pose: READY, caught: false };
+    this.k = { lat: 0, dep: 0.3, y: PELVIS, plan: null, t: 0, vel: new THREE.Vector3(), caught: false, reach: 0, grip: 0, fade: 0, was: snapshot(this.keeper) };
     this.touched = false; this.wood = false; this.netHit = false; this.result = null; this.react = null;
     this.shot = null; this.contact = 0;
     this.g.sfx.whistle?.(); this.emit('set', ...this.score());
@@ -140,7 +124,7 @@ export class Penalties extends Solo {
     this.t += real; this.tell(real);
     if (this.st === 'aim') {
       if (this.holding) this.charge = Math.min(1, this.charge + real * 0.85);
-      const s = world(START.lat, 0, START.dep); this.place(s.x, -s.z, heading(KICK.lat - START.lat + 0.6, KICK.dep - START.dep));
+      const s = world(START.lat, 0, START.dep); this.place(s.x, -s.z, heading(this.entry.lat - START.lat + 0.6, this.entry.dep - START.dep));
       C.update(dt, 0, false); applyPose(C, mix(STAND, SET, this.holding ? 1 : 0.4));
       g.prompt(`Kick ${this.kicks.length + 1} of 5 · ${this.holding ? `power ${Math.round(this.charge * 100)}%` : '<kbd>Space</kbd>hold and let go'}`);
     } else { g.prompt(''); if (this.st === 'run') this.runUp(dt, real); } // the run-up may end in the strike, this same frame
@@ -160,39 +144,46 @@ export class Penalties extends Solo {
     this.frame(dt);
     if (this.st === 'result' && this.t > 2.8) { if (this.kicks.length >= 5) this.finish(); else this.setUp(); }
   }
-  // Three or four running strides from the start to the ball, speeding up, turning to face the goal at the end.
+  // Where the hips have to be as the ball is struck for this student's right foot to be behind it, and from there where the recording takes over.
+  measureKick() {
+    const C = this.g.player.char, q = C.root.quaternion.clone(); C.root.quaternion.identity(); C.wearPose(C.motion.moment('kick', KICK.strike, C.pace)); C.model.position.x = C.model.position.z = 0; C.root.updateMatrixWorld(true);
+    const f = C.root.worldToLocal(at(C, 'rfoot').lerp(at(C, 'rtoe0'), 0.5)); this.struck = { lat: f.x, dep: 11 + R + 0.05 + f.z };
+    C.root.quaternion.copy(q); blend(C, this.snap, 1); this.entry = this.hipsAt(KICK.from);
+  }
+  // where the hips are, T seconds into the recording
+  hipsAt(T) { const C = this.g.player.char, { hip } = C.motion.moment('kick', T, C.pace); return { lat: this.struck.lat - hip[0] * C.size, dep: this.struck.dep - hip[2] * C.size }; }
+  // A few running strides from the start, speeding up, turning to face the goal, as far as where the recording takes over.
   runUp(dt, real) {
-    const C = this.g.player.char, dl = KICK.lat - START.lat, dd = KICK.dep - START.dep, len = Math.hypot(dl, dd);
+    const C = this.g.player.char, dl = this.entry.lat - START.lat, dd = this.entry.dep - START.dep, len = Math.hypot(dl, dd);
     this.ran = this.st === 'run' && this.t <= real ? 0 : this.ran;
-    const speed = Math.min(3.9, 1.2 + this.t * 5.5); this.ran = Math.min(len, this.ran + speed * real);
+    const speed = Math.min(3.6, 1.2 + this.t * 5.5); this.ran = Math.min(len, this.ran + speed * real);
     const k = this.ran / len, lat = START.lat + dl * k, dep = START.dep + dd * k, s = world(lat, 0, dep);
-    const toBall = heading(dl, dd), toGoal = heading(0, -1), turn = ease(clamp01((k - 0.75) / 0.25)) * 0.6;
-    this.place(s.x, -s.z, toBall + Math.atan2(Math.sin(toGoal - toBall), Math.cos(toGoal - toBall)) * turn, speed);
+    const toBall = heading(dl, dd), toGoal = heading(0, -1), turn = ease(clamp01((k - 0.6) / 0.4)) * 0.5; this.off = Math.atan2(Math.sin(toBall - toGoal), Math.cos(toBall - toGoal)) * (1 - turn);
+    this.place(s.x, -s.z, toGoal + this.off, speed);
     C.update(dt, speed, false);
     if (k >= 1) { snapshot(C, this.snap); this.st = 'kick'; this.t = 0; this.kt = 0; }
   }
-  // The strike and what follows it, all from one place on the ground.
+  // The strike and what follows it.
   strike(dt, real) {
-    const C = this.g.player.char, s = world(KICK.lat, 0, KICK.dep);
-    this.kt += real; // time in the kicking clip, which goes on while the ball flies
+    const C = this.g.player.char;
+    this.kt += real; // time since the recording took over, which goes on while the ball flies
     if (this.watching && this.st === 'kick') this.kt = Math.min(this.kt, STRIKE); // the ball goes when it went for the player
-    if (this.kt < KICKING.end) {
-      this.place(s.x, -s.z, heading(0, -1));
-      applyPose(C, sample(KICKING, this.kt));
-      blend(C, this.snap, 1 - clamp01(this.kt / 0.14)); // out of the running stride
-      if (this.st === 'kick' && this.kt >= STRIKE && !this.watching) this.launch();
-      return;
+    const T = Math.min(KICK.to, KICK.from + this.kt * KICK.rate), h = this.hipsAt(T), s = world(h.lat, 0, h.dep), still = ease(clamp01((T - KICK.slows) / (KICK.to - KICK.slows)));
+    this.place(s.x, -s.z, heading(0, -1) + (this.off || 0) * (1 - ease(clamp01(this.kt / 0.25))));
+    if (still > 0) { // they come to a stand, and react once the kick is decided
+      let p = STAND;
+      if (this.react?.goal) {
+        const bounce = Math.abs(Math.sin((this.t - this.react.at) * 7)) * 0.07;
+        p = mix(p, { ...CHEER, hip: [0, bounce, 0], lfoot: [0.12, 0.1 + bounce, 0, 0, 0], rfoot: [-0.12, 0.1 + bounce, 0, 0, 0] }, ease(clamp01((this.t - this.react.at) / 0.35)));
+      }
+      applyPose(C, p); if (this.react && !this.react.goal) defeated(C, this.t - this.react.at);
+      if (still < 1) snapshot(C, this.after);
     }
-    // after: a step on, and a reaction once the kick is decided
-    const f = world(KICK.lat, 0, KICK.dep - FORWARD); this.place(f.x, -f.z, heading(0, -1));
-    const end = { ...sample(KICKING, KICKING.end), hip: [0, -0.01, 0], lfoot: [0.12, 0.1, -0.05, 0, 0], rfoot: [-0.12, 0.1, 0.05, 0, 0], lhand: [0.25, 0.87, 0], rhand: [-0.25, 0.87, 0.05] };
-    const r = this.react ? clamp01((this.t - this.react.at) / 0.35) : 0;
-    let p = end;
-    if (this.react) {
-      const goal = this.react.goal, bounce = goal ? Math.abs(Math.sin((this.t - this.react.at) * 7)) * 0.07 : 0;
-      p = mix(end, goal ? { ...CHEER, hip: [0, bounce, 0], lfoot: [0.12, 0.1 + bounce, 0, 0, 0], rfoot: [-0.12, 0.1 + bounce, 0, 0, 0] } : DESPAIR, ease(r));
+    if (still < 1) {
+      C.wearPose(C.motion.moment('kick', T, C.pace)); C.model.position.x = C.model.position.z = 0; // the hips are where the student has been put
+      C.root.updateMatrixWorld(true); blend(C, this.after, still); blend(C, this.snap, 1 - clamp01(this.kt / 0.16)); // out of the running stride
     }
-    applyPose(C, p);
+    if (this.st === 'kick' && this.kt >= STRIKE && !this.watching) this.launch();
   }
   // The ball leaves the foot: where it was aimed, how hard, how far off (more, the harder), and the spin of the strike.
   launch() {
@@ -213,7 +204,8 @@ export class Penalties extends Solo {
     // the keeper decides
     const hit = this.predict(from, v, spin), K = { lat: 0, plan: null };
     const early = Math.random() < 0.3, side = early ? (Math.random() < 0.12 ? 0 : Math.random() < 0.5 ? -1 : 1) : 0;
-    const lat = early ? side * rand(1.6, 2.8) : (hit ? hit.p.x : 0) + gauss() * 0.3, h = early ? rand(0.3, 1.7) : (hit ? hit.p.y : 1) + gauss() * 0.25;
+    const lat = early ? side * rand(1.6, 2.8) : (hit ? hit.p.x : 0) + gauss() * (0.3 + 2 * Math.max(0, 0.6 - pw)), // a kick placed softly is harder to read
+      h = early ? rand(0.3, 1.7) : (hit ? hit.p.y : 1) + gauss() * 0.25;
     K.plan = { start: early ? 0.02 : rand(0.15, 0.24), lat, h, early, arrive: hit ? hit.t : 0.6 };
     const d = lat - K.lat;
     if (Math.abs(d) < 0.55) K.plan.kind = h > 1.45 ? 'jump' : 'stay';
@@ -318,58 +310,74 @@ export class Penalties extends Solo {
 
   // ---------------------------------------------------------------- the keeper
   keeperMoves(dt, real) {
-    const K = this.k, A = this.keeper, pl = K.plan, was = world(K.lat, K.y, K.dep);
-    K.t += real;
-    let pose = READY, lat = K.lat, y = PELVIS - 0.15, roll = 0;
-    if (!pl || this.st === 'aim' || this.st === 'run' || (this.st === 'kick' && !pl)) { // waiting: on the toes, a small shuffle, a hop as the kicker strikes
+    const K = this.k, A = this.keeper, pl = K.plan, was = K.at || world(K.lat, K.y, K.dep);
+    K.t += real; K.grip = K.caught ? Math.min(1, K.grip + real / 0.15) : 0;
+    let pose = READY, lat = K.lat, y = PELVIS, dep = K.dep, tau = -1;
+    const flying = this.st === 'flight' || this.st === 'result';
+    if (!pl || !flying) { // waiting: on the toes, a small shuffle, a hop as the kicker strikes
       const t = performance.now() / 1000;
       pose = { ...READY, ...SHUFFLE(t), hip: [Math.sin(t * 1.3) * 0.04, -0.15, 0.02] };
-      if (this.st === 'kick') { const s = clamp01((this.t - 0.05) / 0.2); y += Math.sin(s * Math.PI) * 0.07; }
+      if (this.st === 'kick') y += Math.sin(clamp01((this.kt - STRIKE + 0.2) / 0.2) * Math.PI) * 0.07;
       K.lat += (0 - K.lat) * (1 - Math.exp(-real * 2)); lat = K.lat; K.t = 0;
     } else {
-      const tau = this.st === 'flight' || this.st === 'result' ? K.t - pl.start : -1;
-      if (tau < 0) pose = READY;
-      else if (pl.kind === 'dive') ({ pose, lat, y, roll } = this.dive(pl, tau));
-      else if (pl.kind === 'jump') { const s = clamp01(tau / 0.3); y = PELVIS - 0.15 + Math.sin(Math.min(1, s) * Math.PI * 0.5) * 0.5 - Math.max(0, tau - 0.6) * 0.8; y = Math.max(PELVIS - 0.15, y); pose = mix(READY, UP, ease(s)); }
-      else pose = mix(READY, { ...READY, hip: [0, -0.3, 0.05], lfoot: [0.34, 0.1, 0.12, 0, 0.2], rfoot: [-0.34, 0.1, 0.12, 0, -0.2] }, ease(clamp01(tau / 0.2)));
-      // the hands go to the ball as it comes, as far as they reach
-      const reaching = pl.kind === 'dive' ? tau > 0.12 && tau < 0.12 + pl.T + 0.05 : tau > 0; // until the keeper lands
-      if (reaching && !this.result) {
-        const target = this.p.z < 2.5 && this.p.z > -0.5 ? world(this.p.x, this.p.y, Math.max(0.1, this.p.z)) : world(pl.lat, pl.h, 0.1);
-        this.pivotAt(lat, y, roll); const tl = A.root.worldToLocal(target.clone()), L = A.leftSign;
-        const w = pl.kind === 'dive' ? ease(clamp01((tau - 0.15) / (pl.T * 0.6))) : ease(clamp01(tau / 0.2));
-        pose = mix(pose, { lhand: [tl.x * L + 0.09, tl.y + 0.02, tl.z], rhand: [tl.x * L - 0.09, tl.y + 0.02, tl.z] }, w);
+      tau = K.t - pl.start;
+      if (pl.kind === 'jump' && tau > 0) { const s = clamp01(tau / 0.3); y = Math.max(PELVIS, PELVIS + Math.sin(s * Math.PI * 0.5) * 0.35 - Math.max(0, tau - 0.6) * 0.8); pose = mix(READY, UP, ease(s)); }
+      else if (pl.kind === 'stay' && tau > 0) pose = mix(READY, { ...READY, hip: [0, -0.3, 0.05], lfoot: [0.34, 0.1, 0.12, 0, 0.2], rfoot: [-0.34, 0.1, 0.12, 0, -0.2] }, ease(clamp01(tau / 0.2)));
+    }
+    const target = this.p.z < 2.5 && this.p.z > -0.5 ? world(this.p.x, this.p.y, Math.max(0.1, this.p.z)) : pl && world(pl.lat, pl.h, 0.1); // the hands go to the ball as it comes, as far as they reach
+    if (pl?.kind === 'dive' && tau >= 0) {
+      const d = this.dive(pl, tau); ({ lat, y, dep } = d); const u = ease(clamp01(tau / LOAD));
+      this.pivotAt(lat, y + (PELVIS - y) * (1 - u), d.roll, dep);
+      A.wearPose(d.pose); A.model.position.set(0, A.baseY, 0); A.root.updateMatrixWorld(true); blend(A, K.was, 1 - u);
+      const reaching = tau > LOAD && tau < LOAD + pl.T + 0.05 && !this.result; // until the keeper lands
+      K.reach = reaching ? ease(clamp01((tau - 0.15) / (pl.T * 0.6))) : K.reach * Math.exp(-real * 9);
+      if (reaching) K.to = target;
+      if (Math.max(K.reach, K.grip) > 0.01) this.handsTo(K.to || target, K.reach, K.grip);
+      if (d.done) { snapshot(A, K.was); K.fade = 1; K.high = y; K.lat = lat; K.dep = dep; pl.kind = 'done'; }
+    } else {
+      // after the kick is decided the keeper walks back to the middle for the next
+      if (pl?.kind === 'done' || (this.st === 'result' && this.t > 2.1)) { K.lat += (0 - K.lat) * (1 - Math.exp(-real * 3)); K.dep += (0.3 - K.dep) * (1 - Math.exp(-real * 3)); lat = K.lat; dep = K.dep; pose = { ...READY, ...SHUFFLE(this.t) }; }
+      this.pivotAt(lat, y, 0, dep);
+      if (tau > 0 && !this.result && (pl.kind === 'jump' || pl.kind === 'stay')) {
+        const tl = A.root.worldToLocal(target.clone()), x = tl.x * A.leftSign; pose = mix(pose, { lhand: [x + 0.09, tl.y + 0.02, tl.z], rhand: [x - 0.09, tl.y + 0.02, tl.z] }, ease(clamp01(tau / 0.2)));
       }
-      if (this.k.caught) pose = { ...pose, lcurl: 0.8, rcurl: 0.8 };
+      if (K.grip) pose = mix(pose, HELD, ease(K.grip));
+      K.fade = Math.max(0, K.fade - real / 0.25); const f = ease(K.fade); if (f) { y += (K.high - y) * f; this.pivotAt(lat, y, 0, dep); }
+      applyPose(A, pose); if (f) blend(A, K.was, f); else snapshot(A, K.was);
     }
-    // after the kick is decided the keeper gets up, and walks back to the middle for the next
-    if (this.st === 'result' && this.t > 1.2 && pl?.kind === 'dive') {
-      const u = clamp01((this.t - 1.2) / 0.9), d = this.dive(pl, 99);
-      pose = mix(d.pose, READY, ease(u)); y = d.y + (PELVIS - 0.15 - d.y) * ease(u); roll = d.roll * (1 - ease(u)); lat = d.lat;
-      if (this.t > 2.1) { K.lat = d.lat; pl.kind = 'stay'; }
-    }
-    if (this.st === 'result' && this.t > 2.1 && pl?.kind !== 'dive') { K.lat += (0 - K.lat) * (1 - Math.exp(-real * 3)); lat = K.lat; pose = { ...READY, ...SHUFFLE(this.t) }; }
-    K.y = y; K.pose = pose;
-    this.pivotAt(lat, y, roll); applyPose(A, pose);
+    K.y = y;
     A.root.updateMatrixWorld(true); for (const w of this.gloves) w.update();
-    const now = world(lat, y, K.dep); K.vel.copy(dirLocal(now.sub(was).divideScalar(Math.max(real, 1e-3))));
+    K.at = world(lat, y, dep); K.vel.copy(dirLocal(K.at.clone().sub(was).divideScalar(Math.max(real, 1e-3))));
     if (!this.watching) this.parts = this.bodyParts();
   }
   // roll > 0 tips the keeper over to its own left
-  pivotAt(lat, y, roll) { world(lat, y, this.k.dep, this.pivot.position); this.pivot.rotation.set(0, heading(0, 1), -roll * this.keeper.leftSign); this.pivot.updateMatrixWorld(true); }
-  // A dive: crouch and push off, fly with the arms up towards the ball, land on the side.
+  pivotAt(lat, y, roll, dep) { world(lat, y, dep, this.pivot.position); this.pivot.rotation.set(0, heading(0, 1), -roll * this.keeper.leftSign); this.pivot.updateMatrixWorld(true); }
+  // A dive, tau seconds in: they push off, fly or drop, land, lie there and get up. Returns the pose, and where the hips are.
   dive(pl, tau) {
-    const s = pl.side, x0 = this.k.lat, side = p => (s > 0 ? p : mirror(p)), load = 0.12;
-    if (tau < load) { const u = ease(tau / load); return { pose: mix(READY, side(LOAD), u), lat: x0 + s * 0.12 * u, y: PELVIS - 0.15 - 0.08 * u, roll: s * 0.12 * u }; }
-    const T = pl.T, u = (tau - load) / T, end = 0.3;
+    const A = this.keeper, s = pl.side, name = savedBy(pl), S = SAVES[name], M = A.motion, clip = name + (s > 0 ? 'L' : 'R'), drop = A.bones.pelvis.wp.y - PELVIS, x0 = this.k.lat, z0 = this.k.dep;
+    const pose = (T, out = A.pace) => M.moment(clip, T, out), high = p => PELVIS + p.hip[1] * A.size, far = u => 0.12 + (pl.D + 0.35) * (1 - (1 - Math.min(1, u * 1.05)) ** 2);
+    if (tau < LOAD) { const u = tau / LOAD, p = pose(S.set + (S.off - S.set) * u); return { pose: p, lat: x0 + s * 0.12 * ease(u), y: high(p) - drop, roll: 0, dep: z0 }; }
+    const u = (tau - LOAD) / pl.T, peak = 0.62;
     if (u <= 1) {
-      const far = 0.12 + (pl.D + 0.35) * (1 - (1 - Math.min(1, u * 1.05)) ** 2), peak = 0.62;
-      const yy = u < peak ? (PELVIS - 0.23) + (pl.yc - (PELVIS - 0.23)) * Math.sin(u / peak * Math.PI / 2) : pl.yc + (end - pl.yc) * ((u - peak) / (1 - peak)) ** 2;
-      const rr = s * (0.12 + (pl.R - 0.12) * ease(Math.min(1, u / 0.7)) + Math.max(0, u - 0.7) / 0.3 * (1.3 - pl.R));
-      return { pose: mix(side(LOAD), side(FLY), ease(Math.min(1, u / 0.35))), lat: x0 + s * far, y: yy, roll: rr };
+      const y1 = high(pose(S.off)), y2 = high(pose(S.land)), p = pose(u < peak ? S.off + (S.full - S.off) * u / peak : S.full + (S.land - S.full) * (u - peak) / (1 - peak)); if (name === 'block') return { pose: p, lat: x0 + s * far(u), y: high(p) - drop, roll: 0, dep: z0 };
+      const y = u < peak ? y1 + (pl.yc - y1) * Math.sin(u / peak * Math.PI / 2) : pl.yc + (y2 - pl.yc) * ((u - peak) / (1 - peak)) ** 2;
+      return { pose: p, lat: x0 + s * far(u), y: y - drop, roll: s * (pl.R - 1) * Math.sin(u * Math.PI), dep: z0 }; // more upright for a high ball, flatter for a low one
     }
-    const v = clamp01((tau - load - T) / 0.25);
-    return { pose: mix(side(FLY), side(LIE), ease(v)), lat: x0 + s * (0.12 + pl.D + 0.35 + 0.08 * ease(v)), y: end - 0.02 * Math.sin(v * Math.PI), roll: s * 1.3 };
+    const up = this.st === 'result' ? Math.max(0, this.t - STAYS) * UP_RATE : 0, T = Math.min(S.land + tau - LOAD - pl.T, S.lie + up), p = pose(Math.min(T, S.up));
+    return { pose: p, lat: x0 + s * far(1) + p.hip[0] * A.size, y: high(p) - drop, roll: 0, dep: z0 + p.hip[2] * A.size, done: T >= S.up };
+  }
+  // The arms, on top of the recording: both hands to a place in the world (reach: how much of it), or closed round the ball they have caught (grip), wherever the recording has them.
+  handsTo(to, reach, grip) {
+    const A = this.keeper, L = A.leftSign, was = snapshot(A, this.arms ||= snapshot(A)), here = k => A.root.worldToLocal(at(A, k)), out = v => [v.x * L, v.y, v.z], g = ease(grip);
+    const l = here('lhand'), r = here('rhand'), apart = l.clone().sub(r); if (apart.length() < 0.08) apart.set(L, 0, 0); apart.normalize();
+    const mid = l.clone().lerp(r, 0.5); mid.y = Math.max(mid.y, 0.16 - this.pivot.position.y + PELVIS); // the ball stays above the ground
+    const tl = A.root.worldToLocal(to.clone()), p = { lcurl: 0.15 + 0.4 * g, rcurl: 0.15 + 0.4 * g };
+    for (const [s, k] of [['l', 1], ['r', -1]]) {
+      const S = here(s + 'upperarm'), W = s === 'l' ? l : r, open = tl.clone(); open.x += k * 0.09 * L; open.y += 0.02;
+      p[s + 'hand'] = out(open.lerp(mid.clone().addScaledVector(apart, k * 0.12), g)); p[s + 'elbow'] = out(here(s + 'forearm').sub(S.lerp(W, 0.5)).add(new THREE.Vector3(0, -0.02, -0.02)));
+      p[s + 'palm'] = out(apart.clone().multiplyScalar(-k * g).add(new THREE.Vector3(0, 0, 1 - g)));
+    }
+    applyArms(A, p); blend(A, was, 1 - Math.max(reach, g));
   }
 
   // ---------------------------------------------------------------- the camera

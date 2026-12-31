@@ -20,6 +20,27 @@ describe('motion capture', () => {
       const on = v => { const [a, z] = gait(M, who, v).down.l; return z - a; }; expect(on(1.45)).toBeGreaterThan(0.5); expect(on(5)).toBeLessThan(0.45);
     }
   });
+  it('has a punch with either hand, as long as each other (scripts/mixamo.js)', () => {
+    const { punchL, punchR } = M.clips; expect(punchL.n).toBeGreaterThan(30); expect(punchR.n).toBe(punchL.n);
+    const l = M.sample('punchL', 0.43, M.pose()), r = M.sample('punchR', 0.43, M.pose()); expect(l.hip[0]).toBeCloseTo(-r.hip[0], 3); expect(l.hip[1]).toBeCloseTo(r.hip[1], 2);
+  });
+  it('stops at the ends of what is only part of a recording, and keeps the hips in place in the air', () => {
+    for (const k of ['jump', 'leap', 'slash', 'heave', 'climb', 'faint', 'rise', 'kick', 'cast', 'defeat', 'diveL', 'diveR', 'blockL', 'blockR']) {
+      const c = M.clips[k], z = M.moment(k, 99, M.pose()); expect(apart(z, M.moment(k, c.from + c.secs, M.pose()))).toBeLessThan(1e-6);
+      expect(apart(M.moment(k, -9, M.pose()), M.moment(k, c.from, M.pose()))).toBeLessThan(1e-6);
+    }
+    for (const k of ['jump', 'leap']) for (let t = 0; t < 1.2; t += 0.05) { const { hip } = M.moment(k, t, M.pose()); expect(Math.abs(hip[1])).toBeLessThan(0.01); expect(Math.hypot(hip[0], hip[2])).toBeLessThan(0.3); }
+  });
+  it('gets up from the ground to standing where the recording ends', () => {
+    expect(M.moment('rise', 0.2, M.pose()).hip[1]).toBeLessThan(-0.5); const { hip } = M.moment('rise', 1.62, M.pose()); expect(Math.abs(hip[1])).toBeLessThan(0.1); expect(Math.hypot(hip[0], hip[2])).toBeLessThan(0.05);
+  });
+  it('has the keeper save to either side alike, down where the game lands them, and no place out of reach of the file', () => {
+    for (const [k, land, far] of [['dive', 1.36, 2], ['block', 0.88, 0.7]]) {
+      const at = (s, t) => M.moment(k + s, t, M.pose()).hip, l = at('L', land), r = at('R', land); expect(Math.hypot(l[0], l[2])).toBeLessThan(0.1); expect(l[1]).toBeLessThan(-0.5);
+      expect(l[0]).toBeCloseTo(-r[0], 2); expect(at('L', 0.3)[0]).toBeLessThan(-far); expect(at('R', 0.3)[0]).toBeGreaterThan(far); // from the right of there to the left, and the other way round
+    }
+    for (const k of ['rise', 'kick', 'cast', 'diveL', 'diveR', 'blockL', 'blockR']) { const c = M.clips[k]; for (let i = 0; i < c.n; i++) for (let j = 0; j < 3; j++) expect(Math.abs(M.data[c.at + i * M.size + j])).toBeLessThan(32700); }
+  });
   it('never jumps while standing about', () => {
     const idle = new Idle(M, 'm'), last = M.pose().copy(idle.step(0)); let far = 0;
     for (let i = 0; i < 60 * 120; i++) { const p = idle.step(1 / 60); far = Math.max(far, apart(last, p)); last.copy(p); }

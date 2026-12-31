@@ -5,10 +5,10 @@
 // and, each worked out on the computer that shows it, for everyone else (src/games/plaza-games.js); and for whoever is knocked down or crashes (src/modes/fallen.js, src/fights.js).
 // Positions are three.js ones: x east, y up, z south.
 import * as THREE from 'three';
-import { STAND, applyPose, mix, snapshot, blend } from './games/moves.js';
+import { snapshot, blend } from './games/moves.js';
 
 const G = 9.8, STEP = 1 / 120, ROUNDS = 16; // the fall is as fast as that of shared/sim.js; how often the bones are put right each step
-const LIE = 1.3, UP = [0.7, 1.35, 2.15];   // s on the ground; s into getting up: sat up (or on hands and knees), on one knee, standing
+const LIE = 1.3; // s on the ground
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), ease = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 
 // joint: [radius of the body there (m), how easily it is moved]
@@ -108,14 +108,51 @@ export class Ragdoll {
 const _a = V(), _b = V(), _c = V(), _h = V(), _p = V(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), AX = V(1, 0, 0), AY = V(0, 1, 0);
 const basis = (left, up, out) => out.setFromRotationMatrix(_m.makeBasis(left, up, _c.crossVectors(left, up)));
 
-// Getting up. From the back: sitting up on both hands; from the front: on hands and knees; then one knee, then standing.
-// `top` is how high the hips are when standing.
-const sat = top => ({ ...STAND, hip: [0, 0.14 - top, -0.1], lean: -0.3, bend: 0.5, head: [0.25, 0, 0], lfoot: [0.14, 0.1, 0.5, 0, 0.1], rfoot: [-0.14, 0.1, 0.38, 0, -0.1], lknee: [0.1, 1, 0.5], rknee: [-0.1, 1, 0.5],
-  lhand: [0.3, 0.08, -0.32], rhand: [-0.3, 0.08, -0.32], lpalm: [0, -1, 0], rpalm: [0, -1, 0], lalong: [0.5, 0, -1], ralong: [-0.5, 0, -1], lelbow: [0.3, 0.2, -1], relbow: [-0.3, 0.2, -1], lcurl: 0.1, rcurl: 0.1 });
-const fours = top => ({ ...STAND, hip: [0, 0.5 - top, -0.25], lean: 1.15, bend: 0.15, head: [-0.2, 0, 0], lfoot: [0.13, 0.1, -0.62, 1.2, 0], rfoot: [-0.13, 0.1, -0.62, 1.2, 0], lknee: [0.05, -1, 0.6], rknee: [-0.05, -1, 0.6],
-  lhand: [0.21, 0.08, 0.36], rhand: [-0.21, 0.08, 0.36], lpalm: [0, -1, 0], rpalm: [0, -1, 0], lalong: [0.1, 0, 1], ralong: [-0.1, 0, 1], lelbow: [0.6, 0, -0.8], relbow: [-0.6, 0, -0.8], lcurl: 0.1, rcurl: 0.1 });
-const kneel = top => ({ ...STAND, hip: [0, 0.45 - top, -0.05], lean: 0.3, bend: 0.4, head: [0.1, 0, 0], lfoot: [0.14, 0.1, 0.28, 0, 0.1], rfoot: [-0.13, 0.15, -0.32, 0.75, 0], lknee: [0.2, 0.7, 1], rknee: [-0.1, -0.2, 1],
-  lhand: [0.17, 0.58, 0.36], rhand: [-0.27, 0.35, 0.3], lpalm: [0, -1, 0.1], rpalm: [0.6, -0.6, 0], lalong: [-0.3, -0.25, 1], ralong: [0, -0.8, 0.6], lelbow: [0.8, 0.1, -0.6], relbow: [-0.8, 0, -0.6], lcurl: 0.3, rcurl: 0.3 });
+// Getting up: a recording (`rise`: scripts/mixamo.js) of someone who sits on the ground, leaning on both hands, gets their feet under them and stands up.
+// Whoever lies on their back rolls over into its beginning; whoever lies on their front pushes themselves up into where both hands and feet are on the
+// ground. In s of the recording: where each comes in, where it begins to run into standing, and its end; ROLL: s it takes to get there
+const RISE = { back: 0.2, front: 0.72, slows: 1.3, to: 1.62 }, ROLL = 0.6;
+
+// Knocked out on one's feet: a recording (`faint`: scripts/mixamo.js) of someone who is hit, sways, falls on their back and stays there. It is used as
+// a Tumble is. from: the way they face when it begins (the angle of A.root), to: the way they turn, towards who hit them; floor(x, z, y);
+// free(x, z, y): whether there is room for a body there; onHit(speed): on the ground
+const FAINT = { from: 0.1, lands: 2.1, to: 3.6, rate: 1.25 }, LONG = 1.75; // s of the recording, and how fast it is played; m behind their feet that they come to lie
+export class Faint {
+  /** They have been lying there for a while. */
+  lie() { this.t = FAINT.to / FAINT.rate; this.down = true; }
+  constructor(A, to, floor, free, onHit) {
+    this.A = A; this.floor = floor; this.onHit = onHit; this.t = 0; this.up = -1; this.stay = true; this.down = false; this.vy = 0; this.doll = {};
+    A.root.updateMatrixWorld(true); this.snap = snapshot(A); this.p = A.root.position.clone(); this.from = this.heading = A.root.rotation.y;
+    // backwards, to where there is most room, and as near as can be to straight away from the blow; what is missing they stagger forwards
+    const room = a => { let d = 0.3; while (d < LONG && free(this.p.x - Math.sin(a) * d, this.p.z - Math.cos(a) * d, this.p.y)) d += 0.1; return Math.min(d, LONG); };
+    let best = -1; for (const k of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7]) { const r = room(to + k); if (r > best + 0.05) { best = r; this.to = to + k; } }
+    let on = 0; while (on < LONG - best && free(this.p.x + Math.sin(this.to) * (on + 0.1), this.p.z + Math.cos(this.to) * (on + 0.1), this.p.y)) on += 0.1; this.on = on;
+  }
+  hips() { this.A.root.updateMatrixWorld(true); return this.A.bones.pelvis.b.getWorldPosition(V()); }
+  update(dt) {
+    const { A, p } = this, root = A.root; this.t += dt; const T = FAINT.from + this.t * FAINT.rate;
+    if (T >= FAINT.to && !this.stay) { root.rotation.set(0, this.heading, 0); return false; }
+    this.heading = this.from + Math.atan2(Math.sin(this.to - this.from), Math.cos(this.to - this.from)) * ease(this.t / 0.45);
+    const on = this.on * ease((T - 0.3) / 1.3); root.rotation.set(0, this.heading, 0);
+    A.wearPose(A.motion.moment('faint', T, A.pace)); if (this.t < 0.2) blend(A, this.snap, 1 - ease(this.t / 0.2));
+    root.position.set(p.x + Math.sin(this.to) * on, p.y, p.z + Math.cos(this.to) * on);
+    const h = this.hips(), g = this.floor(h.x, h.z, p.y); this.vy += G * dt; p.y = p.y > g ? Math.max(g, p.y - this.vy * dt) : p.y + (g - p.y) * (1 - Math.exp(-dt * 12)); if (p.y <= g + 1e-3) this.vy = 0;
+    root.position.y = p.y; root.updateMatrixWorld(true);
+    if (!this.down && T >= FAINT.lands) { this.down = true; this.onHit?.(3); }
+    return true;
+  }
+}
+
+/** Whoever plays, as `T`, their fall, has it: where their body lies, and then where getting up takes them, unless something is in the way. rad: how much room they need */
+export function follow(T, P, rad) {
+  const s = P.sim, to = (x, y) => { [s.x, s.y] = P.col.resolve(x, y, rad, false, s.h); };
+  if (T.up < 0) { const h = T.hips(); to(h.x, -h.z); } else {
+    s.heading = P.prev.heading = T.heading;
+    if (T.goes) for (let i = 0; i < 10; i++) { const { x, y } = s; to(x + T.goes.x / 10, y - T.goes.z / 10); if (Math.abs(P.col.floor(s.x, s.y, s.h) - s.h) > 0.25) { s.x = x; s.y = y; break; } } // not over an edge
+    T.goes = null;
+  }
+  P.prev.x = s.x; P.prev.y = s.y;
+}
 
 export class Tumble {
   // A: the character, posed as they are now; v: their speed (three.js, m/s); floor(x, z, y); onHit(speed): on the ground
@@ -150,18 +187,25 @@ export class Tumble {
       this.up = 0; const upright = snapshot(A), q = root.quaternion.clone(), p = root.position.clone();
       this.wear(); this.lying = { snap: snapshot(A), q: root.quaternion.clone(), hips: this.at('pelvis') };
       blend(A, upright, 1); root.quaternion.copy(q); root.position.copy(p);
-      this.back = doll.ahead.y > 0; const d = doll.up; // sitting up they face their feet; on hands and knees, the way their head was
-      this.heading = Math.atan2(this.back ? -d.x : d.x, this.back ? -d.z : d.z);
+      this.back = doll.ahead.y > 0; this.begin(p);
     }
-    this.up += dt * (hurry ? 2 : 1); const u = this.up, [one, two, end] = UP; if (u >= end) { this.level(a); return false; }
-    const top = A.bones.pelvis.wp.y, low = this.back ? sat(top) : fours(top), kn = kneel(top), stand = snapshot(A), yaw = this.heading + Math.atan2(Math.sin(a - this.heading), Math.cos(a - this.heading)) * ease((u - two) / (end - two));
-    this.level(yaw);
-    if (u < one) {
-      const k = ease(u / one); applyPose(A, low); const to = this.at('pelvis');
-      blend(A, this.lying.snap, 1 - k); root.quaternion.copy(_q.copy(this.lying.q).slerp(root.quaternion, k)); this.hang(_h.copy(this.lying.hips).lerp(to, k));
-    } else if (u < two) applyPose(A, mix(low, kn, ease((u - one) / (two - one))));
-    else { applyPose(A, kn); blend(A, stand, ease((u - two) / (end - two))); }
+    this.up += dt * (hurry ? 2 : 1); const T = this.enter + this.up - ROLL; if (T >= RISE.to) { this.level(a); return false; }
+    // the last of it is standing where they are; the recording takes them there
+    const stand = snapshot(A, this.stand), still = ease((T - RISE.slows) / (RISE.to - RISE.slows)), yaw = this.heading + Math.atan2(Math.sin(a - this.heading), Math.cos(a - this.heading)) * still, k = ease(this.up / ROLL);
+    this.spot.lerp(root.position, 1 - Math.exp(-dt * 6)); root.position.copy(this.spot); this.level(yaw);
+    this.rise(Math.max(T, this.enter)); blend(A, stand, still);
+    if (k < 1) {
+      const to = this.at('pelvis'); blend(A, this.lying.snap, 1 - k); root.quaternion.copy(_q.copy(this.lying.q).slerp(root.quaternion, k)); this.hang(_h.copy(this.lying.hips).lerp(to, k));
+    }
     this.clear(); return true;
+  }
+  rise(T) { this.A.wearPose(this.A.motion.moment('rise', T, this.A.pace)); this.A.root.updateMatrixWorld(true); }
+  // The way they face as they get up, from how they lie: their trunk along that of the recording. And where that has them standing in the end.
+  begin(p) {
+    const { A, doll } = this, root = A.root, now = snapshot(A), q = root.quaternion.clone(); this.enter = this.back ? RISE.back : RISE.front; this.stand = snapshot(A);
+    this.level(0); this.rise(this.enter); const t = this.at('neck').sub(this.at('pelvis')); this.heading = Math.atan2(doll.up.x, doll.up.z) - Math.atan2(t.x, t.z);
+    this.goes = V(-A.model.position.x, 0, -A.model.position.z).applyAxisAngle(AY, this.heading); this.spot = p.clone().add(this.goes);
+    blend(A, now, 1); root.quaternion.copy(q); root.updateMatrixWorld(true);
   }
   level(a) { this.A.root.rotation.set(0, a, 0); this.A.root.updateMatrixWorld(true); }
   at(k) { this.A.root.updateMatrixWorld(true); return this.A.bones[k].b.getWorldPosition(V()); }

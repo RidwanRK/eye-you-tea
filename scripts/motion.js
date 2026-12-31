@@ -22,7 +22,7 @@ const CLIPS = {
   walkF: ['f_walk_neutral', 30, 'gait'], runF: ['f_run_neutral', 30, 'gait'],
   idle: ['m_idle_breathe_02', 15], idle2: ['m_idle_neutral_01', 15], idleF: ['f_idle_neutral_01', 15],
   look: ['m_idle_look_around_01', 15], look2: ['m_idle_look_around_03', 15], scratch: ['m_idle_scratch_head_01', 20], shake: ['m_idle_shake_arms_01', 20], stretch: ['m_idle_stretch_arms_01', 20], face: ['m_idle_touch_face_01', 20],
-  wave: ['m_wave_01', 30], clap: ['m_claphands_01', 30], cheer: ['m_cheer_05', 30], dance: ['m_dancing_cool', 20],
+  wave: ['m_wave_01', 30], clap: ['m_claphands_01', 30], cheer: ['m_cheer_05', 30],
   sit: ['m_sit_chair_breathe_01', 15],
 };
 

@@ -36,6 +36,8 @@ export class Motion {
     this.frame(c, i, out); this.frame(c, (i + 1) % c.n, this.next); out.fingers = c.fingers;
     return out.mix(this.next, f - Math.floor(f));
   }
+  // A clip that is only part of a recording and is not to go round (`from`: scripts/mixamo.js), at t seconds into the recording.
+  moment(name, t, out) { const c = this.clips[name]; return this.sample(name, Math.min(Math.max((t - c.from) / c.secs, 0), (c.n - 1) / c.n), out); }
   frame(c, i, out) {
     const d = this.data, q = out.q; let k = c.at + i * this.size;
     out.hip[0] = d[k++] / 1e4; out.hip[1] = d[k++] / 1e4 - STILL / 100; out.hip[2] = d[k++] / 1e4;

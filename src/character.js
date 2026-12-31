@@ -123,7 +123,7 @@ class Animator {
     this.leftSign = la && ra ? Math.sign(la.wp.x - ra.wp.x) || 1 : 1;
     this.fed = null; // food in their hands (src/carry.js)
     this.act = null; // what they are doing besides walking (src/emotes.js perform)
-    this.phase = 0; this.walkW = 0; this.air = 0; this.t = 0;
+    this.phase = 0; this.walkW = 0; this.air = 0; this.airT = 0; this.t = 0;
     this.push = this.bank = this.sink = this.dip = this.dipV = this.lastSpeed = this.lastYaw = 0; this.wasAir = false;
     const ankle = this.bones.lfoot.wp;
     this.foot = { up: ankle.y, toe: this.bones.ltoe0.wp.y }; // heights at rest of the ankle and of the ball of the foot
@@ -246,6 +246,14 @@ class Animator {
   }
   // A clip played as it was recorded, t seconds in (the emotes).
   play(name, t) { this.wearPose(this.motion.sample(name, t / this.motion.clips[name].secs, this.pace)); this.root.updateMatrixWorld(true); }
+  // Sitting on a seat `top` metres above the feet, t seconds in: as recorded, but with the hips on that seat and the feet on the floor.
+  sit(t, top) {
+    this.play('seat', t); const root = this.root, to = SIDES.map(s => { const f = this.bones[s + 'foot'].b, v = root.worldToLocal(f.getWorldPosition(new THREE.Vector3())); v.y = this.foot.up; v.z -= this.model.position.z + 0.05; return [v, f.getWorldQuaternion(new THREE.Quaternion())]; });
+    this.model.position.set(0, this.baseY + top + 0.09 - this.bones.pelvis.wp.y, -0.05); root.updateMatrixWorld(true);
+    SIDES.forEach((s, i) => this.legTo(s, ...to[i])); root.updateMatrixWorld(true);
+  }
+  // Getting up a low wall: t seconds into the recording, the top `up` metres above where they are now.
+  scale(t, up) { this.wearPose(this.motion.moment('climb', t, this.pace)); this.model.position.y += up; this.root.updateMatrixWorld(true); }
   // Turn a bone further by `angle` round a character-space axis, from wherever it is now.
   turn(k, axis, angle) {
     const B = this.bones[k], P = this.parentQ(B); _q.setFromAxisAngle(axis, angle);
@@ -259,7 +267,8 @@ class Animator {
     if (this.walkW < 0.03 && speed > 0.05) this.phase = 0.6; // set off with the left foot
     const moving = speed > 0.08; if (!moving && this.lastSpeed > 0.08) this.idle.settle();
     const W = this.walkW = lerp(this.walkW, moving ? clamp(speed / 0.5, 0, 1) : 0, ease(moving ? 11 : 8));
-    const A = this.air = lerp(this.air, airborne ? 1 : 0, ease(airborne ? 10 : 14)), g = gait(M, this.who, speed);
+    if (airborne) this.airT = this.wasAir ? this.airT + dt : 0; // s off the ground
+    const A = this.air = lerp(this.air, airborne ? 1 : 0, ease(airborne ? 18 : 14)), g = gait(M, this.who, speed);
     const prev = this.phase; this.phase += speed * dt / (g.stride * this.size) * (1 - A * 0.75); // the legs all but stop in the air
     if (Math.floor(prev * 2) !== Math.floor(this.phase * 2) && speed > 0.3 && !airborne) this.onStep?.(speed);
 
@@ -269,7 +278,7 @@ class Animator {
       this.push = lerp(this.push, clamp((speed - this.lastSpeed) / dt * 0.016, -0.13, 0.13), ease(7));
       this.bank = lerp(this.bank, clamp(speed * turn / 9.8, -0.24, 0.24), ease(6));
       this.lastYaw = yaw; this.lastSpeed = speed;
-      if (this.wasAir && !airborne) this.dipV = 1.5;
+      if (this.wasAir && !airborne) { this.dipV = 1.5; if (this.airT > 0.3 && speed > 2.5) this.phase = Math.floor(this.phase) + 0.99; } // a running jump comes down on the left foot
       this.wasAir = airborne;
       const n = Math.ceil(dt * 120); for (let i = 0; i < n; i++) { this.dipV += (-this.dip * 150 - this.dipV * 19) * dt / n; this.dip += this.dipV * dt / n; }
     }
@@ -281,7 +290,10 @@ class Animator {
       if (g.w > 0.005) q.mix(M.sample(g.b, this.phase, this.other), g.w);
       p.mix(q, W * W * (3 - 2 * W)); if (W > 0.5) p.fingers = hand;
     }
-    if (A > 0.01) p.mix(M.sample('sprint', LEAP, this.other), A * lerp(0.4, 0.8, clamp(speed / 3, 0, 1))); // hopping on the spot takes less
+    if (A > 0.01) { // off the ground: a jump from standing, or from a run
+      const at = ([up, down]) => Math.min(up + this.airT * (down - up) / FLIGHT, down - 0.02), w = clamp((speed - 1.2) / 2.3, 0, 1), fingers = p.fingers;
+      p.mix(M.moment('jump', at(JUMP), this.other).mix(M.moment('leap', at(LEAP), this.pace), w), A).fingers = fingers;
+    }
     this.wearPose(p);
     if (Math.abs(this.push) + Math.abs(this.bank) + this.dip > 1e-3) {
       root.updateMatrixWorld(true);
@@ -418,6 +430,7 @@ class Animator {
 }
 const _foot = new THREE.Vector3(), _ball = new THREE.Vector3(), _pole = new THREE.Vector3(), _axis = new THREE.Vector3(), _hip = new THREE.Vector3(), _q = new THREE.Quaternion();
 const SIDES = ['l', 'r'], NOWHERE = [0, 0];
-const LEAP = 0.42; // the moment of the sprint in which both feet are off the ground: what a jump looks like
+const JUMP = [0.53, 1.08], LEAP = [0.03, 0.6]; // when the feet leave the ground and are back on it, in s of the two recordings
+const FLIGHT = 0.64; // s a jump takes on level ground (shared/sim.js); falling for longer, they stay as they are just before they land
 const STEP = 0.3;  // s for a foot to step to a better place
 const planted = () => ({ down: false, step: 1, lock: new THREE.Vector3(), off: new THREE.Vector3(), from: new THREE.Vector3(), at: new THREE.Vector3(), ankle: new THREE.Vector3(), q: new THREE.Quaternion() });

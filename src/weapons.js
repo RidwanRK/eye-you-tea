@@ -56,48 +56,69 @@ export function inHand(A, mesh) {
   // the middle of the fist: before the knuckles, where the fingers close
   mesh.position.copy(A.root.worldToLocal(hand.b.getWorldPosition(_a))).lerp(A.root.worldToLocal(A.bones.rfinger2.b.getWorldPosition(_b)), 0.86).addScaledVector(_p, 0.03);
 }
+const runs = new WeakMap();
 /** Carrying it about: the hand closed round it, the wrist bent so that its end hangs. */
 export function carryArm(A, mesh, walking = true) {
+  const w = walking ? clamp01((A.lastSpeed - 2) / 1.5) * A.walkW * (1 - A.air) : 0; // running, the arm is that of someone recorded running with a sword
   if (walking) A.turn('rhand', AX, 0.55);
+  if (w > 0.01) { let p = runs.get(A); if (!p) runs.set(A, p = A.motion.pose()); A.motion.sample('armed', A.phase, p); for (const k of ['rclavicle', 'rupperarm', 'rforearm', 'rhand']) A.bones[k].b.quaternion.slerp(_q.fromArray(p.q, A.motion.bones.indexOf(k) * 4), w); }
   A.curl('r', 0.95, 0.8); inHand(A, mesh);
 }
 
 // ---------------------------------------------------------------- blows
-// Key poses, in the character's own space (+x to their left): the wrist, which way the weapon points, which way the palm goes,
-// and how far the chest is turned (to the left). The first is wound up, the second is the moment it lands, the third past it.
-const SWEEP = [ // most of them: from over the right shoulder down across to the left
-  { w: [-0.36, 1.5, 0.0], d: [-0.15, 0.75, -0.6], p: [0.35, 0.25, 1], turn: -0.55 }, { w: [-0.06, 1.22, 0.5], d: [0.3, 0.12, 1], p: [1, -0.5, -0.2], turn: 0.18 }, { w: [0.24, 0.98, 0.34], d: [0.9, -0.45, 0.1], p: [0.1, -0.5, -1], turn: 0.6 }];
-const HEAVE = [ // the heavy ones, with both hands: a wide blow round to the left
-  { w: [-0.3, 1.3, 0.1], d: [-0.6, 0.65, -0.55], p: [-0.2, 0.3, 1], turn: -0.8 }, { w: [-0.02, 1.13, 0.46], d: [0.1, 0.02, 1], p: [1, -0.1, -0.1], turn: 0.2 }, { w: [0.24, 1.18, 0.28], d: [0.95, 0.3, -0.1], p: [-0.1, 0.1, -1], turn: 0.85 }];
-const PUNCH = [{ w: [-0.2, 1.28, 0.1], turn: -0.45 }, { w: [0.02, 1.43, 0.8], turn: 0.42 }, { w: [-0.08, 1.38, 0.5], turn: 0.15 }];
-const lerp3 = (a, b, k) => V(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k);
 /** s that a blow with weapon n (0: fists) takes to see. */
 export const blowTime = n => armOf(n).at + 0.42;
-const snaps = new WeakMap();
-/** A blow, t seconds in, on top of the pose they have; left: a punch with the left. Afterwards inHand puts the weapon there. Returns whether there is more to come. */
+// Every blow is a recording (scripts/mixamo.js), from the fist or weapon drawn back until after it has landed.
+// The feet stay where they are and pivot on their balls, as the hips and knees turn into it; on the move, the hips and legs go on
+// walking instead. Those recorded stood sideways on and turned a long way (the chest up to 110 degrees), which wrings the waist of someone
+// standing square: so they turn by TURN of that, and the arms swing further by what is missing, to land where they did.
+// drawn, lands: s into the recording at which it is drawn back, and at which it lands
+const PUNCH = { drawn: 0.31, lands: 0.53 }, SLASH = { clip: 'slash', drawn: 0.64, lands: 0.86 }, HEAVE = { clip: 'heave', drawn: 2.24, lands: 2.59 }; // punchL, and punchR, its mirror image; the light weapons; the heavy ones, with both hands
+const CROUCH = 0.05; // m the hips go down at most: the recording stands with its feet wide apart, we do not
+const TURN = 0.6, KNEES = 0.75, PIVOT = 0.6; // of the turn of the hips, how much the knees and the feet go along with
+const RAISE = 0.1, TRUNK = ['neck', 'head', ...['l', 'r'].flatMap(s => ['clavicle', 'upperarm', 'forearm', 'hand'].map(k => s + k))];
+const blows = new WeakMap(), _h = V(), _hip = new THREE.Quaternion(), _spine = new THREE.Quaternion(), _still = new THREE.Quaternion();
+// which way a bone faces (radians to the left of ahead), next to how it is at rest
+const yawOf = (A, k) => { const B = A.bones[k]; _f.set(0, 0, 1).applyQuaternion(A.root.getWorldQuaternion(_q).invert().multiply(B.b.getWorldQuaternion(_q2)).multiply(_q2.copy(B.restW).invert())); return Math.atan2(_f.x, _f.z); };
+const _f = V(), _y = new THREE.Quaternion();
+const leg = () => ({ at: V(), ball: V(), foot: new THREE.Quaternion(), thigh: new THREE.Quaternion() }), SIDES = ['l', 'r'];
+/** A blow with weapon n, t seconds in, on top of the pose they have; left: a punch with the left. Afterwards inHand puts the weapon there. Returns whether there is more to come. */
 export function strikeArm(A, n, t, left = false) {
-  const W = armOf(n), end = blowTime(n); if (t >= end) return false;
-  const K = n ? (W.fells ? HEAVE : SWEEP) : PUNCH, up = W.at * 0.55, past = W.at + 0.13, L = A.leftSign, s = left ? -1 : 1, high = A.bones.spine2.wp.y / 1.289;
-  const [a, b, k] = t < up ? [K[0], K[0], 0] : t < W.at ? [K[0], K[1], ((t - up) / (W.at - up)) ** 1.6] : t < past ? [K[1], K[2], 1 - (1 - (t - W.at) / (past - W.at)) ** 2] : [K[2], K[2], 0];
-  const was = snapshot(A, snaps.get(A)); snaps.set(A, was);
-  const turn = (a.turn + (b.turn - a.turn) * k) * L * s; for (const [bone, f] of [['spine', 0.3], ['spine1', 0.35], ['spine2', 0.35]]) A.turn(bone, AY, turn * f); A.turn('head', AY, -turn * 0.75); A.turn('spine1', AX, 0.16 * ease(t / W.at));
+  const W = armOf(n), at = W.at, end = blowTime(n), R = !n ? PUNCH : W.fells ? HEAVE : SLASH; if (t >= end) return false;
+  let S = blows.get(A); if (!S) blows.set(A, S = { pose: A.motion.pose(), was: snapshot(A), last: snapshot(A), from: snapshot(A), t: Infinity, seen: -1, chained: false, legs: { l: leg(), r: leg() } });
+  if (t < S.t) { S.chained = A.t - S.seen < 0.15; if (S.chained) [S.from, S.last] = [S.last, S.from]; } // straight after another: from where that one had got to
+  S.t = t; S.seen = A.t; A.root.updateMatrixWorld(true); snapshot(A, S.was);
+  for (const s of SIDES) { const g = S.legs[s], f = A.bones[s + 'foot'].b; A.root.worldToLocal(f.getWorldPosition(g.at)); f.getWorldQuaternion(g.foot); A.root.worldToLocal(A.bones[s + 'toe0'].b.getWorldPosition(g.ball)); A.bones[s + 'thigh'].b.getWorldQuaternion(g.thigh); }
+  const faced = yawOf(A, 'pelvis');
+  const M = A.motion, s = t < at ? R.drawn + (R.lands - R.drawn) * t / at : R.lands + t - at, p = n ? M.moment(R.clip, s, S.pose) : M.sample(left ? 'punchL' : 'punchR', s / M.clips.punchL.secs, S.pose), q = (k, out) => out.fromArray(p.q, M.bones.indexOf(k) * 4);
+  const still = (1 - clamp01(A.walkW)) * (1 - clamp01(A.air)), pelvis = A.bones.pelvis.b;
+  _still.copy(pelvis.quaternion); for (const k of ['pelvis', 'spine', 'spine1', 'spine2', ...TRUNK]) q(k, A.bones[k].b.quaternion);
+  A.root.updateMatrixWorld(true); const hips = yawOf(A, 'pelvis'), less = (TURN - 1) * yawOf(A, 'spine2');
+  A.turn('pelvis', AY, (TURN - 1) * hips); A.bones.pelvis.b.updateMatrixWorld(true); A.turn('spine1', AY, less - (TURN - 1) * hips); A.bones.spine1.b.updateMatrixWorld(true);
+  for (const s of SIDES) A.turn(s + 'upperarm', AY, -Math.max(-0.5, Math.min(0.5, less)));
+  // on the move: the hips as they were, the chest facing as it does now
+  const chest = A.bones.spine.b; chest.getWorldQuaternion(_spine); pelvis.quaternion.slerp(_still, 1 - still); pelvis.updateMatrixWorld(true); chest.quaternion.copy(pelvis.getWorldQuaternion(_hip).invert().multiply(_spine));
+  _h.set(p.hip[0] * A.size, A.baseY + p.hip[1] * A.size, p.hip[2] * A.size); _h.y = Math.min(Math.max(_h.y, A.model.position.y - CROUCH), A.model.position.y); A.model.position.lerp(_h, still);
+  // their eyes stay on whom they hit, however far the chest turns
+  A.root.updateMatrixWorld(true); const H = A.bones.head; _h.set(0, 0, 1).applyQuaternion(A.root.getWorldQuaternion(_hip).invert().multiply(H.b.getWorldQuaternion(_spine)).multiply(_spine.copy(H.restW).invert()));
+  A.turn('head', AY, -0.8 * Math.atan2(_h.x, _h.z)); // not the neck: the arms hang from it
+  if (n) { A.curl('r', 0.95, 0.8); A.curl('l', W.fells ? 0.95 : 0.5, W.fells ? 0.8 : 0.3); if (W.fells) bothHands(A); } else { A.curl('l', 1.1, 0.9); A.curl('r', 1.1, 0.9); }
+  const up = ease(t / RAISE); if (S.chained) blend(A, S.from, 1 - up);
+  blend(A, S.was, 1 - (S.chained ? 1 : up) * ease((end - t) / 0.24));
   A.root.updateMatrixWorld(true);
-  const drop = A.model.position.y - A.baseY, w = lerp3(a.w, b.w, k), flip = v => { v.x *= L * s; return v; }; w.y = w.y * high + drop; flip(w);
-  const arm = left ? 'larm' : 'rarm', hand = left ? 'lhand' : 'rhand', side = left ? 'l' : 'r';
-  if (!n) {
-    const along = flip(V(0.12, 0.05 - 0.25 * (1 - k), 1).normalize()); // straight on from the forearm
-    A.reach(A.limbs[arm], w, flip(V(-0.7, -0.8, -0.2)), A.limbs[hand], along, flip(V(0.35, -1, 0))); A.curl(side, 1.1, 0.9);
-    // the other fist kept before the chin
-    const o = left ? 'r' : 'l', m = V(0.13 * L * s, 1.3 * high + drop, 0.3); A.reach(A.limbs[o + 'arm'], m, V(0.6 * L * s, -1, 0), A.limbs[o + 'hand'], V(-0.3 * L * s, 0.9, 0.5).normalize(), V(-1 * L * s, 0, -0.3)); A.curl(o, 1.1, 0.9);
-  } else {
-    const D = flip(lerp3(a.d, b.d, k)).normalize(), P = flip(lerp3(a.p, b.p, k)); P.addScaledVector(D, -P.dot(D)).normalize();
-    const E = V().crossVectors(P, D).multiplyScalar(L), along = D.clone().multiplyScalar(Math.sin(TILT)).addScaledVector(E, Math.cos(TILT)); // the fingers, for the weapon to point along D
-    A.reach(A.limbs.rarm, w, flip(V(-0.8, -0.7, -0.2)), A.limbs.rhand, along, P); A.curl('r', 0.95, 0.8);
-    if (W.fells) { // the left hand on the grip as well, below the right
-      const to = w.clone().addScaledVector(D, -0.1).addScaledVector(P, 0.055); A.reach(A.limbs.larm, to, V(0.7 * L, -0.8, 0), A.limbs.lhand, along, P.clone().negate()); A.curl('l', 0.95, 0.8);
-    }
+  const turned = yawOf(A, 'pelvis') - faced;
+  for (const s of SIDES) { // the legs hang from the spine: back to where they were pointing, and round with the hips; then the feet to where they stood
+    const g = S.legs[s], T = A.bones[s + 'thigh'].b; T.quaternion.copy(T.parent.getWorldQuaternion(_hip).invert().multiply(_y.setFromAxisAngle(AY, turned * KNEES)).multiply(g.thigh)); T.updateMatrixWorld(true);
+    _y.setFromAxisAngle(AY, turned * PIVOT); A.legTo(s, g.at.sub(g.ball).applyQuaternion(_y).add(g.ball), g.foot.premultiply(_y));
   }
-  blend(A, was, 1 - ease(t / Math.min(0.1, up)) * ease((end - t) / 0.24)); return true;
+  A.root.updateMatrixWorld(true); snapshot(A, S.last); return true;
+}
+// The left hand on the grip of what the right one holds as well, just below it.
+const held = new THREE.Object3D();
+function bothHands(A) {
+  inHand(A, held); const D = V(0, 1, 0).applyQuaternion(held.quaternion), P = V(0, 0, 1).applyQuaternion(held.quaternion), L = A.leftSign;
+  const along = D.clone().multiplyScalar(Math.sin(TILT)).addScaledVector(V().crossVectors(P, D), L * Math.cos(TILT));
+  A.reach(A.limbs.larm, A.root.worldToLocal(A.bones.rhand.b.getWorldPosition(V())).addScaledVector(D, -0.1).addScaledVector(P, 0.055), V(0.7 * L, -0.8, 0), A.limbs.lhand, along, P.negate()); A.curl('l', 0.95, 0.8);
 }
 /** Hit, and still on their feet: the chest is knocked back for a moment. (dx, dy): where the blow went, seen from them: to their left, ahead. */
 export function flinch(A, t, left = 0, ahead = -1) {

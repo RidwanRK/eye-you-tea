@@ -8,7 +8,7 @@
 import { copyState, KEY } from '../../shared/sim.js';
 import { angleTo, clamp } from '../../shared/math.js';
 import { Vector3 } from 'three';
-import { Tumble } from '../tumble.js';
+import { Tumble, follow } from '../tumble.js';
 import * as G from '../../shared/games/glass.js';
 
 const WEST = -Math.PI / 2, ALL = 511, WALK = KEY.USE | KEY.RUN | KEY.JUMP | KEY.CLIMB; // keys taken away: all, or all but walking
@@ -141,8 +141,7 @@ export class GlassMode {
   // Every frame of it, once I have been drawn standing where I am. Returns whether there is more to come.
   falling(dt) {
     const P = this.g.player, s = P.sim, T = this.tumble ??= tumble(P.char, P.col, ...this.speed, this.g.sfx), more = T.update(dt, s.heading);
-    if (T.up < 0) { const h = T.hips(), [x, y] = P.col.resolve(h.x, -h.z, 0.3, false, s.h); s.x = P.prev.x = x; s.y = P.prev.y = y; }
-    else s.heading = P.prev.heading = T.heading;
+    follow(T, P, 0.3);
     P.low = T.down && (T.up < 0 || T.up < 1.2); return more;
   }
 }

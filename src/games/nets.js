@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { settings } from '../settings.js';
 import { Solo, ease, clamp01, rand, gauss, cricketBall, spinBall } from './solo.js';
 import { M } from '../materials.js';
-import { STAND, applyPose, clip, sample, mix, snapshot, blend, at, toSegment, watch, Worn } from './moves.js';
+import { STAND, applyPose, clip, sample, mix, snapshot, blend, defeated, at, toSegment, watch, Worn } from './moves.js';
 import { BALLS, G, R, CAGE, SWEET, bowl, carry, fielding, fly, foresee, netting, newBall, strike, worth } from './cricket.js';
 
 const NET = { x: 232.6, y: 28.6, a: 0.054, W: 3.9, L: 15.4, H: 3.1 }; // the practice net (src/sports.js)
@@ -57,7 +57,6 @@ const DELIVERY = clip([
 const RELEASE = 0.42, CARRY = 1.15; // when the ball leaves the hand; how far the body has come at the clip's end
 const UP = { lalong: [0, 1, 0], ralong: [0, 1, 0], lpalm: [0, 0, 1], rpalm: [0, 0, 1] };
 const APPEAL = { ...STAND, ...UP, lean: -0.15, head: [-0.2, 0, 0], lhand: [0.35, 1.97, 0.1], rhand: [-0.35, 1.97, 0.1], lcurl: 0.9, rcurl: 0.9 };
-const DESPAIR = { ...STAND, lean: -0.05, head: [-0.15, 0, 0], lhand: [0.13, 1.74, 0.02], rhand: [-0.13, 1.74, 0.02], lelbow: [1, 0, 0.5], relbow: [-1, 0, 0.5], lpalm: [0, -1, 0], rpalm: [0, -1, 0], lalong: [-1, 0.2, -0.2], ralong: [1, 0.2, -0.2], lcurl: 0.2, rcurl: 0.2 };
 const HOLD = { ...STAND, lhand: [0.07, 1.2, 0.3], rhand: [-0.07, 1.2, 0.3], lpalm: [-0.6, 0.3, -0.5], rpalm: [0.6, 0.3, -0.5], lalong: [-0.3, 1, 0.3], ralong: [0.3, 1, 0.3], lcurl: 0.6, rcurl: 0.6 };
 const ALOFT = { ...STAND, ...UP, lean: -0.1, head: [-0.3, 0, 0], rhand: [-0.25, 2.02, 0.1], lhand: [0.32, 1.35, 0.25], lcurl: 0.9, rcurl: 0.7 };
 
@@ -235,9 +234,12 @@ export class Nets extends Solo {
     if (w.st === 'follow') { // running on, slowing down
       w.speed = Math.max(0, w.speed - real * 5); w.lz += w.speed * real;
       this.placeBowler(w.head); B.update(dt, w.speed, false); blend(B, this.snap, 1 - clamp01(w.t / 0.2));
-      const react = this.over && (this.over.out ? APPEAL : this.over.runs === 6 ? DESPAIR : null), u = react ? ease(clamp01((this.bt - this.over.at - (this.over.out ? 0.15 : 0.6)) / 0.35)) : 0;
-      if (u && w.speed < 1.5) { snapshot(B, this.snap2 ||= snapshot(B)); applyPose(B, react); blend(B, this.snap2, 1 - u); }
-      else this.gaze(B, this.ball.position, real);
+      const u = this.over?.out ? ease(clamp01((this.bt - this.over.at - 0.15) / 0.35)) : 0;
+      if (u && w.speed < 1.5) { snapshot(B, this.snap2 ||= snapshot(B)); applyPose(B, APPEAL); blend(B, this.snap2, 1 - u); }
+      else {
+        this.gaze(B, this.ball.position, real);
+        if (this.over?.runs === 6 && this.bt - this.over.at > 0.4 && w.speed < 0.6) defeated(B, w.lost = (w.lost || 0) + real); else w.lost = 0; // hit for six
+      }
       this.again(1.5);
     }
   }
@@ -417,7 +419,7 @@ export class Nets extends Solo {
   decide(r) {
     if (this.over) return;
     this.emit('res', r.runs, r.out ? 1 : 0);
-    this.over = { out: false, ...r, at: this.bt, hold: r.runs === 6 ? 2.6 : r.runs === 4 || r.out ? 2 : 1.5 }; this.balls.push(r.out ? 0 : r.runs); if (r.out) this.wickets++;
+    this.over = { out: false, ...r, at: this.bt, hold: r.runs === 6 ? 3.5 : r.runs === 4 || r.out ? 2 : 1.5 }; this.balls.push(r.out ? 0 : r.runs); if (r.out) this.wickets++;
     const [total] = this.score();
     if (!this.watching) {
       const big = r.out ? 'Out!' : r.runs === 6 ? 'Six!' : r.runs === 4 ? 'Four!' : r.runs ? `${r.runs} run${r.runs > 1 ? 's' : ''}` : 'No run';

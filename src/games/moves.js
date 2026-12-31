@@ -49,6 +49,11 @@ export function applyPose(A, p) {
     foot.b.quaternion.copy(qF.invert().multiply(_q.setFromAxisAngle(AY, (f[4] || 0) * L)).multiply(_q2.setFromAxisAngle(AX, f[3] || 0)).multiply(foot.restW));
     A.pose(side + 'toe0', [[AX, p[side + 'toe'] || 0]]);
   }
+  applyArms(A, p);
+}
+// Only the arms of a pose, whatever the rest of the body does.
+export function applyArms(A, p) {
+  const L = A.leftSign, x = v => v[0] * L;
   for (const side of ['l', 'r']) {
     const hand = p[side + 'hand'], arm = p[side + 'arm']; if (!hand && !arm) continue;
     const out = side === 'l' ? 1 : -1;
@@ -116,6 +121,16 @@ export function blend(A, snap, w) { // w: how much of the snapshot to keep
   if (w <= 0) return;
   for (const k in A.bones) A.bones[k].b.quaternion.slerp(snap.q.get(k), w);
   A.model.position.lerp(snap.pos, w); A.root.updateMatrixWorld(true);
+}
+
+// Losing: a recording (`defeat`: scripts/mixamo.js) of someone who throws up their fists, stamps, and looks up at the sky. t: s since it began.
+// On top of whatever pose they have, which it comes out of and goes back into. Returns whether there is more to come.
+const DEFEAT = { from: 0.95, fists: 2.2, to: 4.1 }, calm = new WeakMap();
+export function defeated(A, t) {
+  const T = DEFEAT.from + t, smooth = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }; if (t <= 0 || T >= DEFEAT.to) return t <= 0;
+  const was = snapshot(A, calm.get(A)); calm.set(A, was);
+  A.wearPose(A.motion.moment('defeat', T, A.pace)); const fist = 0.35 + 0.65 * smooth(t / 0.25) * smooth((DEFEAT.fists - T) / 0.4 + 1); A.curl('l', fist); A.curl('r', fist);
+  blend(A, was, 1 - smooth(t / 0.3) * smooth((DEFEAT.to - T) / 0.4)); return true;
 }
 
 // ---------------------------------------------------------------- equipment on a body
