@@ -177,7 +177,7 @@ A laptop or desktop with a browser that supports WebGL2 (Chrome, Edge, Firefox, 
 - `public/` — copied into the build as it is (`_headers`)
 - `data/` — campus layout (OpenStreetMap, corrected against satellite imagery), landmark texts, minimap, `collision.json` (made by `npm run export:collision`)
 - `tex/1k`, `tex/2k` — textures generated in code (1k loads first, 2k swaps in on High/Ultra)
-- `models/` — the people and their motion capture (`models/README.md` says how they were made; `src/looks.js` lists them, `src/motion.js` and `src/character.js` move them)
+- `models/` — the people and their motion capture (`models/README.md` says how they were made; `src/looks.js` lists them, `src/motion.js` and `src/character.js` move them, `src/faces.js` their faces, and `src/skin.js` lights skin and hair)
 - `docs/` — the roadmap, and how performance is measured
 
 ## Credits

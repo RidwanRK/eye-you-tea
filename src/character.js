@@ -11,7 +11,8 @@ import { gait, Idle } from './motion.js';
 import { LOOKS, COLOURS, lookOf } from './looks.js';
 import { outfit, tuck } from './outfits.js';
 import { asset } from './assets.js';
-import { skin, HAIR } from './skin.js';
+import { skin, hair } from './skin.js';
+import { Face } from './faces.js';
 
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
 const FINGERS = ['1', '2', '3', '4'];
@@ -35,7 +36,7 @@ async function loadPerson(look) {
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = true;
     const m = o.material; person.materials.add(m); m.envMapIntensity = 0.7;
-    if (m.name === 'hair') { m.alphaTest = 0.45; m.side = THREE.DoubleSide; m.alphaToCoverage = true; m.color.setRGB(...HAIR); } // the last: soft ends to the hair, where there is antialiasing
+    if (m.name === 'hair') { m.alphaTest = 0.45; m.side = THREE.DoubleSide; m.alphaToCoverage = true; hair(m, o.geometry); } // the last: soft ends to the hair, where there is antialiasing
     if (m.name === 'head' || m.name === 'body') skin(m);
     if (m.name === 'body') person.body = m;
   });
@@ -131,8 +132,7 @@ class Animator {
     const M = this.motion, who = this.who = LOOKS[look].who;
     this.idle = new Idle(M, who); this.stand = M.pose(); this.pace = M.pose(); this.other = M.pose();
     this.track = M.bones.map(k => this.bones[k]?.b); this.digits = M.fingers.map(k => this.bones[k]?.b);
-    this.lids = ['l', 'r'].flatMap(k => [['top', -0.72], ['bottom', 0.2]].map(([e, a]) => { const B = this.bones[`${k}eyeblink${e}`]; return B && { b: B.b, at: B.restPos, q: B.rest, eye: this.bones[k + 'eye'].restPos, shut: a }; })).filter(Boolean);
-    this.blinkAt = Math.random() * 4; this.shut = 0;
+    this.face = new Face(this); this.far = false; // far: too far away for their face to be seen
     this.steps = { l: planted(), r: planted() }; this.place = new THREE.Vector3(1e9, 0, 0); // see the feet, below
     this.gazeYaw = this.gazePitch = 0;
     this.q = new THREE.Quaternion(); this.tmp = new THREE.Quaternion();
@@ -229,14 +229,10 @@ class Animator {
     const d = B.restW.clone().invert().multiply(R).multiply(B.restW);
     B.b.quaternion.copy(B.rest).multiply(d);
   }
-  // The eyes shut for a moment every few seconds.
+  // The face (src/faces.js), blinking and all.
   blink() {
     if (this.chewing) { this.chewing = false; this.pose('mjaw', []); } // the mouth is shut unless src/carry.js opens it
-    if (this.t > this.blinkAt + 0.22) this.blinkAt = this.t + (Math.random() < 0.15 ? 0.12 : 1.5 + Math.random() * 4.5);
-    const k = clamp(1 - Math.abs(this.t - this.blinkAt - 0.09) / 0.08, 0, 1);
-    if (!k && !this.shut) return;
-    this.shut = k; // the lids turn round the middle of the eye; z is the head's own axis from ear to ear
-    for (const l of this.lids) { _q.setFromAxisAngle(AZ, -l.shut * k); l.b.quaternion.copy(l.q).premultiply(_q); l.b.position.copy(l.at).sub(l.eye).applyQuaternion(_q).add(l.eye); }
+    this.face.update(this.far);
   }
   // Put on a pose of src/motion.js.
   wearPose(p) {

@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { Motorbike } from './motorbike.js';
 import { Bike } from './bike.js';
 import { clamp } from './util.js';
+import { angleTo } from '../shared/math.js';
 import { bikeGround, PARK_LEAN } from '../shared/sim.js';
 import { perform, ledge, EMOTES, PET, CLIMB } from './emotes.js';
 import { MENU } from '../shared/coins.js';
@@ -25,6 +26,8 @@ const TAG_RANGE = 70, BUBBLE_RANGE = 40, BUBBLE_FOR = 6000;
 // the far cascade); beyond FAR they are not drawn at all, only shown on the minimap. Characters off screen are skipped
 // by three.js itself (see the bounding spheres in character.js).
 const NEAR = 30, SHADOW = 40, MID = 60, FAR = 120;
+const FACE = 14; // m within which one sees what a face does (src/faces.js)
+const NOTICE = 5; // m within which people look at each other
 // When choosing whom to draw, someone already drawn counts as this many metres closer, so that a player at the edge
 // of the cut does not flicker in and out.
 const STICK = 5;
@@ -42,17 +45,20 @@ export class Others {
     this.cats = null; // the campus cats, for those who pet one (main.js)
     this.said = new Map(); this.bubbles = true; // id -> { text, until }: chat lines shown over heads
   }
-  say(id, text) { this.said.set(id, { text, until: performance.now() + BUBBLE_FOR }); }
+  say(id, text) {
+    this.said.set(id, { text, until: performance.now() + BUBBLE_FOR });
+    for (const o of this.shown.values()) if ((o.p.chatId ?? o.p.id) === id) o.c.face.say(text);
+  }
   shirt(i) { return this.character.shirt(i); } // for the people in the games and the shop
   add(p) {
     const look = this.character.has(lookOf(p.s.shirt)) ? lookOf(p.s.shirt) : 0, spare = this.people.findIndex(c => c.look === look);
     const c = spare < 0 ? this.character.spawn(null, look) : this.people.splice(spare, 1)[0]; this.character.clothe(c, p.s.shirt);
-    c.standUp(); c.root.rotation.order = 'YXZ'; c.root.visible = true; this.group.add(c.root);
+    c.face.clear(); c.gaze = null; c.standUp(); c.root.rotation.order = 'YXZ'; c.root.visible = true; this.group.add(c.root);
     const tag = document.createElement('div'); tag.className = 'tag'; tag.style.setProperty('--c', shirtColor(p.s.shirt)); this.layer.appendChild(tag);
     const bub = document.createElement('div'), no = document.createElement('span'), nm = document.createElement('span'), hp = document.createElement('i'); hp.className = 'hp'; bub.className = 'bub'; no.className = 'no'; tag.append(bub, no, nm, hp);
     const o = { p, c, tag, bub, no, nm, hp, life: 15, posed: false, // life: as in their state; posed: their limbs were moved in this frame
       bike: null, x: p.s.x, y: p.s.y, h: p.s.h, up: 0, a: p.s.a, v: 0, tall: 2, riding: false, shadow: true, shirt: p.s.shirt, slot: this.slot++, acc: 0, fresh: true, food: 0, meal: null, ate: 0,
-      mount: null, trail: [] }; // getting on a motorbike or off it (src/mount.js); where they stood in the last moments, on foot
+      sees: null, seeAt: 0, mount: null, trail: [] }; // getting on a motorbike or off it (src/mount.js); where they stood in the last moments, on foot
     this.castShadow(o, true); this.shown.set(p.id, o); return o;
   }
   remove(id) {
@@ -92,7 +98,30 @@ export class Others {
     for (const id of [...this.shown.keys()]) if (!keep.has(id)) this.remove(id);
     this.frame++;
     for (const [, p] of list) { const o = this.shown.get(p.id), want = lookOf(p.s.shirt); if (!o) continue; if (o.c.look !== want && this.character.has(want)) this.remove(p.id); else if (o.shirt !== p.s.shirt) { o.shirt = p.s.shirt; this.character.clothe(o.c, o.shirt); o.tag.style.setProperty('--c', shirtColor(o.shirt)); } } // their looks have only now arrived, or they have changed
+    this.notice();
     for (const [, p] of list) this.move(this.shown.get(p.id) || this.add(p), dt, tags);
+  }
+  // People look at whoever is near and in front of them, for a few seconds at a time, and rather at someone who is speaking.
+  // I do so with my eyes only: my head goes where I look.
+  notice() {
+    const now = performance.now(), cam = this.camera.position, me = this.me ??= { c: this.character, sees: null, seeAt: 0, v: 0 }, all = [me];
+    for (const o of this.shown.values()) if (o.c.root.visible) all.push(o);
+    for (const o of all) {
+      const { c } = o, face = c.face, at = c.root.position; if (o !== me) c.far = at.distanceTo(cam) > FACE;
+      if (c.far) { o.sees = face.at = null; if (o !== me) c.gaze = null; continue; }
+      if (now > o.seeAt) {
+        o.seeAt = now + 1200 + Math.random() * 2600; o.sees = null; let best = Math.random() < 0.25 ? 2 : 0; // now and then at nobody
+        for (const q of all) {
+          if (q === o || !q.c.root.visible) continue;
+          const to = _v.subVectors(q.c.root.position, at), d = to.length(); if (d > NOTICE || d < 0.3 || Math.abs(angleTo(c.root.rotation.y, Math.atan2(to.x, to.z))) > 1.2) continue;
+          const w = (q.c.face.talking ? 3 : 1) - d / NOTICE; if (w > best) { best = w; o.sees = q; }
+        }
+      }
+      const q = o.sees; if (q && (!q.c.root.visible || (q !== me && this.shown.get(q.p.id) !== q) || q.c.root.position.distanceTo(at) > NOTICE + 1)) o.sees = null;
+      if (!o.sees) { face.at = null; if (o !== me) c.gaze = null; continue; }
+      const eyes = face.at = o.eyes ??= new THREE.Vector3(); o.sees.c.bones.head.b.getWorldPosition(eyes).y += 0.09;
+      if (o !== me) { const to = _v.subVectors(eyes, c.bones.head.b.getWorldPosition(_w)); to.y -= 0.09; c.gaze = o.v > 2.5 ? null : [angleTo(c.root.rotation.y, Math.atan2(to.x, to.z)) * 0.7, Math.atan2(-to.y, Math.hypot(to.x, to.z)) * 0.6]; }
+    }
   }
   move(o, dt, tags) {
     const { p } = o, s = p.s, age = Math.min(0.35, (performance.now() - p.at) / 1000), ease = k => 1 - Math.exp(-dt * k);
@@ -172,3 +201,4 @@ export class Others {
     el.style.transform = `translate(${((v.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px, ${((-v.y * 0.5 + 0.5) * innerHeight).toFixed(1)}px) translate(-50%, -100%) scale(${(1 - Math.min(0.35, d / 160)).toFixed(3)})`;
   }
 }
+const _v = new THREE.Vector3(), _w = new THREE.Vector3();

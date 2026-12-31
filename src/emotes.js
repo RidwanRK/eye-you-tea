@@ -97,8 +97,10 @@ const putOn = (A, p) => (p.clip ? A.play(p.clip, p.t) : p.seat !== undefined ? A
 function climbUp(A, p) {
   const [up, far] = p.edge; A.scale(0.96 + 0.62 * (1 - clamp01(up / 0.9)) + 0.32 * ease((0.25 - far) / 0.55), up); applyArms(A, p);
 }
+const FEELS = { Wave: 'smile', Salam: 'smile', Clap: 'smile', Cheer: 'laugh', Dance: 'laugh', 'Pet a cat': 'smile' }; // the face that goes with it (src/faces.js)
 export function perform(A, dt, emote = 0, seat = null, line = null) {
-  const e = EMOTES[emote - 1], on = !!e || seat !== null, key = on ? `${e ? emote : 0}|${seat}` : '';
+  const e = EMOTES[emote - 1]; if (e && FEELS[e.name]) A.face?.feel(FEELS[e.name]);
+  const on = !!e || seat !== null, key = on ? `${e ? emote : 0}|${seat}` : '';
   let a = A.act; if (!on && !a) return;
   a ??= A.act = { key: '', t: 0, k: 1, w: 0, from: null, pose: null };
   if (on) {

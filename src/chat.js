@@ -48,7 +48,7 @@ export class Chat {
   }
   send() {
     const text = this.input.value.trim();
-    if (text && this.net.canChat) { this.net.chat(text); this.line(settings.name, settings.shirt, text, 'pending'); }
+    if (text && this.net.canChat) { this.net.chat(text); this.player.char.face.say(text); this.line(settings.name, settings.shirt, text, 'pending'); }
     this.close();
   }
 

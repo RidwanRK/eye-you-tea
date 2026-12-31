@@ -85,6 +85,7 @@ const leg = () => ({ at: V(), ball: V(), foot: new THREE.Quaternion(), thigh: ne
 /** A blow with weapon n, t seconds in, on top of the pose they have; left: a punch with the left. Afterwards inHand puts the weapon there. Returns whether there is more to come. */
 export function strikeArm(A, n, t, left = false) {
   const W = armOf(n), at = W.at, end = blowTime(n), R = !n ? PUNCH : W.fells ? HEAVE : SLASH; if (t >= end) return false;
+  A.face?.feel('effort');
   let S = blows.get(A); if (!S) blows.set(A, S = { pose: A.motion.pose(), was: snapshot(A), last: snapshot(A), from: snapshot(A), t: Infinity, seen: -1, chained: false, legs: { l: leg(), r: leg() } });
   if (t < S.t) { S.chained = A.t - S.seen < 0.15; if (S.chained) [S.from, S.last] = [S.last, S.from]; } // straight after another: from where that one had got to
   S.t = t; S.seen = A.t; A.root.updateMatrixWorld(true); snapshot(A, S.was);
@@ -123,6 +124,7 @@ function bothHands(A) {
 /** Hit, and still on their feet: the chest is knocked back for a moment. (dx, dy): where the blow went, seen from them: to their left, ahead. */
 export function flinch(A, t, left = 0, ahead = -1) {
   const k = ease(t / 0.06) * ease((FLINCH - t) / 0.3); if (t >= FLINCH) return false;
+  A.face?.feel('pain');
   for (const [b, f] of [['spine', 0.12], ['spine1', 0.2], ['head', 0.16]]) { A.turn(b, AX, f * k * ahead); A.turn(b, _axis.set(0, 0, 1), -f * k * left * A.leftSign); }
   A.root.updateMatrixWorld(true); return true;
 }

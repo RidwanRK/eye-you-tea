@@ -132,6 +132,7 @@ export class Faint {
   update(dt) {
     const { A, p } = this, root = A.root; this.t += dt; const T = FAINT.from + this.t * FAINT.rate;
     if (T >= FAINT.to && !this.stay) { root.rotation.set(0, this.heading, 0); return false; }
+    A.face?.feel(this.down ? 'out' : 'pain');
     this.heading = this.from + Math.atan2(Math.sin(this.to - this.from), Math.cos(this.to - this.from)) * ease(this.t / 0.45);
     const on = this.on * ease((T - 0.3) / 1.3); root.rotation.set(0, this.heading, 0);
     A.wearPose(A.motion.moment('faint', T, A.pace)); if (this.t < 0.2) blend(A, this.snap, 1 - ease(this.t / 0.2));
@@ -180,7 +181,7 @@ export class Tumble {
   // Every frame, once the character has been put where they would be, standing (their place, and heading a). hurry: they are
   // walking off already. Returns whether there is more to come.
   update(dt, a, hurry = false) {
-    const { A, doll } = this, root = A.root; this.t += dt;
+    const { A, doll } = this, root = A.root; this.t += dt; A.face?.feel(!doll.hit ? 'shock' : this.stay && this.up < 0 ? 'out' : 'pain');
     if (this.up < 0) {
       const flying = !doll.hit; doll.update(dt); if (flying && doll.hit) this.onHit?.(doll.speed);
       if (this.stay || doll.landed < (hurry ? 0.3 : LIE)) { this.wear(); return true; }

@@ -128,6 +128,7 @@ export function blend(A, snap, w) { // w: how much of the snapshot to keep
 const DEFEAT = { from: 0.95, fists: 2.2, to: 4.1 }, calm = new WeakMap();
 export function defeated(A, t) {
   const T = DEFEAT.from + t, smooth = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }; if (t <= 0 || T >= DEFEAT.to) return t <= 0;
+  A.face?.feel('sad');
   const was = snapshot(A, calm.get(A)); calm.set(A, was);
   A.wearPose(A.motion.moment('defeat', T, A.pace)); const fist = 0.35 + 0.65 * smooth(t / 0.25) * smooth((DEFEAT.fists - T) / 0.4 + 1); A.curl('l', fist); A.curl('r', fist);
   blend(A, was, 1 - smooth(t / 0.3) * smooth((DEFEAT.to - T) / 0.4)); return true;
